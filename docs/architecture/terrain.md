@@ -236,7 +236,7 @@ Models and textures load over several frames
 out, the bar follows the smaller of the terrain's share and the models', and the screen counts the models.
 
 The answer has to hold on two frames in a row. The screen lifts anyway, with a warning, `loadingTimeLimitSeconds`
-after covering without a snapshot, or that long after applying it or after the last model loaded.
+after covering without a snapshot, or that long after applying it or after the last asset load finished.
 
 The order proof can be wrong, which shows the view early: an edit of a far chunk is echoed ahead of the stream,
 and a client that joins while an editor still uploads the project receives chunks in the upload's order. Chunks a

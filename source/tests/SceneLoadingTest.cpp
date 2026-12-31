@@ -326,9 +326,10 @@ TEST(LoadingGateTest, AMissingPlayerCameraIsWaitedForOnlyDuringTheGracePeriod)
 }
 
 namespace {
-  SceneLoadingStatus loadingModels(const std::size_t loaded, const std::size_t total, const float progress = 1.0f)
+  SceneLoadingStatus loadingModels(const std::size_t loaded, const std::size_t total, const float progress = 1.0f,
+                                   const std::size_t completed = 0)
   {
-    return { true, progress, false, { loaded, total, false } };
+    return { true, progress, false, { loaded, total, false, completed } };
   }
 }
 
@@ -365,24 +366,25 @@ TEST(LoadingGateTest, ProgressFollowsTheSmallerOfTheSceneAndTheModels)
   EXPECT_FLOAT_EQ(gate.progress(), 1.0f);
 }
 
-TEST(LoadingGateTest, TheTimeLimitStartsOverWithEachModelAndStillFires)
+TEST(LoadingGateTest, TheTimeLimitStartsOverWithEachLoadAndStillFires)
 {
   const FakeClock clock;
   auto gate = clock.gate();
   gate.begin();
   gate.snapshotApplied({});
 
-  for (std::size_t loaded = 1; loaded <= 3; ++loaded)
+  // Every model is there, and textures are still arriving.
+  for (std::size_t completed = 100; completed <= 102; ++completed)
   {
     *clock.now += loadingTimeLimitSeconds - 0.1;
-    EXPECT_EQ(gate.update(loadingModels(loaded, 4)), LoadingGate::Event::none);
+    EXPECT_EQ(gate.update(loadingModels(4, 4, 1.0f, completed)), LoadingGate::Event::none);
   }
 
   *clock.now += loadingTimeLimitSeconds - 0.1;
-  EXPECT_EQ(gate.update(loadingModels(3, 4)), LoadingGate::Event::none);
+  EXPECT_EQ(gate.update(loadingModels(4, 4, 1.0f, 102)), LoadingGate::Event::none);
 
   *clock.now += 0.2;
-  EXPECT_EQ(gate.update(loadingModels(3, 4)), LoadingGate::Event::timedOut);
+  EXPECT_EQ(gate.update(loadingModels(4, 4, 1.0f, 102)), LoadingGate::Event::timedOut);
 }
 
 TEST(LoadingGateTest, ALoadedModelDoesNotExtendTheGracePeriod)
@@ -394,7 +396,7 @@ TEST(LoadingGateTest, ALoadedModelDoesNotExtendTheGracePeriod)
 
   *clock.now += playerCameraGraceSeconds + 0.1;
   auto status = noPlayerYet;
-  status.assets = { 1, 1, true };
+  status.assets = { 1, 1, true, 1 };
 
   EXPECT_EQ(gate.update(status), LoadingGate::Event::none);
   EXPECT_EQ(gate.update(status), LoadingGate::Event::loaded);

@@ -241,11 +241,11 @@ A scene's models and textures load over several frames. Before resolving, `GpuAs
 pool read the files of new models (`ModelPreload.h` picks them, `BackgroundReads.h` holds them; a job never touches
 the cache or the renderer) and uploads those already read. Half the pool's workers at most read at once, at priority
 0: ahead of a terrain's first build, behind the frame's own parallel loops. Uploads, texture loads, render object
-creation and terrain palettes charge `FrameBudget.h`, whose time per frame is what the last one left of 30 ms without
-its loading (4 to 25 ms); once a frame has spent it, or while a model is still being read, `getRenderObject`
+creation and terrain palettes charge `FrameBudget.h`, whose time per frame is what the last one left of 30 ms (more
+under a lower frame limit) without its loading (4 to 25 ms); once a frame has spent it, or while a model is still being read, `getRenderObject`
 returns the owner's previous render object or none and a terrain keeps its palette. `loadStatus` reports this
 (`AssetLoadStatus.h`) to the client's loading screen. `getModel` and `getTexture` still load at once for their other
-callers.
+callers, particle textures included.
 
 `RenderSystem::setLimits` takes `RenderLimits.h`, a plain struct of what it caps in a scene without changing it: which
 lights cast shadows (a light that may not has its shadows turned off, ray traced ones included), the directional shadow

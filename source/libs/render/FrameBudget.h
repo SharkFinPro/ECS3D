@@ -2,6 +2,7 @@
 #define FRAMEBUDGET_H
 
 #include <algorithm>
+#include <cstddef>
 #include <functional>
 #include <utility>
 
@@ -12,9 +13,14 @@ inline constexpr double minLoadBudgetSeconds = 0.004;
 inline constexpr double maxLoadBudgetSeconds = 0.025;
 
 // The next frame's load time: what the last frame left of loadingFrameSeconds without its loading.
-[[nodiscard]] inline double loadBudgetSeconds(const double frameSeconds, const double usedSeconds)
+// limitPeriodSeconds is the frame limit's, 0 without one. The limiter's wait cannot be told from work, so the target
+// is past the period: the load time then grows until the frame really gets longer.
+[[nodiscard]] inline double loadBudgetSeconds(const double frameSeconds, const double usedSeconds,
+                                              const double limitPeriodSeconds)
 {
-  return std::clamp(loadingFrameSeconds - (frameSeconds - usedSeconds), minLoadBudgetSeconds, maxLoadBudgetSeconds);
+  const double target = std::max(loadingFrameSeconds, 1.1 * limitPeriodSeconds);
+
+  return std::clamp(target - (frameSeconds - usedSeconds), minLoadBudgetSeconds, maxLoadBudgetSeconds);
 }
 
 // The time one frame may spend on work that can wait. Nothing is spent right after beginFrame, so every frame gets
@@ -43,6 +49,12 @@ public:
     return m_used;
   }
 
+  // The runs ever finished, thrown ones included.
+  [[nodiscard]] std::size_t completed() const
+  {
+    return m_completed;
+  }
+
   // Returns what work returns, and counts its time also when it throws.
   template <typename Work>
   decltype(auto) run(Work&& work)
@@ -60,12 +72,14 @@ private:
     ~Charge()
     {
       budget.m_used += budget.m_clock() - began;
+      ++budget.m_completed;
     }
   };
 
   double m_seconds;
   std::function<double()> m_clock;
   double m_used = 0.0;
+  std::size_t m_completed = 0;
 };
 
 #endif //FRAMEBUDGET_H

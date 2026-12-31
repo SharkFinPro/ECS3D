@@ -20,7 +20,7 @@ namespace terrain
 // Ground within this distance of the camera has to show before a view counts as loaded.
 inline constexpr float loadingRadius = 64.0f * 5.0f;  // 64 m in world units
 // A view is shown anyway this long after waiting for its snapshot, and again this long after applying it or after
-// its last model arrived.
+// its last asset load.
 inline constexpr double loadingTimeLimitSeconds = 15.0;
 // How long after the snapshot a view waits for a script to spawn its player before taking the scene's camera.
 inline constexpr double playerCameraGraceSeconds = 1.0;
@@ -125,8 +125,9 @@ private:
   double m_beganAt = 0.0;
   // What the time limit and the grace period count from.
   double m_waitingSince = 0.0;
-  // The models ready at the last update, and when that number last changed, which the time limit also counts from.
-  std::size_t m_assetsReady = 0;
+  // The loads completed at the last update, and when that number last changed, which the time limit also counts
+  // from.
+  std::size_t m_assetsCompleted = 0;
   double m_assetsChangedAt = 0.0;
   float m_progress = 0.0f;
   bool m_readyLastFrame = false;

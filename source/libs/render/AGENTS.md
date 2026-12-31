@@ -17,8 +17,9 @@ Related design notes: [camera-and-input.md](../../../docs/architecture/camera-an
   failed load once and remembers it, so `getModel` and `getTexture` return null instead, and every caller tolerates
   that. `getRenderObject` alone substitutes the magenta and black `missing_model.glb` and `missing_texture.png`
   (built-in files, never registered in a project), so a missing asset is visible rather than invisible.
-- Whatever a frame loads or creates for the scene's objects charges `GpuAssetCache`'s `FrameBudget` through `run`
-  (never nested), and is left for a later frame once it is spent.
+- Model uploads, textures, model render objects and terrain palettes charge `GpuAssetCache`'s `FrameBudget` through
+  `run` (never nested) and wait for a later frame once it is spent. Gizmos, placeholders, terrain surfaces and
+  particle textures are not deferred.
 - A scene preview's values never enter the replicated scene (Save serializes it, the drift checksum hashes it): they
   live in `ScenePreviewOverlay`, which only drawing reads, through `applyPreview`, reached by
   `RenderSceneCache::previewed` or, for the post-processing blend, by `gatherRenderComponents`.

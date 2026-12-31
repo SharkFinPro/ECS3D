@@ -190,7 +190,7 @@ void LoadingGate::begin()
   m_state = State::awaitingSnapshot;
   m_beganAt = m_clock();
   m_waitingSince = m_beganAt;
-  m_assetsReady = 0;
+  m_assetsCompleted = 0;
   m_assetsChangedAt = m_beganAt;
   m_progress = 0.0f;
   m_readyLastFrame = false;
@@ -239,9 +239,10 @@ LoadingGate::Event LoadingGate::update(const SceneLoadingStatus& status)
 
   const double now = m_clock();
 
-  if (status.assets.ready != m_assetsReady)
+  // The count never restarts, so the first update after begin may take an old one for progress, once.
+  if (status.assets.completed != m_assetsCompleted)
   {
-    m_assetsReady = status.assets.ready;
+    m_assetsCompleted = status.assets.completed;
     m_assetsChangedAt = now;
   }
 

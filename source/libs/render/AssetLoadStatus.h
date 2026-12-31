@@ -10,6 +10,8 @@ struct AssetLoadStatus {
   std::size_t total = 0;
   // False while the last frame left out something it wanted to draw.
   bool settled = true;
+  // Every load finished, of any kind, failed ones included; only ever rises.
+  std::size_t completed = 0;
 };
 
 #endif //ASSETLOADSTATUS_H

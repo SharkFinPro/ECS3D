@@ -2,6 +2,7 @@
 
 #include <FrameBudget.h>
 
+#include <algorithm>
 #include <stdexcept>
 
 namespace {
@@ -40,12 +41,18 @@ TEST_F(FrameBudgetTest, ReturnsWhatTheWorkReturns)
 
 TEST_F(FrameBudgetTest, CountsWorkThatThrows)
 {
+  spend(0.5);
+
   EXPECT_THROW(m_budget.run([this] {
     m_now += 2.0;
     throw std::runtime_error("bad file");
   }), std::runtime_error);
 
   EXPECT_TRUE(m_budget.spent());
+
+  // Completed runs outlast the frame.
+  m_budget.beginFrame(1.0);
+  EXPECT_EQ(m_budget.completed(), 2u);
 }
 
 TEST_F(FrameBudgetTest, ANewFrameStartsOverWithItsOwnTime)
@@ -64,8 +71,22 @@ TEST_F(FrameBudgetTest, ANewFrameStartsOverWithItsOwnTime)
 TEST(LoadBudgetTest, FillsWhatTheLastFrameLeftWithoutItsLoadingWithinBounds)
 {
   // 18 ms of which 8 were loading.
-  EXPECT_NEAR(loadBudgetSeconds(0.018, 0.008), 0.020, 1e-9);
+  EXPECT_NEAR(loadBudgetSeconds(0.018, 0.008, 0.0), 0.020, 1e-9);
   // A slow frame still loads some, a fast one not without end.
-  EXPECT_DOUBLE_EQ(loadBudgetSeconds(0.100, 0.008), minLoadBudgetSeconds);
-  EXPECT_DOUBLE_EQ(loadBudgetSeconds(0.002, 0.0), maxLoadBudgetSeconds);
+  EXPECT_DOUBLE_EQ(loadBudgetSeconds(0.100, 0.008, 0.0), minLoadBudgetSeconds);
+  EXPECT_DOUBLE_EQ(loadBudgetSeconds(0.002, 0.0, 0.0), maxLoadBudgetSeconds);
+}
+
+TEST(LoadBudgetTest, AFrameLimitsWaitDoesNotHoldTheBudgetAtItsFloor)
+{
+  constexpr double period = 1.0 / 30.0;
+  constexpr double work = 0.005;
+  double budget = minLoadBudgetSeconds;
+
+  for (int frame = 0; frame < 20; ++frame)
+  {
+    budget = loadBudgetSeconds(std::max(period, work + budget), budget, period);
+  }
+
+  EXPECT_DOUBLE_EQ(budget, maxLoadBudgetSeconds);
 }

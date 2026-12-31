@@ -162,7 +162,9 @@ void GpuAssetCache::requestModelReads(const std::span<const uuids::uuid> modelUU
 void GpuAssetCache::advanceLoads(const std::span<const uuids::uuid> modelUUIDs)
 {
   const double now = steadySeconds();
-  m_budget.beginFrame(m_lastAdvance ? loadBudgetSeconds(now - *m_lastAdvance, m_budget.used())
+  const double limit = m_renderer->getRenderingManager()->getFrameRateLimit();
+  m_budget.beginFrame(m_lastAdvance ? loadBudgetSeconds(now - *m_lastAdvance, m_budget.used(),
+                                                        limit > 0.0 ? 1.0 / limit : 0.0)
                                     : firstLoadBudgetSeconds);
   m_lastAdvance = now;
   m_loadsDeferred = false;
@@ -181,7 +183,7 @@ void GpuAssetCache::advanceLoads(const std::span<const uuids::uuid> modelUUIDs)
 
 AssetLoadStatus GpuAssetCache::loadStatus() const
 {
-  return { m_modelReads.ready(), m_modelReads.total(), !m_loadsDeferred };
+  return { m_modelReads.ready(), m_modelReads.total(), !m_loadsDeferred, m_budget.completed() };
 }
 
 std::shared_ptr<vke::Texture2D> GpuAssetCache::getTexture(const uuids::uuid& uuid)
