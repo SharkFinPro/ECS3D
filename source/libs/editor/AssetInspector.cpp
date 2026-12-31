@@ -100,7 +100,7 @@ void AssetInspector::setModelPreview(std::shared_ptr<ModelPreview> preview)
 
 bool AssetInspector::hasUnsentEdit() const
 {
-  return m_particleEffectInspector->hasPendingEdit();
+  return m_particleEffectInspector->hasPendingEdit() || m_physicsMaterialEdits.hasPendingChange();
 }
 
 void AssetInspector::setParticleEffectCallbacks(PreviewParticleEffectCallback preview,
@@ -108,6 +108,11 @@ void AssetInspector::setParticleEffectCallbacks(PreviewParticleEffectCallback pr
 {
   m_particleEffectInspector->setPreviewCallback(std::move(preview));
   m_particleEffectInspector->setCommitCallback(std::move(commit));
+}
+
+void AssetInspector::setPhysicsMaterialCallback(PhysicsMaterialEdits::CommitCallback callback)
+{
+  m_physicsMaterialEdits.setCommitCallback(std::move(callback));
 }
 
 void AssetInspector::setAssetRegistry(const AssetRegistry* registry)
@@ -125,7 +130,7 @@ namespace {
   {
     return type == AssetType::Model || type == AssetType::Texture
         || type == AssetType::Script || type == AssetType::Prefab
-        || type == AssetType::ParticleEffect || type == AssetType::Audio;
+        || type == AssetType::ParticleEffect || type == AssetType::Audio || type == AssetType::PhysicsMaterial;
   }
 
   bool isDeletable(const AssetType type)
@@ -172,6 +177,11 @@ void AssetInspector::display(const AssetRecord& record, const std::optional<uuid
     m_particleEffectInspector->settle();
   }
 
+  if (record.type != AssetType::PhysicsMaterial)
+  {
+    m_physicsMaterialEdits.settle();
+  }
+
   // Recompute the file metadata only when the selection changes, not every frame.
   if (!m_metaLoaded || m_metaUUID != record.uuid)
   {
@@ -190,6 +200,7 @@ void AssetInspector::display(const AssetRecord& record, const std::optional<uuid
     case AssetType::Scene:   displaySceneBody(record, activeSceneUUID); break;
     case AssetType::Prefab:  displayPrefabBody(record);   break;
     case AssetType::ParticleEffect: m_particleEffectInspector->display(record); break;
+    case AssetType::PhysicsMaterial: displayPhysicsMaterialBody(record); break;
     case AssetType::Terrain: break;
     case AssetType::Audio: displayAudioBody(); break;
     default: break;
@@ -241,7 +252,7 @@ void AssetInspector::displayHeader(const AssetRecord& record)
   // Scenes and prefabs have no file on disk (their `path` holds the display name), so only the file-backed
   // types show a source path.
   if (record.type != AssetType::Scene && record.type != AssetType::Prefab && record.type != AssetType::Terrain
-      && record.type != AssetType::ParticleEffect && !record.path.empty())
+      && record.type != AssetType::ParticleEffect && record.type != AssetType::PhysicsMaterial && !record.path.empty())
   {
     gc::rowLabel("Path");
     ImGui::TextColored(theme::t2, "%s", record.path.c_str());
@@ -373,7 +384,7 @@ void AssetInspector::refreshMeta(const AssetRecord& record)
 
   // Only file-backed types have a path on disk; scenes carry their name there, prefabs their inline body.
   if (record.type == AssetType::Scene || record.type == AssetType::Prefab || record.type == AssetType::Terrain
-      || record.type == AssetType::ParticleEffect || record.path.empty())
+      || record.type == AssetType::ParticleEffect || record.type == AssetType::PhysicsMaterial || record.path.empty())
   {
     return;
   }
@@ -644,6 +655,38 @@ void AssetInspector::displaySceneBody(const AssetRecord& record, const std::opti
   ImGui::EndDisabled();
 }
 
+void AssetInspector::displayPhysicsMaterialBody(const AssetRecord& record)
+{
+  m_physicsMaterialEdits.select(record.uuid, record.path, record.body);
+
+  ImGui::Spacing();
+
+  const PhysicsMaterial* current = m_physicsMaterialEdits.material();
+  if (!current)
+  {
+    ImGui::TextColored(theme::t2, "This material's data could not be read.");
+    return;
+  }
+
+  PhysicsMaterial material = *current;
+
+  ImGui::BeginDisabled(!m_editable);
+
+  if (gc::labeledDrag("Friction", &material.friction, 0.01f))
+  {
+    m_physicsMaterialEdits.edited(material);
+  }
+
+  if (gc::accentSlider("Bounciness", &material.bounciness, 0.0f, 1.0f))
+  {
+    m_physicsMaterialEdits.edited(material);
+  }
+
+  ImGui::EndDisabled();
+
+  m_physicsMaterialEdits.endFrame(ImGui::IsAnyItemActive());
+}
+
 void AssetInspector::displayPrefabBody(const AssetRecord& record)
 {
   ImGui::Spacing();
@@ -680,6 +723,7 @@ void AssetInspector::commitPendingEdit()
 
   m_prefabEdits->settle();
   m_particleEffectInspector->settle();
+  m_physicsMaterialEdits.settle();
 }
 
 size_t AssetInspector::sceneCount() const
@@ -785,10 +829,11 @@ void AssetInspector::displayDeleteConfirmationModal(const AssetRecord& record)
       ImGui::TextColored(theme::scriptAmber, "The scene's objects and scene scripts are deleted with it.");
       ImGui::TextColored(theme::t3, "Edit > Undo restores the whole scene.");
     }
-    // Any references are left to dangle (the slots show "None") - warn how many.
+    // References are kept and then name a missing asset - warn how many objects hold one.
     else if (m_pendingRefCount > 0)
     {
-      ImGui::TextColored(theme::scriptAmber, "Referenced by %d object%s - those references will be left empty.",
+      ImGui::TextColored(theme::scriptAmber, "Referenced by %d object%s - the references stay and will point at a "
+                         "missing asset.",
                          m_pendingRefCount, m_pendingRefCount == 1 ? "" : "s");
     }
 

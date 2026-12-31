@@ -72,6 +72,34 @@ contacts handed to the solver), `ContactSolver` (the response) and the narrow ph
   previous tick's solve recorded: integration hands each tick's record on to the next and clears it. The support
   normal is the flattest upward contact normal that carried load, world up when there was none.
 
+### Kinematic bodies
+
+A `RigidBody` with `kinematic` set is static geometry that has a velocity. Only its owner moves it: by its velocity
+and angular velocity, or by writing its transform (a script, the editor). Forces, gravity, damping,
+contacts, joints, axis locks and the center of mass have no effect on it, it turns about its transform position, it
+is never falling and never asleep, and its contacts and joints treat it as infinitely heavy. It is bounced off by
+bounciness alone, as static geometry is. A static surface (terrain or a static mesh) stays where it is, whatever its
+body says.
+
+- **What is felt.** `PhysicsSystem` steps kinematic bodies before the others (`KinematicMotion.h`), and the solver
+  reads the step's record (`RigidBody::KinematicStep`): the velocities the body has now, plus any move of its
+  transform since its last step that the step did not make. A velocity set in one tick therefore moves it from the
+  next, after the solve has seen it, so what rides or is pushed by it moves by the same amount in the same tick.
+  A written transform is only seen once it has happened, so what it carries trails a change by one tick of movement.
+  A write faster than `maxCarriedSpeed` (40 m/s) or `maxCarriedTurnRate` (2000 degrees per second) is a teleport and
+  carries nothing; the velocity fields have no limit.
+- **Riders keep their momentum.** A platform that stops or starts downward faster than gravity leaves what stood on
+  it in flight. Friction carries a rider sideways up to its limit. Where a kinematic body turns about the contact
+  normal, as under a rider on a turntable, the solver gives the contact the arc the other side's center moves along
+  (`arcOf`), or the rider would creep outward.
+  A spin of more than a whole turn a tick turns nothing.
+- **Sweeping.** Its motion stretches its broad-phase bounds as a velocity does, so a fast pusher meets a thin body
+  and a fast body meets a thin moving wall. Rotation is not swept, and neither is a first written move.
+- **Nested bodies.** A kinematic body under another body is carried by its parent's transform and moves by its own
+  velocities, which are in world space. What it touches feels both, the parent's part a step late.
+- **Pairs.** Against static geometry or another kinematic body it is not tested, as two static colliders are not:
+  no response and no events. A joint between it and static geometry or the world holds nothing.
+
 ### Physics materials
 
 A `PhysicsMaterial` asset holds a friction (0 to 1000) and a bounciness (0 to 1) that replace those of whatever uses
@@ -93,8 +121,8 @@ none and is logged once.
 
 `CollisionSystem` sweeps and prunes in minX order. Each collider's bounds are stretched by its body's velocity, so a
 pair that meets within the tick is found before it overlaps. Each edge scans forward only and tests a pair once,
-from its lower-indexed edge, when either side is dynamic. A pair whose colliders resolve to the same rigid body, or
-where one object is an ancestor of the other, is skipped before the narrow phase, and so is a pair whose layers do
+from its lower-indexed edge, when either side is dynamic (a body that is not kinematic). A pair whose colliders
+resolve to the same rigid body, or where one object is an ancestor of the other, is skipped before the narrow phase, and so is a pair whose layers do
 not collide and a pair a joint keeps apart (see [Joints](#joints)).
 
 The narrow phase is not symmetric in its arguments, so each dynamic side asks `collisions::intersects` with itself
@@ -223,7 +251,8 @@ What the constraints are made of:
   other points so a box landing flat rises without spin. The speed struck at leaves out the gravity the tick added, or
   a perfect bounce would climb. Friction and points bounced together could still hand a tumbling box energy, so a body
   that bounced off static geometry and is linked to nothing that moves is scaled back to the kinetic energy it struck
-  with (`limitBounceEnergy`); a body that bounces off another body is not held so. A point so bounced starts from no
+  with (`limitBounceEnergy`), as seen from the fastest kinematic surface it bounces off; a body that bounces off another
+  dynamic body is not held so. A point so bounced starts from no
   cached impulse, caches none (it is reported as bounce impulse) and holds nothing up. The bounce is made where the
   body is found, so it can turn back short of the surface by up to one tick's travel.
 - **Shares.** A resting body pressed into its support by a heavier one, within 45 degrees of the support normal,

@@ -32,11 +32,21 @@ namespace {
 
   const Indices foldedIndices{ 0, 1, 2, 1, 0, 3 };
 
-  bool sharedEdgeIsOuter(const Positions& positions, const Indices& indices)
+  bool sharedEdgeIs(const Positions& positions, const Indices& indices, const uint8_t bit)
   {
     const auto flags = triangleEdgeFlags(positions, indices);
-    EXPECT_EQ((flags[0] & outerEdgeBit(0)) != 0, (flags[1] & outerEdgeBit(0)) != 0);
-    return (flags[0] & outerEdgeBit(0)) != 0;
+    EXPECT_EQ((flags[0] & bit) != 0, (flags[1] & bit) != 0);
+    return (flags[0] & bit) != 0;
+  }
+
+  bool sharedEdgeIsOuter(const Positions& positions, const Indices& indices)
+  {
+    return sharedEdgeIs(positions, indices, outerEdgeBit(0));
+  }
+
+  bool sharedEdgeIsConvex(const Positions& positions, const Indices& indices)
+  {
+    return sharedEdgeIs(positions, indices, convexEdgeBit(0));
   }
 
   // A flat grid of cells * cells quads in the y = 0 plane, facing up.
@@ -279,14 +289,32 @@ TEST(TriangleTree, ALeafsTrianglesAreVisitedInIndexOrder)
   }
 }
 
-TEST(TriangleEdges, AFoldIsOuterOnlyWhenItIsConvexByMoreThanFiveDegrees)
+TEST(TriangleEdges, OnlyARidgeIsMarkedConvexAndNoSharedEdgeOfAFoldIsOuter)
 {
-  EXPECT_FALSE(sharedEdgeIsOuter(foldedPositions(0.0f), foldedIndices));
-  EXPECT_FALSE(sharedEdgeIsOuter(foldedPositions(30.0f), foldedIndices));
-  EXPECT_FALSE(sharedEdgeIsOuter(foldedPositions(150.0f), foldedIndices));
-  EXPECT_FALSE(sharedEdgeIsOuter(foldedPositions(-4.0f), foldedIndices));
-  EXPECT_TRUE(sharedEdgeIsOuter(foldedPositions(-6.0f), foldedIndices));
-  EXPECT_TRUE(sharedEdgeIsOuter(foldedPositions(-90.0f), foldedIndices));
+  for (const float degrees : { 0.0f, 30.0f, 150.0f })
+  {
+    EXPECT_FALSE(sharedEdgeIsConvex(foldedPositions(degrees), foldedIndices)) << degrees;
+    EXPECT_FALSE(sharedEdgeIsOuter(foldedPositions(degrees), foldedIndices)) << degrees;
+  }
+  for (const float degrees : { -1.0f, -6.0f, -90.0f })
+  {
+    EXPECT_TRUE(sharedEdgeIsConvex(foldedPositions(degrees), foldedIndices)) << degrees;
+    EXPECT_FALSE(sharedEdgeIsOuter(foldedPositions(degrees), foldedIndices)) << degrees;
+  }
+}
+
+TEST(TriangleEdges, ASharedEdgeNamesEachSidesOppositeVertex)
+{
+  std::vector<uint32_t> opposite;
+  const auto flags = triangleEdgeFlags(foldedPositions(-30.0f), foldedIndices, &opposite);
+  EXPECT_EQ(opposite, (std::vector<uint32_t>{ 3, noOppositeVertex, noOppositeVertex, 2, noOppositeVertex,
+                                              noOppositeVertex }));
+
+  const auto mesh = TriangleMesh::create(foldedPositions(-30.0f), foldedIndices);
+  ASSERT_NE(mesh, nullptr);
+  EXPECT_EQ(mesh->oppositeVertex(0, 0), 3u);
+  EXPECT_EQ(mesh->oppositeVertex(1, 0), 2u);
+  EXPECT_EQ(mesh->oppositeVertex(1, 1), noOppositeVertex);
 }
 
 TEST(TriangleEdges, ASheetFoldedFlatBackOnItselfHasAnOuterEdge)
@@ -337,7 +365,7 @@ TEST(TriangleEdges, VerticesAtTheSamePositionAreWelded)
   EXPECT_FALSE(sharedEdgeIsOuter(positions, Indices{ 0, 1, 2, 3, 4, 5 }));
 }
 
-TEST(TriangleEdges, ACornerIsOuterOnlyWhereAnOuterEdgeMeetsIt)
+TEST(TriangleEdges, OnlyTheRimOfAFlatGridIsOuter)
 {
   Positions positions;
   Indices indices;
@@ -346,13 +374,12 @@ TEST(TriangleEdges, ACornerIsOuterOnlyWhereAnOuterEdgeMeetsIt)
 
   for (std::size_t t = 0; t < flags.size(); ++t)
   {
-    for (uint32_t corner = 0; corner < 3; ++corner)
+    for (uint32_t edge = 0; edge < 3; ++edge)
     {
-      const glm::vec3 p = positions[indices[3 * t + corner]];
-      EXPECT_EQ((flags[t] & outerCornerBit(corner)) != 0, isOnRim(p, p)) << t << " " << corner;
-
-      const glm::vec3 q = positions[indices[3 * t + (corner + 1) % 3]];
-      EXPECT_EQ((flags[t] & outerEdgeBit(corner)) != 0, isOnRim(p, q)) << t << " " << corner;
+      const glm::vec3 p = positions[indices[3 * t + edge]];
+      const glm::vec3 q = positions[indices[3 * t + (edge + 1) % 3]];
+      EXPECT_EQ((flags[t] & outerEdgeBit(edge)) != 0, isOnRim(p, q)) << t << " " << edge;
+      EXPECT_EQ(flags[t] & convexEdgeBit(edge), 0) << t << " " << edge;
     }
   }
 }
@@ -362,6 +389,40 @@ TEST(TriangleEdges, ATriangleWithoutAreaIsAllOuterAndDoesNotSpoilItsNeighbors)
   const auto positions = foldedPositions(0.0f);
   const auto flags = triangleEdgeFlags(positions, Indices{ 0, 1, 2, 1, 0, 3, 0, 1, 0 });
 
-  EXPECT_EQ(flags[2], 0x3F);
+  EXPECT_EQ(flags[2], 0x07);
   EXPECT_EQ(flags[0] & outerEdgeBit(0), 0);
+}
+
+TEST(TriangleMesh, AnEdgeThatOtherFacesCarryOnFromIsNotOuter)
+{
+  // A 2 by 1 slab of floor, and beside its long edge two half as long, meeting it where it has no corner.
+  Positions positions{ { 0, 0, 0 }, { 2, 0, 0 }, { 0, 0, 1 }, { 0, 0, 0 },  { 1, 0, 0 },
+                       { 0, 0, -1 }, { 1, 0, 0 }, { 2, 0, 0 }, { 1, 0, -1 } };
+  const Indices indices{ 1, 0, 2, 3, 4, 5, 6, 7, 8 };
+  const auto outerEdges = [&indices](const Positions& placed)
+  {
+    const auto mesh = TriangleMesh::create(placed, indices);
+    std::array<bool, 3> outer{};
+    for (size_t triangle = 0; triangle < 3; ++triangle)
+    {
+      outer[triangle] = (mesh->edgeFlags(triangle) & outerEdgeBit(0)) != 0;
+    }
+
+    return outer;
+  };
+
+  EXPECT_EQ(outerEdges(positions), (std::array<bool, 3>{ false, false, false }));
+
+  // With the second half gone off, the long edge is only half carried on.
+  Positions half = positions;
+  for (size_t vertex = 6; vertex < 9; ++vertex)
+  {
+    half[vertex].z -= 5.0f;
+  }
+  EXPECT_EQ(outerEdges(half), (std::array<bool, 3>{ true, false, true }));
+
+  // A half turned up from the floor does not carry it on either.
+  Positions turned = positions;
+  turned[8].y = 0.5f;
+  EXPECT_EQ(outerEdges(turned), (std::array<bool, 3>{ true, false, true }));
 }

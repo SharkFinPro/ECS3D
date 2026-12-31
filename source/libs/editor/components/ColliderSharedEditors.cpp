@@ -1,6 +1,8 @@
 #include "ColliderSharedEditors.h"
+#include "AssetSlot.h"
 #include "../GuiComponents.h"
 #include "../MixedFields.h"
+#include "../PhysicsMaterialUse.h"
 #include <objects/components/collisions/Collider.h>
 #include <objects/components/collisions/ConvexMeshCollider.h>
 #include <objects/components/collisions/StaticMeshCollider.h>
@@ -166,6 +168,26 @@ namespace {
 
     return edited;
   }
+
+  bool bouncinessRow(const std::shared_ptr<Collider>& collider, const MixedFields& mixed)
+  {
+    bool edited = false;
+
+    float bounciness = collider->getBounciness();
+    if (gc::accentSlider("Bounciness", &bounciness, 0.0f, 1.0f, mixed.contains("bounciness")))
+    {
+      collider->setBounciness(bounciness);
+      edited = mixed.edited("bounciness");
+    }
+
+    if (ImGui::IsItemHovered())
+    {
+      ImGui::SetTooltip("How much of its approach speed a contact keeps. Two colliders use the larger of theirs.\n"
+                        "0 does not bounce off static geometry; 1 returns to the height it fell from.");
+    }
+
+    return edited;
+  }
 }
 
 bool colliderLayerMaskEditor(const std::shared_ptr<Collider>& collider, const MixedFields& mixed)
@@ -176,21 +198,28 @@ bool colliderLayerMaskEditor(const std::shared_ptr<Collider>& collider, const Mi
   return edited;
 }
 
-bool colliderBouncinessEditor(const std::shared_ptr<Collider>& collider, const MixedFields& mixed)
+bool colliderSurfaceEditor(const std::shared_ptr<Collider>& collider, const SlotSources& sources,
+                           const MixedFields& mixed)
 {
   bool edited = false;
 
-  float bounciness = collider->getBounciness();
-  if (gc::accentSlider("Bounciness", &bounciness, 0.0f, 1.0f, mixed.contains("bounciness")))
+  if (const auto chosen = drawPhysicsMaterialSlot(sources.cache, sources.registry, collider->getMaterial(),
+                                                  mixed.contains("material")))
   {
-    collider->setBounciness(bounciness);
-    edited = mixed.edited("bounciness");
+    collider->setMaterial(*chosen);
+    edited = mixed.edited("material");
   }
 
-  if (ImGui::IsItemHovered())
+  const bool replaced = !mixed.contains("material") &&
+                        physicsMaterialUse::applies(sources.registry, collider->getMaterial());
+
+  ImGui::BeginDisabled(replaced);
+  edited |= bouncinessRow(collider, mixed);
+  ImGui::EndDisabled();
+
+  if (replaced && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
   {
-    ImGui::SetTooltip("How much of its approach speed a contact keeps. Two colliders use the larger of theirs.\n"
-                      "0 does not bounce off static geometry; 1 returns to the height it fell from.");
+    ImGui::SetTooltip("The material's friction and bounciness replace this and the body's friction.");
   }
 
   return edited;
