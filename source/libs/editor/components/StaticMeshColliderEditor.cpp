@@ -176,7 +176,7 @@ void registerStaticMeshColliderEditor(ComponentEditor& componentEditor, std::sha
       gc::textWrappedColored(theme::t3, "The Rigid Body is ignored: a static mesh never moves.");
     }
 
-    edited |= colliderBouncinessEditor(collider, mixed);
+    edited |= colliderSurfaceEditor(collider, { cache, registry }, mixed);
     edited |= colliderLayerMaskEditor(collider, mixed);
     edited |= meshOffsetEditor(*collider, "StaticMeshCollider", mixed);
 
