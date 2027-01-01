@@ -1,5 +1,6 @@
 #include "ComponentRegistration.h"
 #include "ComponentRegistry.h"
+#include "objects/components/Animator.h"
 #include "objects/components/AudioListener.h"
 #include "objects/components/AudioSource.h"
 #include "objects/components/Environment.h"
@@ -64,6 +65,9 @@ void registerDataComponents(ComponentRegistry& componentRegistry)
   // A sound on an object, and where the scene is heard from.
   componentRegistry.registerComponent("AudioSource", [] { return std::make_shared<AudioSource>(); });
   componentRegistry.registerComponent("AudioListener", [] { return std::make_shared<AudioListener>(); });
+
+  // Which clip its owner plays.
+  componentRegistry.registerComponent("Animator", [] { return std::make_shared<Animator>(); });
 
   // Moves its owner by time alone; ConstantMotionRunner drives it.
   componentRegistry.registerComponent("ConstantMotion", [] { return std::make_shared<ConstantMotion>(); });

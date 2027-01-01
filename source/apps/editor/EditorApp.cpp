@@ -81,6 +81,7 @@
 #include <components/ConstantMotionEditor.h>
 #include <components/HingeJointEditor.h>
 #include <components/ParticleEmitterEditor.h>
+#include <components/AnimatorEditor.h>
 #include <components/AudioListenerEditor.h>
 #include <components/EnvironmentEditor.h>
 #include <components/PostProcessingEditor.h>
@@ -759,6 +760,7 @@ void EditorApp::registerEditors()
   registerParticleEmitterEditor(*m_componentEditor, m_assetCache, m_assetRegistry.get());
   registerAudioSourceEditor(*m_componentEditor, m_assetCache, m_assetRegistry.get());
   registerAudioListenerEditor(*m_componentEditor);
+  registerAnimatorEditor(*m_componentEditor);
   registerEnvironmentEditor(*m_componentEditor);
   registerPostProcessingEditor(*m_componentEditor);
 }

@@ -201,6 +201,8 @@ add_library(${PROJECT_NAME}
   components/ScriptFieldString.h
   components/PlayerControllerEditor.cpp
   components/PlayerControllerEditor.h
+  components/AnimatorEditor.cpp
+  components/AnimatorEditor.h
   components/AudioListenerEditor.cpp
   components/AudioListenerEditor.h
   components/AudioSourceEditor.cpp

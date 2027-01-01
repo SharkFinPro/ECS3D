@@ -5,13 +5,14 @@ rigged test models, and update it in the same change when that behavior moves.
 
 ## What exists
 
-Skeletal animation is so far data and math in `source/libs/data/animation/`, headless, and the
-[asset records](#asset-records) that hold skeletons and clips. Only code makes these records yet.
-**Nothing in the engine plays a clip yet.** A model imports as one mesh with its node transforms baked into the
-vertices; the file's node hierarchy, skins and clips are discarded.
+Skeletal animation is so far data and math in `source/libs/data/animation/`, headless, the
+[asset records](#asset-records) that hold skeletons and clips, and the [`Animator`](#animator) component. Only code
+makes these records yet. **Nothing in the engine plays a clip yet.** A model imports as one mesh with its node
+transforms baked into the vertices; the file's node hierarchy, skins and clips are discarded.
 
 | Piece | Home | What it is |
 |-------|------|------------|
+| `Animator` | `../objects/components/Animator.{h,cpp}` | the component that says what an object plays |
 | `AnimationState`, `phaseAt`, `finishedAt`, `glidePhase` | `AnimationPlayback.{h,cpp}` | what an object plays, where in the clip that is, and its wire form |
 | `BoneTransform`, `Pose` | `BoneTransform.h` | a rotation, translation and uniform scale; a pose is one local transform per bone |
 | `Bone`, `Skeleton` | `Skeleton.{h,cpp}` | the named bones, their parents and their rest transforms |
@@ -33,6 +34,28 @@ follows from the state and a tick, so every side computes the same one.
   `finishedAt` asks `phaseAt`, so that the two cannot disagree.
 - The packed form starts with a layer count, always 1, so that a later version can carry several layers.
   `unpackAnimationState` throws `RefusedPayload` for another count or a value out of bounds.
+
+## Animator
+
+The component holds what plays when a scene starts (`clip`, `playOnStart`, `speed` of -10 to 10 and `loop`) and an
+`AnimationState`. The state goes on the wire and never into the file. The authored setters do not touch it. Each
+runtime method rewrites the state from the server's current tick and sets `startTick` to it:
+
+| Method | `sequence` | `startPhase` | `blendSeconds` | Also sets |
+|--------|------------|--------------|----------------|-----------|
+| `resetForStart` | 0 | 1 for a negative authored speed, else 0 | 0 | the authored `speed` and `loop`, and `clip` if `playOnStart` |
+| `play` | raised | as given | as given | `clip` |
+| `stop` | raised | 0 | as given | a nil `clip` |
+| `setSpeed` | kept | the phase at this tick before the change | 0 | `speed` |
+| `setPhase` | kept | as given | the glide time | |
+
+- `play` and `stop` keep the state's speed and loop. `sequence` wraps.
+- **In the tick `play` or `stop` raised `sequence`, `setSpeed` and `setPhase` keep `blendSeconds`.** Only a
+  component's last state of a tick is sent, so writing it would lose the fade time.
+- Bad input never makes a state the wire refuses. Speeds and phases are clamped, and a negative or non-finite time
+  is 0. A non-finite speed or phase does nothing, except in `play`, where the phase is 0 so that the clip plays.
+- `unpack` refuses an authored speed out of range rather than clamping it, because the drift checksum hashes the
+  packed bytes.
 
 ## Transforms
 

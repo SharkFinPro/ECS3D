@@ -24,12 +24,14 @@ namespace {
     const char* key;
     AssetType type;
     const char* what;
+    const char* component = nullptr;   // the one component the field means this in; nullptr: any
   };
 
-  constexpr std::array<Reference, 8> assetReferences{{
+  constexpr std::array<Reference, 9> assetReferences{{
     { "modelUUID", AssetType::Model, "model" }, { "textureUUID", AssetType::Texture, "texture" },
     { "specularMapUUID", AssetType::Texture, "texture" }, { "sourceModel", AssetType::Model, "model" },
-    { "terrainUUID", AssetType::Terrain, "terrain" }, { "clip", AssetType::Audio, "sound" },
+    { "terrainUUID", AssetType::Terrain, "terrain" },
+    { "clip", AssetType::AnimationClip, "animation clip", "Animator" }, { "clip", AssetType::Audio, "sound" },
     { "effect", AssetType::ParticleEffect, "particle effect" },
     { "material", AssetType::PhysicsMaterial, "physics material" }
   }};
@@ -112,12 +114,21 @@ namespace {
     }
   }
 
-  void checkField(Project& project, const Ids& objects, const std::string& key, const json& value,
-                  const std::string& path)
+  // Null for a field that names no asset.
+  [[nodiscard]] const Reference* assetReferenceFor(const json& component, const std::string& key)
   {
-    const auto reference = std::ranges::find_if(assetReferences,
-                                                [&key](const Reference& entry) { return key == entry.key; });
-    const bool toObject = reference == assetReferences.end();
+    const json& type = member(component, "type");
+    const auto it = std::ranges::find_if(assetReferences, [&key, &type](const Reference& entry) {
+      return key == entry.key && (entry.component == nullptr || type == entry.component);
+    });
+    return it != assetReferences.end() ? &*it : nullptr;
+  }
+
+  void checkField(Project& project, const Ids& objects, const json& component, const std::string& key,
+                  const json& value, const std::string& path)
+  {
+    const Reference* reference = assetReferenceFor(component, key);
+    const bool toObject = reference == nullptr;
     if ((toObject && key != "connectedObject") || !value.is_string() || value == "")
     {
       return;
@@ -165,7 +176,7 @@ namespace {
       const std::string at = itemPath(childPath(path, "components"), i);
       for (const auto& [key, value] : components[i].items())
       {
-        checkField(project, objects, key, value, childPath(at, key));
+        checkField(project, objects, components[i], key, value, childPath(at, key));
       }
     }
 

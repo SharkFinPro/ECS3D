@@ -50,6 +50,7 @@ enum class ComponentType : uint8_t {
   postProcessing,
   constantMotion,
   SubComponentType_staticMeshCollider,
+  animator,
   // Sentinel: total enumerator count, for compile-time completeness checks (see scripting's
   // BindingCoverage.h). Never a real component - new types are appended just above it (the packed
   // value is the wire discriminator, so order among real types still matters).
@@ -78,7 +79,8 @@ const std::unordered_map<ComponentType, std::string> componentTypeToString {
   {ComponentType::environment, "Environment"},
   {ComponentType::postProcessing, "Post Processing"},
   {ComponentType::constantMotion, "Constant Motion"},
-  {ComponentType::SubComponentType_staticMeshCollider, "Static Mesh Collider"}
+  {ComponentType::SubComponentType_staticMeshCollider, "Static Mesh Collider"},
+  {ComponentType::animator, "Animator"}
 };
 
 const std::unordered_map<ComponentType, ComponentType> subComponentTypeToParent {
@@ -117,7 +119,8 @@ const std::unordered_map<ComponentType, std::string> componentTypeToRegistryKey 
   {ComponentType::environment, "Environment"},
   {ComponentType::postProcessing, "PostProcessing"},
   {ComponentType::constantMotion, "ConstantMotion"},
-  {ComponentType::SubComponentType_staticMeshCollider, "StaticMesh"}
+  {ComponentType::SubComponentType_staticMeshCollider, "StaticMesh"},
+  {ComponentType::animator, "Animator"}
 };
 
 class ComponentVariableBase {

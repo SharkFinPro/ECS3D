@@ -1,0 +1,234 @@
+#include "Animator.h"
+#include "ComponentFieldReader.h"
+#include "FiniteCheck.h"
+#include "../../WireTypes.h"
+#include <nlohmann/json.hpp>
+#include <Protocol.h>
+#include <algorithm>
+
+namespace {
+  float unitPhase(const float phase)
+  {
+    return finiteCheck::isFinite(phase) ? std::clamp(phase, 0.0f, 1.0f) : 0.0f;
+  }
+
+  float fadeTime(const float seconds)
+  {
+    return finiteCheck::isFinite(seconds) && seconds > 0.0f ? seconds : 0.0f;
+  }
+}
+
+Animator::Animator()
+  : Component(ComponentType::animator)
+{
+  loadVariable(m_clip);
+  loadVariable(m_playOnStart);
+  loadVariable(m_speed);
+  loadVariable(m_loop);
+  loadVariable(m_state);
+}
+
+uuids::uuid Animator::getClip() const
+{
+  return m_clip.get();
+}
+
+void Animator::setClip(const uuids::uuid& clip)
+{
+  m_clip.set(clip);
+}
+
+bool Animator::getPlayOnStart() const
+{
+  return m_playOnStart.get();
+}
+
+void Animator::setPlayOnStart(const bool playOnStart)
+{
+  m_playOnStart.set(playOnStart);
+}
+
+float Animator::getSpeed() const
+{
+  return m_speed.get();
+}
+
+void Animator::setSpeed(const float speed)
+{
+  // Before the clamp: nan compares false against both bounds, so std::clamp hands it straight back.
+  if (!finiteCheck::isFinite(speed))
+  {
+    return;
+  }
+
+  m_speed.set(std::clamp(speed, minSpeed, maxSpeed));
+}
+
+bool Animator::getLoop() const
+{
+  return m_loop.get();
+}
+
+void Animator::setLoop(const bool loop)
+{
+  m_loop.set(loop);
+}
+
+AnimationState Animator::getState() const
+{
+  return m_state.get();
+}
+
+void Animator::resetForStart(const std::uint64_t tick)
+{
+  AnimationState state;
+  state.clip = getPlayOnStart() ? getClip() : uuids::uuid{};
+  state.startTick = tick;
+  state.speed = getSpeed();
+  state.loop = getLoop();
+  state.startPhase = state.speed < 0.0f ? 1.0f : 0.0f;
+
+  m_state.set(state);
+  m_sequenceRaised = false;
+}
+
+void Animator::play(const uuids::uuid& clip, const float blendSeconds, const float startPhase, const std::uint64_t tick)
+{
+  auto state = m_state.get();
+  state.clip = clip;
+
+  raise(state, startPhase, blendSeconds, tick);
+}
+
+void Animator::stop(const float blendSeconds, const std::uint64_t tick)
+{
+  play(uuids::uuid{}, blendSeconds, 0.0f, tick);
+}
+
+void Animator::setSpeed(const float speed, const std::uint64_t tick, const float tickSeconds, const float duration)
+{
+  if (!finiteCheck::isFinite(speed))
+  {
+    return;
+  }
+
+  auto state = m_state.get();
+  const float phase = phaseAt(state, static_cast<double>(tick), tickSeconds, duration);
+  state.speed = std::clamp(speed, minSpeed, maxSpeed);
+
+  adjust(state, phase, 0.0f, tick);
+}
+
+void Animator::setPhase(const float phase, const float seconds, const std::uint64_t tick)
+{
+  if (!finiteCheck::isFinite(phase))
+  {
+    return;
+  }
+
+  adjust(m_state.get(), phase, seconds, tick);
+}
+
+void Animator::raise(AnimationState state, const float startPhase, const float blendSeconds, const std::uint64_t tick)
+{
+  state.startTick = tick;
+  state.startPhase = unitPhase(startPhase);
+  state.blendSeconds = fadeTime(blendSeconds);
+  ++state.sequence;
+
+  m_state.set(state);
+  m_sequenceRaised = true;
+}
+
+void Animator::adjust(AnimationState state, const float startPhase, const float glideSeconds, const std::uint64_t tick)
+{
+  // Only a tick's last state is sent, so the fade of a sequence raised in this tick must not be overwritten.
+  if (!m_sequenceRaised || state.startTick != tick)
+  {
+    state.blendSeconds = fadeTime(glideSeconds);
+    m_sequenceRaised = false;
+  }
+
+  state.startTick = tick;
+  state.startPhase = unitPhase(startPhase);
+
+  m_state.set(state);
+}
+
+nlohmann::json Animator::serialize()
+{
+  const auto clip = m_clip.getInitialValue();
+
+  nlohmann::json data = {
+    { "type", "Animator" },
+    { "clip", clip.is_nil() ? "" : uuids::to_string(clip) },
+    { "playOnStart", m_playOnStart.getInitialValue() },
+    { "speed", m_speed.getInitialValue() },
+    { "loop", m_loop.getInitialValue() }
+  };
+
+  return data;
+}
+
+void Animator::loadFromJSON(const nlohmann::json& componentData)
+{
+  // Everything is parsed before anything is assigned, so a bad field leaves the component as it was.
+  constexpr const char* owner = "Animator";
+  const auto clip = componentField::readUuid(owner, componentData, "clip");
+  const auto playOnStart = componentField::readBool(owner, componentData, "playOnStart");
+  const auto speed = componentField::readOptionalFloat(*this, componentData, "speed", getSpeed());
+  const auto loop = componentField::readBool(owner, componentData, "loop");
+
+  if (clip)
+  {
+    setClip(*clip);
+  }
+
+  if (playOnStart)
+  {
+    setPlayOnStart(*playOnStart);
+  }
+
+  if (speed)
+  {
+    setSpeed(*speed);
+  }
+
+  if (loop)
+  {
+    setLoop(*loop);
+  }
+}
+
+void Animator::pack(net::Message& message) const
+{
+  message.write(ComponentType::animator);
+
+  message.write(m_clip.get());
+  message.write(m_playOnStart.get());
+  message.write(m_speed.get());
+  message.write(m_loop.get());
+  packAnimationState(message, m_state.get());
+}
+
+void Animator::unpack(net::MessageReader& messageReader)
+{
+  const auto clip = messageReader.read<uuids::uuid>();
+  const auto playOnStart = messageReader.read<bool>();
+  const auto speed = messageReader.read<float>();
+  const auto loop = messageReader.read<bool>();
+  const auto state = unpackAnimationState(messageReader);
+
+  // Refused rather than clamped: the drift checksum hashes the packed bytes, so they must be kept as received.
+  if (!finiteCheck::isFinite(speed) || speed < minSpeed || speed > maxSpeed)
+  {
+    throw RefusedPayload("Animator: speed out of bounds");
+  }
+
+  setClip(clip);
+  setPlayOnStart(playOnStart);
+  m_speed.set(speed);
+  setLoop(loop);
+  m_state.set(state);
+  m_sequenceRaised = false;
+}

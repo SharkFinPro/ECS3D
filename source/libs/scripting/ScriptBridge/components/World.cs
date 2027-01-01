@@ -702,7 +702,7 @@ public static unsafe partial class World
     // Generic component operations, keyed by the same type-name strings the editor's component list and
     // ComponentRegistry use ("RigidBody", "Box", "Sphere", "ModelRenderer", "LightRenderer",
     // "ParticleEmitter", "AudioSource", "AudioListener", "Environment", "PostProcessing", "ConstantMotion",
-    // "PlayerController", "Camera", "Transform").
+    // "PlayerController", "Camera", "Animator", "Transform").
     // Transform is queryable but not addable/removable (it is structural); Script is not addressable through this
     // API at all (adding one needs a class name).
     //

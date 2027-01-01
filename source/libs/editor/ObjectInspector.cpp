@@ -39,6 +39,7 @@ namespace {
     case ComponentType::constantMotion:
       return gc::SecIcon::transform;
     case ComponentType::modelRenderer:
+    case ComponentType::animator:
       return gc::SecIcon::image;
     case ComponentType::lightRenderer:
     case ComponentType::environment:
