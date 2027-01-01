@@ -26,7 +26,7 @@
     return glm::degrees(glm::eulerAngles(orientation));
   }
 
-  const float x = std::atan2(m[1][2], m[2][2]);
+  const float x = glm::pitch(orientation);
   const float s = std::sin(x);
   const float c = std::cos(x);
   const float z = std::atan2(s * m[2][0] - c * m[1][0], c * m[1][1] - s * m[2][1]);

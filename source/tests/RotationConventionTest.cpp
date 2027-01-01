@@ -55,3 +55,16 @@ TEST(RotationConvention, EulerAnglesKeepTheOrientationNearTheLock)
 
   EXPECT_LT(worst, 1e-3f);
 }
+
+// Any x would do there, but another one each time would make the angles jump while a gizmo is dragged.
+TEST(RotationConvention, EulerAnglesKeepXAtTheLock)
+{
+  for (const float yaw : { -90.0f, 90.0f })
+  {
+    const glm::vec3 angles = quatToEulerDegrees(eulerDegreesToQuat({ 30, yaw, 0 }));
+
+    EXPECT_NEAR(angles.x, 30.0f, 0.1f);
+    EXPECT_NEAR(angles.y, yaw, 0.1f);
+    EXPECT_NEAR(angles.z, 0.0f, 0.1f);
+  }
+}
