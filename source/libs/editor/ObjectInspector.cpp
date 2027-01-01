@@ -212,6 +212,11 @@ void ObjectInspector::setGestureEndedCallback(GestureEndedCallback callback)
   m_gestureEndedCallback = std::move(callback);
 }
 
+void ObjectInspector::setEditHeldCallback(std::function<void()> callback)
+{
+  m_editHeldCallback = std::move(callback);
+}
+
 void ObjectInspector::setSceneEditCallback(SceneEditCallback callback)
 {
   m_sceneEditCallback = std::move(callback);
@@ -377,6 +382,76 @@ std::vector<uuids::uuid> ObjectInspector::editedObjects() const
   return objects;
 }
 
+bool ObjectInspector::hasUnsentEdit() const
+{
+  return (m_pendingEdit && m_pendingEdit->unsent)
+         || std::ranges::any_of(m_multiPendingEdits, [](const PendingEdit& edit) { return edit.unsent; });
+}
+
+void ObjectInspector::sendGestureFrame(PendingEdit& edit, const std::shared_ptr<Component>& component) const
+{
+  if (isSentOnce(*component))
+  {
+    edit.unsent = true;
+    if (m_editHeldCallback)
+    {
+      m_editHeldCallback();
+    }
+
+    return;
+  }
+
+  if (m_editCallback)
+  {
+    m_editCallback(edit.objectUUID, component);
+  }
+}
+
+bool ObjectInspector::sendGestureResult(const PendingEdit& edit) const
+{
+  if (edit.before.comparable() == edit.after.comparable())
+  {
+    return false;
+  }
+
+  if (!edit.unsent)
+  {
+    return true;
+  }
+
+  const auto component = edit.component.lock();
+  if (!component)
+  {
+    return false;
+  }
+
+  // What is sent is what the history records, so a change that arrived during the gesture loses to it.
+  if (ComponentSnapshot(*component).comparable() != edit.after.comparable())
+  {
+    component->loadFromJSON(edit.after.full());
+  }
+
+  if (m_editCallback)
+  {
+    m_editCallback(edit.objectUUID, component);
+  }
+
+  return true;
+}
+
+void ObjectInspector::warnOfDroppedEdits(const std::span<const PendingEdit> edits)
+{
+  const auto dropped = [](const PendingEdit& edit) {
+    return edit.unsent && edit.component.expired() && edit.before.comparable() != edit.after.comparable();
+  };
+
+  if (std::ranges::any_of(edits, dropped))
+  {
+    Log::warn(LogCategory::editor, "A change to a component was dropped: the component was replaced or removed "
+                                   "before the change could be sent");
+  }
+}
+
 void ObjectInspector::commitPendingEdit()
 {
   leaveNameField();
@@ -404,7 +479,9 @@ void ObjectInspector::commitEdit(const PendingEdit& edit) const
 {
   // A gesture that ended where it started is not an edit at all - a click that dragged nowhere, or a
   // value typed back to what it was.
-  if (m_editCommittedCallback && edit.before.comparable() != edit.after.comparable())
+  warnOfDroppedEdits({ &edit, 1 });
+
+  if (sendGestureResult(edit) && m_editCommittedCallback)
   {
     m_editCommittedCallback(edit.objectUUID, edit.before.full(), edit.after.full());
   }
@@ -432,10 +509,12 @@ void ObjectInspector::commitPendingMultiEdit()
 
 void ObjectInspector::commitEdits(const std::vector<PendingEdit>& pending) const
 {
+  warnOfDroppedEdits(pending);
+
   std::vector<edits::EditCommand> commands;
   for (const auto& edit : pending)
   {
-    if (edit.before.comparable() != edit.after.comparable())
+    if (sendGestureResult(edit))
     {
       commands.push_back(
         edits::EditCommand::componentEdit(edit.objectUUID, edit.before.full(), edit.after.full()));
@@ -612,10 +691,7 @@ void ObjectInspector::displayMultiComponent(const std::vector<std::shared_ptr<Ob
     const bool movesPrimary = !mixedFields.revertedKeys().empty();
     if (!movesPrimary)
     {
-      if (m_editCallback)
-      {
-        m_editCallback(objects.front()->getUUID(), primary);
-      }
+      sendGestureFrame(m_multiPendingEdits[0], primary);
       m_multiPendingEdits[0].after = ComponentSnapshot(*primary);
     }
 
@@ -650,10 +726,7 @@ void ObjectInspector::applyMultiGesture(const std::vector<std::shared_ptr<Object
       continue;
     }
 
-    if (m_editCallback)
-    {
-      m_editCallback(objects[i]->getUUID(), components[i]);
-    }
+    sendGestureFrame(m_multiPendingEdits[i], components[i]);
     m_multiPendingEdits[i].after = ComponentSnapshot(*components[i]);
   }
 }
@@ -809,11 +882,7 @@ void ObjectInspector::displayComponent(const uuids::uuid& objectUUID, const std:
     }
 
     m_pendingEdit->after = ComponentSnapshot(*component);
-
-    if (m_editCallback)
-    {
-      m_editCallback(objectUUID, component);
-    }
+    sendGestureFrame(*m_pendingEdit, component);
   }
 
   // The header's "-" button marks the component deleted; turn that into a structural removeComponent

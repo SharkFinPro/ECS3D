@@ -9,6 +9,7 @@
 class AssetRegistry;
 class Object;
 class SceneManager;
+namespace terrain { class TerrainStore; }
 
 // Whether any of the object's components or scripts mention the asset uuid in their serialized form. Searching
 // the serialized form keeps this generic (no component type named here); any field holding the uuid text matches,
@@ -20,7 +21,9 @@ class SceneManager;
 
 // How many objects reference an asset by uuid, for the delete-confirmation modal's warning. Scans the
 // replicated scenes' objects and scene scripts, and every prefab body - the two places an object tree lives editor-side.
+// With a terrain store, a scene object whose terrain palette names the asset as ground physics counts too.
 [[nodiscard]] int countAssetReferences(const SceneManager& sceneManager, const AssetRegistry& assetRegistry,
-                                       const uuids::uuid& assetUUID);
+                                       const uuids::uuid& assetUUID,
+                                       const terrain::TerrainStore* terrainStore = nullptr);
 
 #endif //ASSETREFERENCES_H
