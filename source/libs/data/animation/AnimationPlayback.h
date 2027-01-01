@@ -1,0 +1,38 @@
+#ifndef ANIMATIONPLAYBACK_H
+#define ANIMATIONPLAYBACK_H
+
+#include <uuid.h>
+#include <cstdint>
+
+namespace net {
+  class Message;
+  class MessageReader;
+}
+
+// What an object plays. The server replicates it, and every side computes the same pose from it.
+struct AnimationState {
+  uuids::uuid clip;            // nil: the rest pose
+  uint64_t startTick = 0;      // the server tick this state began on
+  float startPhase = 0.0f;     // 0..1 of the clip at startTick
+  float speed = 1.0f;          // clip seconds per second; negative plays backward
+  bool loop = true;
+  float blendSeconds = 0.0f;   // with a new sequence the cross-fade time, otherwise the phase glide time
+  uint16_t sequence = 0;       // raised when a clip is played or stopped, so playing the same clip again is seen
+
+  bool operator==(const AnimationState&) const = default;
+};
+
+// How far through the clip the state is at a tick, 0..1. A looping state never returns 1.
+[[nodiscard]] float phaseAt(const AnimationState& state, double tick, float tickSeconds, float duration);
+
+// Whether a clip that does not loop has reached the end it plays toward.
+[[nodiscard]] bool finishedAt(const AnimationState& state, double tick, float tickSeconds, float duration);
+
+// The phase between two, the shorter way round when looping.
+[[nodiscard]] float glidePhase(float from, float to, float weight, bool loop);
+
+void packAnimationState(net::Message& message, const AnimationState& state);
+
+[[nodiscard]] AnimationState unpackAnimationState(net::MessageReader& reader);   // throws RefusedPayload
+
+#endif //ANIMATIONPLAYBACK_H
