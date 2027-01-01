@@ -123,6 +123,8 @@ namespace collisions::detail {
     constexpr float lipHeight = 0.205f;
     // A ridge turned this far or more, or an open rim, may be the top of a lip. Rough ground's folds are not.
     constexpr float lipFold = 0.7072f;
+    // The least a direction points up, along y, to be more up than sideways.
+    constexpr float upward = 0.7072f;
 
     // How far under a face a body away from its rim may be and still be level with it: more the further beside the
     // rim it is, but never more than a lip.
@@ -152,11 +154,14 @@ namespace collisions::detail {
     }
 
     // Whether the body slides, about level, at a face from beside it: as onto a second mesh flush with the one it is
-    // on, which this mesh knows nothing of. The rim is then no wall.
+    // on, which this mesh knows nothing of. The rim is then no wall. A body above a wall's top, or below its bottom,
+    // is not beside it: taken as such, the wall's side holds it off a ledge it should rest on.
     [[nodiscard]] bool comesFromBeside(const Query& query, const Face& face, const glm::vec3& direction)
     {
-      return leansOver(face, direction) && glm::dot(query.sweep, direction - face.normal *
-             glm::dot(direction, face.normal)) < 0.0f && comesDownGently(query, face);
+      const glm::vec3 aside = direction - face.normal * glm::dot(direction, face.normal);
+
+      return isSliding(query, face) && leansOver(face, direction) && std::abs(aside.y) < upward * glm::length(aside) &&
+             glm::dot(query.sweep, aside) < 0.0f && comesDownGently(query, face);
     }
 
     // Whether the body's near side is level with a rim's point. Both how far under the face it is and how far beside
@@ -189,7 +194,7 @@ namespace collisions::detail {
       const auto [normal, depth] = shortestWayOff(query, face);
       if (depth > 0.0f)
       {
-        const bool level = isLevel(height, 0.0f) && isSliding(query, face) && comesFromBeside(query, face, normal);
+        const bool level = isLevel(height, 0.0f) && comesFromBeside(query, face, normal);
         const glm::vec3 way = level ? face.normal : normal;
         report(query, face, way, level ? -height : depth, query.body.surfacePoint(-way));
       }
