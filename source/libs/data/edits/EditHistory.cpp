@@ -44,12 +44,23 @@ namespace {
     }
   }
 
+  bool isAssetGroup(const std::vector<EditCommand>& entry)
+  {
+    return std::ranges::all_of(entry, [](const EditCommand& command) {
+      const bool addsOrRemoves = command.kind() == CommandKind::addAsset || command.kind() == CommandKind::removeAsset;
+
+      // A terrain is restored or dropped beside its message, which a group has no room for.
+      return addsOrRemoves && !command.terrainToRestore(true) && !command.terrainToRestore(false);
+    });
+  }
+
   std::string describeGroup(const std::vector<EditCommand>& entry, const ObjectManager& objectManager,
                             const AssetRegistry* assetRegistry)
   {
-    if (entry.size() == 1)
+    // A group of assets is named after the one the user picked, which is recorded last.
+    if (entry.size() == 1 || isAssetGroup(entry))
     {
-      return entry.front().describeForMenu(objectManager, assetRegistry);
+      return entry.back().describeForMenu(objectManager, assetRegistry);
     }
 
     const auto allOfKind = [&entry](const CommandKind kind) {
@@ -297,10 +308,10 @@ void EditHistory::recordBatch(std::vector<EditCommand> commands)
     return command.payloadForm() == PayloadForm::sceneEdit && !command.targetsSceneScripts();
   });
 
-  if (!allObjectSceneEdits && !isComponentGroup(commands))
+  if (!allObjectSceneEdits && !isComponentGroup(commands) && !isAssetGroup(commands))
   {
-    throw std::invalid_argument(
-      "EditHistory::recordBatch: the commands must all be object sceneEdits or all component edits");
+    throw std::invalid_argument("EditHistory::recordBatch: the commands must all be object sceneEdits, all "
+                                "component edits or all asset adds and removes without a terrain");
   }
 
   pushUndo(std::move(commands));
@@ -386,14 +397,14 @@ namespace {
     }
   }
 
-  // Each command names its own component, so all validate against the live scene with no scratch copy.
-  HistoryOutcome buildComponentGroup(const std::vector<EditCommand>& entry, const ObjectManager& objectManager,
-                                     const AssetRegistry* assetRegistry, const bool forUndo)
+  // Each command names its own component or asset, so all validate against the live state with no scratch copy.
+  HistoryOutcome buildMessageGroup(const std::vector<EditCommand>& entry, const ObjectManager& objectManager,
+                                   const AssetRegistry* assetRegistry, const SceneAsset* scene, const bool forUndo)
   {
     for (const auto& command : entry)
     {
-      const auto validation = forUndo ? command.validateForUndo(objectManager, assetRegistry)
-                                      : command.validateForRedo(objectManager, assetRegistry);
+      const auto validation = forUndo ? command.validateForUndo(objectManager, assetRegistry, scene)
+                                      : command.validateForRedo(objectManager, assetRegistry, scene);
       if (!validation.ok())
       {
         return { toHistoryResult(validation.failure), validation.conflict };
@@ -577,8 +588,9 @@ HistoryOutcome EditHistory::undo(const ObjectManager& objectManager, const Asset
   const std::vector<EditCommand>& entry = m_undoStack.back().commands;
   auto outcome = entry.size() == 1
     ? buildSingleUndo(entry.front(), objectManager, assetRegistry, scene, terrains)
-    : isComponentGroup(entry) ? buildComponentGroup(entry, objectManager, assetRegistry, true)
-                              : buildGroupUndo(entry, objectManager, assetRegistry, terrains);
+    : entry.front().payloadForm() == PayloadForm::networkMessage
+      ? buildMessageGroup(entry, objectManager, assetRegistry, scene, true)
+      : buildGroupUndo(entry, objectManager, assetRegistry, terrains);
 
   if (outcome.ok())
   {
@@ -608,8 +620,9 @@ HistoryOutcome EditHistory::redo(const ObjectManager& objectManager, const Asset
   const std::vector<EditCommand>& entry = m_redoStack.back().commands;
   auto outcome = entry.size() == 1
     ? buildSingleRedo(entry.front(), objectManager, assetRegistry, scene, terrains)
-    : isComponentGroup(entry) ? buildComponentGroup(entry, objectManager, assetRegistry, false)
-                              : buildGroupRedo(entry, objectManager, assetRegistry, terrains);
+    : entry.front().payloadForm() == PayloadForm::networkMessage
+      ? buildMessageGroup(entry, objectManager, assetRegistry, scene, false)
+      : buildGroupRedo(entry, objectManager, assetRegistry, terrains);
 
   if (outcome.ok())
   {

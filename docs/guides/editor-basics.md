@@ -278,6 +278,8 @@ shows its shape; a .glb or .gltf model over 64 MiB
 - The Inspector's Delete Asset button removes an asset after a confirmation. For a scene it also deletes the
   scene's objects and scene scripts; Edit > Undo restores the whole scene. You can't delete the active scene
   or a project's only scene, and scenes can only be deleted while the scene is stopped.
+- Deleting a model also deletes its skeleton and animation clips, unless another model uses that skeleton. Deleting a
+  skeleton deletes its clips. The confirmation says so, and one Edit > Undo restores them all.
 - A selected model is shown live in the Inspector, on its own and without its textures. Drag with the left mouse
   button to orbit, scroll to zoom and double-click to reset the view.
 - An object whose model or texture is missing, for example after its asset was deleted, draws as a magenta and black

@@ -5,6 +5,7 @@
 #include <nlohmann/json.hpp>
 #include <algorithm>
 #include <cstddef>
+#include <initializer_list>
 #include <utility>
 
 namespace {
@@ -123,6 +124,21 @@ namespace {
 
     return std::nullopt;
   }
+
+  bool usedByAnotherModel(const AssetRegistry& registry, const uuids::uuid& skeleton, const uuids::uuid& model)
+  {
+    return std::ranges::any_of(registry.getAssets(), [&](const auto& entry) {
+      return entry.first != model && entry.second.type == AssetType::Model &&
+             skeletonForModel(registry, entry.first) == skeleton;
+    });
+  }
+
+  void addWithClips(const AssetRegistry& registry, const uuids::uuid& skeleton, std::vector<uuids::uuid>& removed)
+  {
+    const auto clips = clipsForSkeleton(registry, skeleton);
+    removed.insert(removed.end(), clips.begin(), clips.end());
+    removed.push_back(skeleton);
+  }
 }
 
 uuids::uuid animationAssetId(const uuids::uuid& model, const std::string_view role)
@@ -214,4 +230,30 @@ std::vector<uuids::uuid> clipsForSkeleton(const AssetRegistry& registry, const u
   }
 
   return uuids;
+}
+
+std::vector<uuids::uuid> assetsRemovedWith(const AssetRegistry& registry, const uuids::uuid& asset)
+{
+  const auto* record = registry.getByUUID(asset);
+  if (record && record->type == AssetType::Skeleton)
+  {
+    return clipsForSkeleton(registry, asset);
+  }
+
+  std::vector<uuids::uuid> removed;
+  if (!record || record->type != AssetType::Model)
+  {
+    return removed;
+  }
+
+  for (const auto& skeleton : { record->skeleton, animationAssetId(asset, skeletonRole) })
+  {
+    if (registry.getByUUIDOfType(skeleton, AssetType::Skeleton) && !usedByAnotherModel(registry, skeleton, asset) &&
+        std::ranges::find(removed, skeleton) == removed.end())
+    {
+      addWithClips(registry, skeleton, removed);
+    }
+  }
+
+  return removed;
 }

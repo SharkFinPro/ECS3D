@@ -138,6 +138,7 @@ add_executable(${PROJECT_NAME}
   AssetFilterTest.cpp
   AssetGridRowsTest.cpp
   AssetImportTest.cpp
+  AssetRemovalTest.cpp
   ConsolePanelLayoutTest.cpp
   SettingsPanelLayoutTest.cpp
   FrameBudgetTest.cpp

@@ -61,8 +61,8 @@ struct HistoryOutcome {
   std::string refusedLabel;
   std::size_t droppedDependents = 0;
 
-  // Exactly one is set when result == applied, matching the command's payloadForm(). A group of component edits fills
-  // messagePayloads instead, one editComponent per command in the order to send them.
+  // Exactly one is set when result == applied, matching the command's payloadForm(). A group of component edits or of
+  // asset commands fills messagePayloads instead, one message per command in the order to send them.
   std::optional<nlohmann::json> jsonPayload;
   std::optional<net::Message> messagePayload;
   std::vector<net::Message> messagePayloads;
@@ -112,9 +112,10 @@ public:
   // terrain bytes exceed the byte budget (the entry just recorded is always kept).
   void record(EditCommand command);
 
-  // Groups several commands into one undo/redo entry (a multi-object delete, duplicate or Inspector change): one
-  // Ctrl+Z reverses the whole group. Empty is ignored; one command behaves exactly like record(); otherwise the
-  // commands must all be componentEdit (each on its own component, sent as one editComponent each) or all have
+  // Groups several commands into one undo/redo entry (a multi-object delete, duplicate or Inspector change, or an
+  // asset removed with others): one Ctrl+Z reverses the whole group. Empty is ignored; one command behaves exactly
+  // like record(); otherwise the commands must all be componentEdit (each on its own component, sent as one
+  // editComponent each), all addAsset or removeAsset without a terrain (one asset message each) or all have
   // payloadForm() == PayloadForm::sceneEdit (sent as one batch sceneEdit) with none targeting scene scripts (a batch
   // refuses those ops), or this throws std::invalid_argument. Same maxDepth/redo-clearing semantics as record(),
   // counting entries rather than commands.
@@ -147,8 +148,8 @@ public:
   // undo stack that depend on it (EditCommand::targets; a targetMissing uuid drops every entry touching it), keeps
   // the rest, leaves the redo stack alone and reports which uuid conflicted.
   //
-  // A grouped entry (recordBatch) is validated and reversed as one unit. A group of component edits validates every
-  // command against objectManager before any message is built. For a structural group, a scratch copy of objectManager
+  // A grouped entry (recordBatch) is validated and reversed as one unit. A group of component edits or of asset
+  // commands validates every command against the live state before any message is built. For a structural group, a scratch copy of objectManager
   // simulates the group's commands in reverse order (each one's validateForUndo, then its buildUndoJSON
   // applied to the scratch so the next command's validation sees what the one before it would have
   // undone), and the payload sent is one replication::buildBatch of the collected per-command undo ops -
@@ -189,7 +190,8 @@ public:
   // Edit menu that names the next action instead of showing a bare "Undo"/"Redo" - see
   // EditCommand::describeForMenu. nullopt when that stack is empty. A grouped entry (recordBatch) is
   // "Delete N Objects"/"Duplicate N Objects" when every command in it shares that kind, "Edit Transform on N Objects"
-  // when every command edits the same component, else "N Edits".
+  // when every command edits the same component, the last command's label for a group of asset commands, else
+  // "N Edits".
   [[nodiscard]] std::optional<std::string> nextUndoLabel(const ObjectManager& objectManager,
                                                          const AssetRegistry* assetRegistry = nullptr) const;
   [[nodiscard]] std::optional<std::string> nextRedoLabel(const ObjectManager& objectManager,

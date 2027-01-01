@@ -331,8 +331,11 @@ void EditorApp::handleAssetChange(const net::Message& message)
   replication::applyAssetBroadcast(*m_assetRegistry, *m_sceneManager, m_componentRegistry, message,
                                    LogCategory::editor);
 
-  // The rebroadcast an asset undo/redo request is waiting on.
-  clearUndoRedoPending();
+  // A rebroadcast an asset undo/redo request is waiting on; a group is answered once per message.
+  if (m_undoRedoGate.noteReply())
+  {
+    clearUndoRedoPending();
+  }
 }
 
 void EditorApp::handleSceneEdit(const net::Message& message)
