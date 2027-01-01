@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 
 #include <PortFile.h>
+#include <assets/AnimationAssets.h>
+#include <assets/AssetRegistry.h>
 #include <nlohmann/json.hpp>
 
 #include <chrono>
@@ -361,6 +363,39 @@ public class TravelerTicks : ScriptBase
     };
   }
 
+  constexpr const char* knight = "9c3d4e5f-0000-4000-8000-000000000001";
+  constexpr const char* squire = "9c3d4e5f-0000-4000-8000-000000000002";
+
+  struct RiggedProject {
+    json document;
+    std::string skeleton;
+    std::string clip;
+  };
+
+  // Two models, and a skeleton and a clip of the first.
+  [[nodiscard]] RiggedProject twoModels()
+  {
+    const auto first = uuids::uuid::from_string(knight).value();
+    const auto skeleton = makeSkeletonRecord(first, Skeleton::create({ Bone{ .name = "hip" } }).value());
+    const auto clip = makeClipRecord(first, { .name = "walk", .duration = 1.0f,
+                                              .tracks = { { "hip", {}, { glm::vec3(1.0f) }, {} } } });
+
+    AssetRegistry registry;
+    registry.registerAsset({ .uuid = first, .type = AssetType::Model, .path = "models/knight.glb" });
+    registry.registerAsset({ .uuid = uuids::uuid::from_string(squire).value(), .type = AssetType::Model,
+                             .path = "models/squire.glb" });
+    registry.registerAsset(skeleton);
+    registry.registerAsset(clip);
+
+    const std::string scene = "9c3d4e5f-0000-4000-8000-000000000003";
+    json assets = registry.serialize();
+    assets["scenes"] = json::array({ { { "uuid", scene }, { "name", "Main" }, { "scripts", json::array() },
+                                       { "objects", json::array() } } });
+
+    return { { { "formatVersion", 1 }, { "currentSceneUUID", scene }, { "assets", std::move(assets) } },
+             uuids::to_string(skeleton.uuid), uuids::to_string(clip.uuid) };
+  }
+
   // The host finds a runtime that no installer registered (a user-local one) only through DOTNET_ROOT.
   void pointChildrenAtDotnet()
   {
@@ -401,7 +436,7 @@ protected:
 
     if (HasFailure())
     {
-      for (const char* log : { "server.log", "observer.log", "walker.log" })
+      for (const char* log : { "server.log", "observer.log", "walker.log", "editor.log" })
       {
         std::cout << "--- " << log << "\n" << contentsOf(m_directory / log) << std::endl;
       }
@@ -432,12 +467,44 @@ protected:
     return logs(file, text);
   }
 
-  void startPlayer(std::optional<Child>& child, const std::string& name, const int port) const
+  void startPlayer(std::optional<Child>& child, const std::string& name, const int port,
+                   const char* role = "player") const
   {
     child.emplace(path(ECS3D_TEST_PLAYER),
                   std::vector<path> { "--port", std::to_string(port), "--script", m_directory / (name + ".txt"),
-                                      "--log-file", m_directory / (name + ".log") },
+                                      "--log-file", m_directory / (name + ".log"), "--role", role },
                   path(ECS3D_TEST_SERVER).parent_path());
+  }
+
+  // Serves the written project, with editors let in when openEdit is set. Gives the port.
+  void startServer(const bool openEdit, int& port)
+  {
+    const path portFile = m_directory / "port.txt";
+    std::vector<path> arguments { "--project", m_directory / "project.ecs3d", "--bind", "127.0.0.1", "--port", "0",
+                                  "--port-file", portFile, "--ephemeral", "--log-file", m_directory / "server.log" };
+    if (openEdit)
+    {
+      arguments.emplace_back("--open-edit");
+    }
+
+    m_server.emplace(path(ECS3D_TEST_SERVER), arguments, path(ECS3D_TEST_SERVER).parent_path());
+
+    const auto remaining =
+      std::chrono::duration_cast<std::chrono::milliseconds>(m_deadline - std::chrono::steady_clock::now());
+    const auto found = net::waitForPortFile(portFile, remaining, [this] { return m_server->exitCode().has_value(); });
+    ASSERT_EQ(found.status, net::PortFileWait::found);
+    port = found.port;
+  }
+
+  [[nodiscard]] std::optional<int> awaitExit(Child& child) const
+  {
+    std::optional<int> exitCode;
+    while (!(exitCode = child.exitCode()) && std::chrono::steady_clock::now() < m_deadline)
+    {
+      std::this_thread::sleep_for(20ms);
+    }
+
+    return exitCode;
   }
 
   // Runs the two players to the observer's end and returns its exit code.
@@ -446,29 +513,17 @@ protected:
     write("walker.txt", walkerScript);
     write("observer.txt", observerScript);
 
-    const path portFile = m_directory / "port.txt";
-    m_server.emplace(path(ECS3D_TEST_SERVER),
-                     std::vector<path> { "--project", m_directory / "project.ecs3d", "--bind", "127.0.0.1", "--port",
-                                         "0", "--port-file", portFile, "--ephemeral", "--log-file",
-                                         m_directory / "server.log" },
-                     path(ECS3D_TEST_SERVER).parent_path());
-
-    const auto remaining =
-      std::chrono::duration_cast<std::chrono::milliseconds>(m_deadline - std::chrono::steady_clock::now());
-    const auto port = net::waitForPortFile(portFile, remaining, [this] { return m_server->exitCode().has_value(); });
-    ASSERT_EQ(port.status, net::PortFileWait::found);
+    int port = 0;
+    ASSERT_NO_FATAL_FAILURE(startServer(false, port));
 
     // The walker joins first, taking slot 0 and holding the server open, so the observer's window covers no
     // other process starting.
-    startPlayer(m_walker, "walker", port.port);
+    startPlayer(m_walker, "walker", port);
     ASSERT_TRUE(awaitLog(*m_walker, "walker.log", "Joined as player slot 0"));
-    startPlayer(m_observer, "observer", port.port);
+    startPlayer(m_observer, "observer", port);
     ASSERT_TRUE(awaitLog(*m_observer, "observer.log", "Joined as player slot 1"));
 
-    while (!(exitCode = m_observer->exitCode()) && std::chrono::steady_clock::now() < m_deadline)
-    {
-      std::this_thread::sleep_for(20ms);
-    }
+    exitCode = awaitExit(*m_observer);
   }
 };
 
@@ -480,27 +535,41 @@ TEST_F(ScriptedPlayers, APlatformMovedWhilePausedFlingsNothingOnResume)
         "play\nwait 1\npause\nwait 0.5\nshift \"Lift\" 0 0.6 0\nexpect near \"Lift\" 0 0.6 0 0.05 within 10\n"
         "wait 0.5\nplay\nwait 0.6\nexpect near \"Rider\" 0 2.6 0 1\n");
 
-  const path portFile = m_directory / "port.txt";
-  m_server.emplace(path(ECS3D_TEST_SERVER),
-                   std::vector<path> { "--project", m_directory / "project.ecs3d", "--bind", "127.0.0.1", "--port", "0",
-                                       "--port-file", portFile, "--ephemeral", "--open-edit", "--log-file",
-                                       m_directory / "server.log" },
-                   path(ECS3D_TEST_SERVER).parent_path());
-  const auto port = net::waitForPortFile(portFile, scenarioTimeout,
-                                         [this] { return m_server->exitCode().has_value(); });
-  ASSERT_EQ(port.status, net::PortFileWait::found);
+  int port = 0;
+  ASSERT_NO_FATAL_FAILURE(startServer(true, port));
+  startPlayer(m_walker, "editor", port, "editor");
 
-  m_observer.emplace(path(ECS3D_TEST_PLAYER),
-                     std::vector<path> { "--port", std::to_string(port.port), "--script", m_directory / "editor.txt",
-                                         "--log-file", m_directory / "observer.log", "--role", "editor" },
-                     path(ECS3D_TEST_SERVER).parent_path());
-  std::optional<int> exitCode;
-  while (!(exitCode = m_observer->exitCode()) && std::chrono::steady_clock::now() < m_deadline)
-  {
-    std::this_thread::sleep_for(20ms);
-  }
+  EXPECT_EQ(awaitExit(*m_walker), 0);
+}
 
-  EXPECT_EQ(exitCode, 0);
+// The editor does not apply its own edits, so what either player holds is what the server sent.
+TEST_F(ScriptedPlayers, AModelsSkeletonReachesEveryViewAndAMissingOneIsRefused)
+{
+  const RiggedProject rig = twoModels();
+  write("project.ecs3d", rig.document.dump());
+  const std::string missing = "9c3d4e5f-0000-4000-8000-00000000000f";
+  const std::string none = uuids::to_string(uuids::uuid{});
+  const std::string held = "expect asset " + rig.skeleton + "\nexpect asset " + rig.clip + "\nexpect skeleton "
+                           + squire + " " + none + "\n";
+  const auto skeletonBecomes = [&](const char* model) {
+    return "expect skeleton " + std::string(model) + " " + rig.skeleton + " within 10\n";
+  };
+
+  write("observer.txt", held + "log ready\n" + skeletonBecomes(squire));
+  // The valid edit after the refused one is answered later, so the refusal's answer has arrived by then.
+  write("editor.txt", held + "skeleton " + squire + " " + rig.skeleton + "\n" + skeletonBecomes(squire)
+                        + "skeleton " + squire + " " + missing + "\nskeleton " + knight + " " + rig.skeleton + "\n"
+                        + skeletonBecomes(knight) + "expect skeleton " + squire + " " + rig.skeleton + "\n");
+
+  int port = 0;
+  ASSERT_NO_FATAL_FAILURE(startServer(true, port));
+  startPlayer(m_observer, "observer", port);
+  ASSERT_TRUE(awaitLog(*m_observer, "observer.log", "ready"));
+  startPlayer(m_walker, "editor", port, "editor");
+
+  EXPECT_EQ(awaitExit(*m_walker), 0);
+  EXPECT_EQ(awaitExit(*m_observer), 0);
+  EXPECT_TRUE(awaitLog(*m_server, "server.log", "Refused a model's skeleton."));
 }
 
 TEST_F(ScriptedPlayers, OnePlayerSeesTheOtherWalk)

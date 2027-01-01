@@ -74,9 +74,12 @@ connecting, and an error names its line.
 | `expect moved "<name>" <distance>` | The object is farther than this from where the player first saw it. |
 | `expect near "<name>" <x> <y> <z> <tolerance>` | The object is this close to the point. |
 | `expect sound` | A script's one-shot sound arrived; each `expect sound` takes one. |
+| `expect asset <uuid>` | The player holds an asset record with this uuid. |
+| `expect skeleton <model> <skeleton>` | The model's record names this skeleton (uuids; the nil uuid for none). |
 | `log <text>` | Prints the text. |
 | `play`, `pause` | As an editor, starts or pauses the scene. |
 | `shift "<name>" <x> <y> <z>` | As an editor, moves the object by this much with a component edit. |
+| `skeleton <model> <skeleton>` | As an editor, sends `setModelSkeleton`. The player changes only on the server's reply. |
 
 An expectation may end in `within <seconds>`; without it, it must hold at that moment. Distances are in world
 units (5 are 1 meter). The player sends no mouse movement or buttons; its cursor rests at the center of a 1280

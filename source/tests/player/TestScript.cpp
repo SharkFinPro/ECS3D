@@ -204,6 +204,37 @@ namespace {
     }
   }
 
+  [[nodiscard]] uuids::uuid readUuid(LineReader& reader, const std::string& what)
+  {
+    const std::string text = reader.word(what);
+    const auto uuid = uuids::uuid::from_string(text);
+    if (!uuid)
+    {
+      reader.fail(what + " must be a uuid, got \"" + text + "\"");
+    }
+
+    return uuid.value_or(uuids::uuid{});
+  }
+
+  void readAssetExpectation(LineReader& reader, Command& command, const std::string& what)
+  {
+    if (what == "asset")
+    {
+      command.kind = CommandKind::expectAsset;
+      command.asset = readUuid(reader, "the asset");
+    }
+    else if (what == "skeleton")
+    {
+      command.kind = CommandKind::expectSkeleton;
+      command.asset = readUuid(reader, "the model");
+      command.skeleton = readUuid(reader, "the skeleton");
+    }
+    else
+    {
+      reader.fail("unknown expectation \"" + what + "\"");
+    }
+  }
+
   void readWithin(LineReader& reader, Command& command)
   {
     if (reader.atEnd())
@@ -249,7 +280,7 @@ namespace {
     }
     else
     {
-      reader.fail("unknown expectation \"" + what + "\"");
+      readAssetExpectation(reader, command, what);
     }
 
     readWithin(reader, command);
@@ -316,6 +347,12 @@ namespace {
     else if (verb == "shift")
     {
       readShift(reader, command);
+    }
+    else if (verb == "skeleton")
+    {
+      command.kind = CommandKind::setSkeleton;
+      command.asset = readUuid(reader, "the model");
+      command.skeleton = readUuid(reader, "the skeleton");
     }
     else if (verb == "log")
     {
