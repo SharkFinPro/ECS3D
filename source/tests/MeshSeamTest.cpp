@@ -131,7 +131,9 @@ TEST(MeshSeam, AMeshIsCrossedOntoFromTerrain)
     constexpr float h = shapeFixtures::terrainHeight;
     World one(strip(60, 300, h, h, 20, 100));
     World mixed(strip(126, 300, h, h, 20, 100));
+    // The terrain does not own its volume, which has to outlast the run.
     const auto ground = shapeFixtures::addGround(mixed.scene);
+    ASSERT_NE(ground.volume, nullptr);
     const glm::vec3 from{ 114, h, 60 };
 
     expectAlike(cross(mixed, shape, from, { speed, 0, 0 }, 30), cross(one, shape, from, { speed, 0, 0 }, 30), 1.0f);
