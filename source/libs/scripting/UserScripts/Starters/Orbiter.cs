@@ -35,7 +35,7 @@ public class Orbiter : ScriptBase
     {
         m_time = 0.0;
 
-        if (World.tryGetRigidBody(EntityId, out _))
+        if (StarterUtils.hasDynamicBody(EntityId))
         {
             Log.warn("Orbiter: this object has a RigidBody, so physics and the script will fight over its position.");
         }
