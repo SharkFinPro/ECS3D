@@ -452,15 +452,20 @@ add_executable(${PROJECT_NAME}
   MeshCutTest.cpp
   MeshFacesTest.cpp
   MeshDropTest.cpp
+  MeshGapTest.cpp
   MeshFixtures.h
   MeshGeometry.h
   MeshPhysicsGroundTest.cpp
   MeshPhysicsLedgeTest.cpp
   MeshPhysicsTest.cpp
+  MeshSideContactTest.cpp
+  MeshSeamTest.cpp
+  MeshLipTest.cpp
+  MeshRimTest.cpp
+  MeshSmallBodyTest.cpp
   MeshOracleShapes.cpp
   MeshOracleShapes.h
   MeshOracleTest.cpp
-  MeshSideContactTest.cpp
   MeshBodyTest.cpp
   MeshThrowTest.cpp
   MeshTouchTest.cpp
