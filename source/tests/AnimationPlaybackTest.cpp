@@ -84,6 +84,14 @@ TEST(AnimationPlayback, PhaseKeepsPrecisionLateInAGame)
   EXPECT_NEAR(phaseAt(state, 10'000'001.5, 0.25f, 1.0f), 0.375f, 1e-6f);
 }
 
+TEST(AnimationPlayback, AStillPhaseIsKeptExactly)
+{
+  for (const float startPhase : {5e-7f, 0.9999995f})
+  {
+    EXPECT_EQ(phaseAt(stateOf(startPhase, 0.0f, false), 150.0, 0.02f, 1.0f), startPhase);
+  }
+}
+
 TEST(AnimationPlayback, ALoopingPhaseThatRoundsToOneIsZero)
 {
   // 50 ticks of 0.02f fall just short of a second, by less than a float below 1 can tell apart.
@@ -98,10 +106,10 @@ TEST(AnimationPlayback, FinishesOnTheTickThatReachesTheEnd)
     int ticks;
   };
 
-  // 0.02f is just short of 0.02: 50 of them round up to 1, but stay above 0 counting down from it.
+  // 0.02f is just short of 0.02, so 50 of them are just short of the second in either direction.
   const std::vector<Finish> cases = {
     {0.02f, 1.0f, 50},
-    {0.02f, -1.0f, 51},
+    {0.02f, -1.0f, 50},
     {1.0f / 60.0f, 1.0f, 60},
     {1.0f / 60.0f, -1.0f, 60}
   };
@@ -154,6 +162,7 @@ TEST(AnimationPlayback, GlidesTheShortWayWhenLooping)
     {"weight 1", 0.2f, 0.6f, 1.0f, true, 0.6f},
     {"weight below 0", 0.2f, 0.6f, -1.0f, true, 0.2f},
     {"weight above 1", 0.2f, 0.6f, 2.0f, true, 0.6f},
+    {"weight not a number", 0.2f, 0.6f, notANumber, true, 0.2f},
     {"not looping", 0.9f, 0.1f, 0.75f, false, 0.3f},
     {"not looping, weight above 1", 0.9f, 0.1f, 2.0f, false, 0.1f}
   };

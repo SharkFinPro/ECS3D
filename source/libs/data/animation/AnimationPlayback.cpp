@@ -8,6 +8,19 @@ namespace {
   // Later versions may carry several layers.
   constexpr uint8_t layerCount = 1;
 
+  // tickSeconds as a float can fall a little short, and a clip must finish on the same tick in both directions.
+  constexpr double endTolerance = 1e-6;
+
+  double snapToEnd(const double raw)
+  {
+    if (raw <= endTolerance)
+    {
+      return 0.0;
+    }
+
+    return raw >= 1.0 - endTolerance ? 1.0 : raw;
+  }
+
   float wrapPhase(const double raw)
   {
     const auto phase = static_cast<float>(raw - std::floor(raw));
@@ -31,11 +44,16 @@ float phaseAt(const AnimationState& state, const double tick, const float tickSe
   {
     if (!(duration > 0.0f))
     {
-      return state.loop || state.speed < 0.0f ? 0.0f : 1.0f;
+      return (state.loop || state.speed < 0.0f) ? 0.0f : 1.0f;
     }
 
     const double elapsed = std::max(0.0, tick - static_cast<double>(state.startTick)) * tickSeconds;
     raw += elapsed * state.speed / duration;
+
+    if (!state.loop)
+    {
+      raw = snapToEnd(raw);
+    }
   }
 
   return state.loop ? wrapPhase(raw) : static_cast<float>(std::clamp(raw, 0.0, 1.0));
@@ -54,7 +72,8 @@ bool finishedAt(const AnimationState& state, const double tick, const float tick
 
 float glidePhase(const float from, const float to, const float weight, const bool loop)
 {
-  const double clamped = std::clamp(weight, 0.0f, 1.0f);
+  // Written so that a NaN weight is 0.
+  const double clamped = weight > 0.0f ? std::min(weight, 1.0f) : 0.0f;
 
   if (!loop)
   {

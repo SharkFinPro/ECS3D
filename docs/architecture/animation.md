@@ -1,7 +1,7 @@
 # Animation
 
-The root `AGENTS.md` links here. Read this note before changing a skeleton, a clip, a bone transform or the playback state, and update
-it in the same change when that behavior moves.
+The root `AGENTS.md` links here. Read this note before changing a skeleton, a clip, a bone transform or the playback
+state, and update it in the same change when that behavior moves.
 
 ## What exists
 
@@ -46,7 +46,7 @@ follows from the state and a tick, so every side computes the same one.
 - `blendSeconds` is the cross-fade time when `sequence` is new, and otherwise the time to glide to the new phase.
   `glidePhase` goes the shorter way round a looping clip, forward on a tie.
 - A tick before the start tick reads as the start tick. A looping phase is always below 1. **A clip that does not loop
-  holds the end it plays toward**: its last pose, or its first with a negative speed. `finishedAt` asks `phaseAt`, so
-  that the two cannot disagree.
+  holds the end it plays toward**: its last pose, or its first with a negative speed (1e-6 short of it counts).
+  `finishedAt` asks `phaseAt`, so that the two cannot disagree.
 - The packed form starts with a layer count, always 1, so that a later version can carry several layers.
   `unpackAnimationState` throws `RefusedPayload` for another count or a value out of bounds.
