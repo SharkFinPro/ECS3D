@@ -320,6 +320,30 @@ namespace collisions::detail {
       query.scratch.touches.push_back(touch);
     }
 
+    // A lip lower than the move goes past it is climbed, as box colliders' overlap would have it. Level with the
+    // face, a body only holds its height: not yet over it, it is not touching it. False when it does neither.
+    [[nodiscard]] bool reportOntoFace(const Query& query, const Face& face, const Parting& along,
+                                      const glm::vec3& rim, const float height)
+    {
+      if (!comesFromBeside(query, face, along.axis))
+      {
+        return false;
+      }
+
+      const bool lip = height < 0.0f && -height <= lipHeight && -height < -along.left &&
+                       glm::dot(query.sweep, face.normal) <= 0.0f && isOnLipRim(face, rim);
+      if (!lip && !isLevelBeside(query, face, along.axis, rim))
+      {
+        return false;
+      }
+
+      report(query, face, face.normal, lip ? -height : std::min(-height, 0.0f),
+             query.body.surfacePoint(-face.normal));
+      query.scratch.touches.back().lifts = lip;
+
+      return true;
+    }
+
     void reportApart(const Query& query, const Face& face, const detail::Nearest& nearest, const float height)
     {
       const auto direction = limited(face, nearest);
@@ -344,16 +368,8 @@ namespace collisions::detail {
         return;
       }
 
-      // A lip lower than the move goes past it is climbed, as box colliders' overlap would have it. Level with the
-      // face, a body only holds its height: not yet over it, it is not touching it.
-      const bool beside = comesFromBeside(query, face, *direction);
-      const bool lip = beside && height < 0.0f && -height <= lipHeight && -height < -along.left &&
-                       glm::dot(query.sweep, face.normal) <= 0.0f && isOnLipRim(face, nearest.point);
-      if (lip || (beside && isLevelBeside(query, face, *direction, nearest.point)))
+      if (reportOntoFace(query, face, along, nearest.point, height))
       {
-        report(query, face, face.normal, lip ? -height : std::min(-height, 0.0f),
-               query.body.surfacePoint(-face.normal));
-        query.scratch.touches.back().lifts = lip;
         return;
       }
 
