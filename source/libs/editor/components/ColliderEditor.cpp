@@ -71,7 +71,7 @@ namespace {
 
   template <typename Shape>
   bool axialColliderEditor(const std::shared_ptr<Component>& component, const char* idLabel,
-                           const MixedFields& mixed)
+                           const SlotSources& sources, const MixedFields& mixed)
   {
     const auto shape = std::dynamic_pointer_cast<Shape>(component);
     if (!shape)
@@ -92,7 +92,7 @@ namespace {
         edited = mixed.edited("isTrigger");
       }
 
-      edited |= colliderBouncinessEditor(shape, mixed);
+      edited |= colliderSurfaceEditor(shape, sources, mixed);
       edited |= colliderLayerMaskEditor(shape, mixed);
       edited |= axialShapeEditor(shape, idLabel, mixed);
     }
@@ -100,14 +100,14 @@ namespace {
     return edited;
   }
 
-  bool capsuleColliderEditor(const std::shared_ptr<Component>& component, const MixedFields& mixed)
+  template <typename Shape>
+  void registerAxialEditor(ComponentEditor& componentEditor, const char* displayName, const char* idLabel,
+                           const SlotSources& sources)
   {
-    return axialColliderEditor<CapsuleCollider>(component, "CapsuleCollider", mixed);
-  }
-
-  bool cylinderColliderEditor(const std::shared_ptr<Component>& component, const MixedFields& mixed)
-  {
-    return axialColliderEditor<CylinderCollider>(component, "CylinderCollider", mixed);
+    componentEditor.registerHandler(displayName,
+      [idLabel, sources](const std::shared_ptr<Component>& component, const MixedFields& mixed) -> bool {
+      return axialColliderEditor<Shape>(component, idLabel, sources, mixed);
+    });
   }
 
   // The source model slot, the hull vertex count and the Rebuild button. Picking a model builds its hull at
@@ -180,7 +180,7 @@ namespace {
           edited = mixed.edited("isTrigger");
         }
 
-        edited |= colliderBouncinessEditor(hull, mixed);
+        edited |= colliderSurfaceEditor(hull, { cache, registry }, mixed);
         edited |= colliderLayerMaskEditor(hull, mixed);
         edited |= meshOffsetEditor(*hull, "ConvexMeshCollider", mixed);
 
@@ -301,6 +301,7 @@ void registerColliderEditors(ComponentEditor& componentEditor, std::shared_ptr<G
                              std::function<void(const std::shared_ptr<Terrain>&)> drawSculpt,
                              std::function<void(const std::shared_ptr<Terrain>&)> drawMaterials)
 {
+  const SlotSources sources{ assetCache, assetRegistry };
   registerConvexMeshEditor(componentEditor, assetCache, assetRegistry);
   registerTerrainEditor(componentEditor, std::move(assetCache), terrainStore, std::move(drawSculpt),
                         std::move(drawMaterials));
@@ -308,7 +309,7 @@ void registerColliderEditors(ComponentEditor& componentEditor, std::shared_ptr<G
   // Keyed by display name (componentTypeToString), since both colliders share a component type and
   // differ only by subType.
   componentEditor.registerHandler("Box Collider",
-    [](const std::shared_ptr<Component>& component, const MixedFields& mixed) -> bool {
+    [sources](const std::shared_ptr<Component>& component, const MixedFields& mixed) -> bool {
     const auto box = std::dynamic_pointer_cast<BoxCollider>(component);
     if (!box)
     {
@@ -328,7 +329,7 @@ void registerColliderEditors(ComponentEditor& componentEditor, std::shared_ptr<G
         edited = mixed.edited("isTrigger");
       }
 
-      edited |= colliderBouncinessEditor(box, mixed);
+      edited |= colliderSurfaceEditor(box, sources, mixed);
       edited |= colliderLayerMaskEditor(box, mixed);
 
       glm::vec3 position = box->getLocalPosition();
@@ -360,7 +361,7 @@ void registerColliderEditors(ComponentEditor& componentEditor, std::shared_ptr<G
   });
 
   componentEditor.registerHandler("Sphere Collider",
-    [](const std::shared_ptr<Component>& component, const MixedFields& mixed) -> bool {
+    [sources](const std::shared_ptr<Component>& component, const MixedFields& mixed) -> bool {
     const auto sphere = std::dynamic_pointer_cast<SphereCollider>(component);
     if (!sphere)
     {
@@ -380,7 +381,7 @@ void registerColliderEditors(ComponentEditor& componentEditor, std::shared_ptr<G
         edited = mixed.edited("isTrigger");
       }
 
-      edited |= colliderBouncinessEditor(sphere, mixed);
+      edited |= colliderSurfaceEditor(sphere, sources, mixed);
       edited |= colliderLayerMaskEditor(sphere, mixed);
 
       float radius = sphere->getLocalRadius();
@@ -403,8 +404,8 @@ void registerColliderEditors(ComponentEditor& componentEditor, std::shared_ptr<G
     return edited;
   });
 
-  componentEditor.registerHandler("Capsule Collider", capsuleColliderEditor);
-  componentEditor.registerHandler("Cylinder Collider", cylinderColliderEditor);
+  registerAxialEditor<CapsuleCollider>(componentEditor, "Capsule Collider", "CapsuleCollider", sources);
+  registerAxialEditor<CylinderCollider>(componentEditor, "Cylinder Collider", "CylinderCollider", sources);
 
   // The collider debug gizmo (the shape drawn as an outline when "Render Collider"
   // is on) is handled by ECS3DRender's RenderSystem via GpuAssetCache::getColliderGizmo.

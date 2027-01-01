@@ -69,6 +69,11 @@ void InspectorPanel::setGestureEndedCallback(std::function<void()> callback)
   m_objectInspector->setGestureEndedCallback(std::move(callback));
 }
 
+void InspectorPanel::setEditHeldCallback(std::function<void()> callback)
+{
+  m_objectInspector->setEditHeldCallback(std::move(callback));
+}
+
 void InspectorPanel::setSceneEditCallback(SceneEditCallback callback)
 {
   m_objectInspector->setSceneEditCallback(std::move(callback));
@@ -99,9 +104,21 @@ void InspectorPanel::setUpdatePrefabBodyCallback(std::function<void(const uuids:
   m_assetInspector->setUpdatePrefabBodyCallback(std::move(callback));
 }
 
-bool InspectorPanel::hasUnsentAssetEdit() const
+void InspectorPanel::commitPendingEdit()
 {
-  return m_assetInspector->hasUnsentEdit();
+  m_objectInspector->commitPendingEdit();
+  m_assetInspector->commitPendingEdit();
+}
+
+bool InspectorPanel::hasUnsentEdit() const
+{
+  return m_objectInspector->hasUnsentEdit() || m_assetInspector->hasUnsentEdit();
+}
+
+void InspectorPanel::setPhysicsMaterialCallback(
+  std::function<void(const uuids::uuid& assetUUID, const std::string& name, const std::string& body)> callback)
+{
+  m_assetInspector->setPhysicsMaterialCallback(std::move(callback));
 }
 
 void InspectorPanel::setParticleEffectCallbacks(

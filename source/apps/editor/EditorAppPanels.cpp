@@ -335,11 +335,6 @@ void EditorApp::displayPlayControls()
     }
     else
     {
-      if (m_playHistory.requestStart())
-      {
-        clearUndoRedoPending();
-      }
-
       sendSceneControl(net::SceneControlOp::start);
     }
   }
@@ -353,11 +348,6 @@ void EditorApp::displayPlayControls()
   ImGui::SameLine();
   if (gc::iconButton("##stop", gc::SecIcon::stop, available.stop, theme::danger))
   {
-    if (m_playHistory.requestStop())
-    {
-      clearUndoRedoPending();
-    }
-
     sendSceneControl(net::SceneControlOp::stop);
   }
 }
