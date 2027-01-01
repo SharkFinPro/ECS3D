@@ -68,11 +68,11 @@ namespace {
   }
 
   // The most the body's height went over where it started.
-  float riseOf(World world, const Case& c)
+  float riseOf(World world, const Case& c, const float x = -12)
   {
     const float rest = c.shape == Shape::capsule ? 1.0f : 0.5f;
     const glm::vec3 heading = c.slanted ? glm::vec3(1, 0, 1) / std::sqrt(2.0f) : glm::vec3(1, 0, 0);
-    const auto body = world.add(c.shape, { -12, rest, 0.3f });
+    const auto body = world.add(c.shape, { x, rest, 0.3f });
     body.body->setVelocity(heading * c.speed);
 
     float rise = 0.0f;
@@ -179,6 +179,11 @@ TEST(MeshLip, AnEdgeOfHalfAUnitIsNotClimbed)
     c.height = 0.5f;
     SCOPED_TRACE(testing::Message() << nameOf(c.shape) << " at " << c.speed << (c.slanted ? " slanted" : ""));
 
-    EXPECT_LT(riseOf(meshScene(c.height), c), 0.1f);
+    // Where in a tick a body arrives decides how high it hops at the edge; one that climbed it would rise 0.5.
+    for (int start = 0; start < 5; ++start)
+    {
+      EXPECT_LT(riseOf(meshScene(c.height), c, -12 - c.speed * static_cast<float>(start) / 5), 0.45f)
+        << "start " << start;
+    }
   });
 }

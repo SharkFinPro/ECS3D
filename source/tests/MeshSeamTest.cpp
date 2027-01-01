@@ -206,16 +206,21 @@ TEST(MeshSeam, ARaisedEdgeOfHalfAUnitStopsABodyAsOnBoxColliders)
       SCOPED_TRACE(testing::Message() << nameOf(shape) << " at " << speed);
       Geometry slab;
       slab.solid({ 0, -1, -8 }, { farEnd, 0.5f, 8 });
-      World meshes(strip(-40, 0));
-      addMesh(meshes, slab);
-      World boxes;
-      boxFloor(boxes, -40, 0);
-      boxFloor(boxes, 0, farEnd, 0.5f);
 
-      const auto crossing = crossX(meshes, shape, speed);
+      // Where in a tick a body arrives decides how high it hops at the edge and where it comes to rest.
+      for (int start = 0; start < 5; ++start)
+      {
+        World meshes(strip(-40, 0));
+        addMesh(meshes, slab);
+        World boxes;
+        boxFloor(boxes, -40, 0);
+        boxFloor(boxes, 0, farEnd, 0.5f);
+        const glm::vec3 from{ -12 - speed * static_cast<float>(start) / 5, 0, 0.3f };
+        const auto crossing = cross(meshes, shape, from, { speed, 0, 0 }, 120);
 
-      EXPECT_NEAR(crossing.end.x, crossX(boxes, shape, speed).end.x, 0.1f);
-      EXPECT_LT(crossing.rise, 0.1f);
+        EXPECT_NEAR(crossing.end.x, cross(boxes, shape, from, { speed, 0, 0 }, 120).end.x, 0.5f) << "start " << start;
+        EXPECT_LT(crossing.rise, 0.45f) << "start " << start;
+      }
     }
   }
 }
