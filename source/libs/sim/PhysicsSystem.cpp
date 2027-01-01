@@ -10,6 +10,7 @@
 #include <objects/components/Component.h>
 #include <objects/components/FiniteCheck.h>
 #include <objects/components/RigidBody.h>
+#include <objects/components/RotationConvention.h>
 #include <objects/components/Transform.h>
 #include <objects/components/collisions/Collider.h>
 #include <glm/glm.hpp>
@@ -340,7 +341,7 @@ void PhysicsSystem::integrate(UnsweptMoveTest& unswept, RigidBody& body, Transfo
     const auto turn = glm::angleAxis(glm::radians(angularSpeed) * dt, angularVelocity / angularSpeed);
     centerOfMass::turnAbout(body, transform, [&transform, &turn]
     {
-      transform.setWorldRotation(glm::degrees(glm::eulerAngles(turn * orientationOf(transform))));
+      transform.setWorldRotation(quatToEulerDegrees(turn * orientationOf(transform)));
     });
   }
 

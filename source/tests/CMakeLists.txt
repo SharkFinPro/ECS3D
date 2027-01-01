@@ -217,6 +217,7 @@ add_executable(${PROJECT_NAME}
   StaticMeshShapeRandomTest.cpp
   StoredComponentTest.cpp
   TriangleMeshTest.cpp
+  RotationConventionTest.cpp
   TransformHierarchyTest.cpp
   ColliderBindingsTest.cpp
   ColliderOffsetMigrationTest.cpp
@@ -462,6 +463,7 @@ add_executable(${PROJECT_NAME}
   MeshBodyTest.cpp
   MeshThrowTest.cpp
   MeshTouchTest.cpp
+  MeshValleyTest.cpp
   MeshWorld.h
   TerrainCreateFlowTest.cpp
   TerrainCreateHeightmapTest.cpp
