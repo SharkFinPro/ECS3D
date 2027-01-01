@@ -287,6 +287,35 @@ public unsafe class StarterUtilsTests : IDisposable
       1e-3f);
   }
 
+  // Each a few rounding steps off, as an object that has turned there step by step is.
+  [Theory]
+  [InlineData(-90f)]
+  [InlineData(-89.99f)]
+  [InlineData(-89f)]
+  [InlineData(89f)]
+  [InlineData(89.99f)]
+  [InlineData(90f)]
+  public void QuaternionToEuler_KeepsTheOrientationNearYawNinety(float yaw)
+  {
+    var random = new Random(1);
+    float Rounding() => 6e-8f * (random.Next(9) - 4);
+
+    for (var x = 0; x < 360; x += 5)
+    {
+      for (var z = 0; z < 360; z += 7)
+      {
+        var turned = StarterUtils.eulerToQuaternion(new Vector3(x, yaw, z)) +
+                     new Quaternion(Rounding(), Rounding(), Rounding(), Rounding());
+        var back = StarterUtils.eulerToQuaternion(StarterUtils.quaternionToEuler(turned));
+
+        foreach (var axis in new[] { Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ })
+        {
+          AssertVec(Vector3.Transform(axis, turned), Vector3.Transform(axis, back), 1e-3f);
+        }
+      }
+    }
+  }
+
   [Fact]
   public void Rotate_PitchIsAppliedBeforeYaw()
   {
