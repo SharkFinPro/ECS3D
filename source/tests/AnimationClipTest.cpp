@@ -2,6 +2,7 @@
 
 #include "animation/AnimationClip.h"
 
+#include <cstddef>
 #include <functional>
 #include <limits>
 #include <utility>
@@ -73,12 +74,26 @@ TEST(AnimationClip, RefusesClipsThatCannotBeUsed)
   }
 }
 
-TEST(AnimationClip, TakesAWholeNumberOfSamplesDespiteRounding)
+TEST(AnimationClip, TakesTheSampleCountOfAWholeNumberDuration)
 {
-  AnimationClip clip{.name = {}, .duration = 0.1f, .sampleRate = 30.0f, .tracks = {}};
-  clip.tracks.push_back({.bone = "hip", .rotations = {}, .translations = {}, .scales = std::vector(4, 1.0f)});
-  EXPECT_FALSE(clipProblem(clip).has_value());
+  const auto fits = [](const float duration, const std::size_t samples)
+  {
+    AnimationClip clip{.name = {}, .duration = duration, .sampleRate = 30.0f, .tracks = {}};
+    clip.tracks.push_back(
+      {.bone = "hip", .rotations = {}, .translations = {}, .scales = std::vector(samples, 1.0f)});
+    return !clipProblem(clip).has_value();
+  };
 
-  clip.tracks[0].scales.resize(3);
-  EXPECT_TRUE(clipProblem(clip).has_value());
+  EXPECT_TRUE(fits(0.5f, 16));
+  EXPECT_FALSE(fits(0.5f, 15));
+  EXPECT_FALSE(fits(0.5f, 17));
+
+  EXPECT_TRUE(fits(0.0f, 1));
+  EXPECT_FALSE(fits(0.0f, 2));
+
+  // 0.1f is a little over three samples.
+  EXPECT_TRUE(fits(0.1f, 4));
+  EXPECT_TRUE(fits(0.1f, 5));
+  EXPECT_FALSE(fits(0.1f, 3));
+  EXPECT_FALSE(fits(0.1f, 6));
 }
