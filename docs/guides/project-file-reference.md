@@ -208,8 +208,9 @@ index limits makes the project fail to load.
 
 ### StaticMesh
 
-The triangles of a model, for objects that never move: a rigid body on the same object is ignored. Nothing
-collides with it yet. Raycasts and shape casts meet the front of its triangles; overlaps find it from either side.
+The triangles of a model, for objects that never move: a rigid body on the same object is ignored. Bodies
+collide with the front of each triangle. Raycasts and shape casts meet the front of its triangles; overlaps find it
+from either side.
 
 | Field | Type | Unit | Default | Notes |
 |-------|------|------|---------|-------|

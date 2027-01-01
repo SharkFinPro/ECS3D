@@ -51,6 +51,7 @@ namespace collisions::detail {
   struct Query {
     MeshBody& body;
     glm::vec3 sweep;
+    glm::vec3 arrival; // the move that brought the body where it is, zero when the sweep is yet to be made
     float reach; // the longest way the body can come this tick, in any direction
     Scratch& scratch;
   };

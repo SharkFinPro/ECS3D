@@ -968,13 +968,13 @@ namespace {
 
     // How much of its levers a contact with static geometry keeps. Rotation is not swept: a fast hit that turns the
     // body far in one tick lets its center carry on through the other shape, so the levers are drawn in toward the
-    // center until the impulse stopping or bouncing it turns it by maxUnsweptTurn. Terrain is left as it is.
+    // center until the impulse stopping or bouncing it turns it by maxUnsweptTurn. A static surface is left as it is.
     [[nodiscard]] float leverShareOf(const Constraint& constraint) const
     {
       const bool first = !isFixed(m_bodies[constraint.body]);
       const auto& pair = *constraint.pair;
       const auto* fixed = first ? pair.other : pair.collider;
-      if (first == !isFixed(m_bodies[constraint.other]) || fixed->getColliderType() == ColliderType::terrainCollider)
+      if (first == !isFixed(m_bodies[constraint.other]) || fixed->isStaticSurface())
       {
         return 1.0f;
       }

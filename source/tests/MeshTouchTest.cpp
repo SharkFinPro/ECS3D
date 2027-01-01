@@ -35,7 +35,7 @@ namespace {
   {
     Scratch scratch;
     auto body = MeshBody::of(collider);
-    const collisions::detail::Query query{ *body, sweep, 0.1f, scratch };
+    const collisions::detail::Query query{ *body, sweep, sweep, 0.1f, scratch };
     collisions::detail::collectFace(query, Face{ corners, edges, up });
 
     return scratch;

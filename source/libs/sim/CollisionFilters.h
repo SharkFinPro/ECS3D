@@ -6,6 +6,7 @@
 #include <objects/components/HingeJoint.h>
 #include <objects/components/RigidBody.h>
 #include <objects/components/collisions/Collider.h>
+#include <objects/components/collisions/StaticMeshCollider.h>
 #include <objects/components/collisions/Terrain.h>
 #include <cstdint>
 #include <functional>
@@ -15,13 +16,13 @@
 
 // Which colliders can meet at all, shared by the contact sweep and the test of an unswept move.
 namespace collisions {
-  // A terrain with collision off or no volume to collide with takes part in no pair. A static mesh has no contact
-  // generation, so it takes part in none either.
+  // A terrain with collision off or no volume to collide with takes part in no pair, and neither does a static mesh
+  // collider with no mesh.
   [[nodiscard]] inline bool isInert(const Collider& collider)
   {
     if (collider.getColliderType() == ColliderType::staticMeshCollider)
     {
-      return true;
+      return static_cast<const StaticMeshCollider&>(collider).getMesh() == nullptr;
     }
 
     if (!collider.isTerrain())

@@ -15,6 +15,7 @@
 #include "objects/components/Transform.h"
 #include "objects/components/collisions/BoxCollider.h"
 #include "objects/components/collisions/SphereCollider.h"
+#include "objects/components/collisions/StaticMeshCollider.h"
 #include "objects/components/collisions/Terrain.h"
 #include "terrain/TerrainChunk.h"
 #include "terrain/TerrainStore.h"
@@ -84,6 +85,18 @@ namespace {
       transformOf(object)->setRotation({ 0, 0, degrees });
 
       return fixtures::addBoxCollider(object);
+    }
+
+    // The same floor as a static mesh of two triangles.
+    std::shared_ptr<Collider> addMeshFloor()
+    {
+      const auto object = addObject(scene, "Floor");
+      auto collider = std::make_shared<StaticMeshCollider>();
+      object->addComponent(collider);
+      EXPECT_TRUE(collider->setMesh({ { -200, 0, -20 }, { -200, 0, 20 }, { 200, 0, -20 }, { 200, 0, 20 } },
+                                    { 0, 1, 2, 2, 1, 3 }));
+
+      return collider;
     }
 
     // Two units a side.
@@ -390,6 +403,37 @@ TEST(PhysicsMaterialContact, ARemovedAssetCountsAsNoneAndIsReportedOnceUntilItRe
   const float start = box.position().x;
   world.run(ticksPerSecond);
   EXPECT_GT(box.position().x - start, 18.0f);
+}
+
+TEST(PhysicsMaterialContact, AStaticMeshsMaterialSetsItsFrictionAsABoxFloorsDoes)
+{
+  for (const auto& material : { ice, rough })
+  {
+    World onBox;
+    onBox.addFloor()->setMaterial(material);
+    World onMesh;
+    onMesh.addMeshFloor()->setMaterial(material);
+
+    const float wanted = slideDistance(onBox, onBox.box({ 0, 1, 0 }, 0.5f));
+
+    EXPECT_NEAR(slideDistance(onMesh, onMesh.box({ 0, 1, 0 }, 0.5f)), wanted, 0.05f * wanted);
+  }
+}
+
+TEST(PhysicsMaterialContact, ABallBouncesOffARubberStaticMesh)
+{
+  World world;
+  world.addMeshFloor()->setMaterial(rubber);
+  const Body ball = world.ball({ 0, 6, 0 });
+
+  float highestSpeedUp = 0.0f;
+  for (int i = 0; i < 2 * ticksPerSecond; ++i)
+  {
+    world.step();
+    highestSpeedUp = std::max(highestSpeedUp, ball.body->getVelocity().y);
+  }
+
+  EXPECT_GT(highestSpeedUp, 0.2f);
 }
 
 TEST(PhysicsMaterialContact, ABoxSlidesOnOneTerrainMaterialAndStopsOnTheOther)

@@ -128,7 +128,7 @@ A `StaticMeshCollider` holds a `std::shared_ptr<const TriangleMesh>`: positions 
 hierarchy over the triangles with area and per-triangle outer and convex edge flags (`TriangleEdges.h`), all in
 local space and immutable, with the convex faces its triangles make up (`MeshFaces.h`). `TriangleMesh::create` returns
 the live mesh of equal content if there is one. Its box is the box around the tree's root box under the collider's world
-matrix. It takes part in no collision pair yet; scene queries find it (see [physics.md](physics.md)).
+matrix. It collides as static geometry ([physics.md](physics.md#static-mesh-collider)) and scene queries find it.
 
 `ObjectManager::getObjectByUUID` and `findObjectByName` take constant time through `objects/ObjectIndex.h`,
 which covers pending additions and follows uuid and name changes. Where a uuid or name repeats, both return the

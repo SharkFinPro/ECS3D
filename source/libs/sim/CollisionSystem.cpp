@@ -5,7 +5,6 @@
 #include "PhysicsSystem.h"
 #include "collisions/FaceManifold.h"
 #include "collisions/NarrowPhase.h"
-#include "collisions/TerrainContact.h"
 #include <ProfileScope.h>
 #include <objects/Object.h>
 #include <objects/ObjectManager.h>
@@ -56,34 +55,50 @@ namespace {
     }
   };
 
-  bool isTerrain(const Collider& collider)
-  {
-    return collider.isTerrain();
-  }
-
-  // The terrain contact whose normal is closest to the pair's own, which is the same contact after the body moved
-  // unless it is gone (nothing left, or only ground facing another way).
-  std::optional<collisions::Contact> remeasureAgainstTerrain(const ContactPair& pair)
-  {
-    constexpr float sameContactCosine = 0.9659258f;
-
-    const auto contacts = collisions::findTerrainContacts(*pair.collider, static_cast<Terrain&>(*pair.other),
-                                                          pair.sweep);
-    const auto normal = pair.contact.normal();
-
-    std::optional<collisions::Contact> best;
-    float bestCosine = sameContactCosine;
-    for (const auto& contact : contacts)
+  // Measures surface pairs again after a body has moved. A surface gives a collider several contacts, so its answer
+  // is kept for the pairs that follow. Made anew for each move.
+  class SurfaceRemeasure {
+  public:
+    // The surface's contact whose normal is closest to the pair's own, which is the same contact after the body moved
+    // unless it is gone (nothing left, or only surface facing another way).
+    std::optional<collisions::Contact> operator()(const ContactPair& pair)
     {
-      if (const float cosine = glm::dot(contact.normal(), normal); cosine >= bestCosine)
+      constexpr float sameContactCosine = 0.9659258f;
+
+      const auto normal = pair.contact.normal();
+      std::optional<collisions::Contact> best;
+      float bestCosine = sameContactCosine;
+      for (const auto& contact : contactsOf(pair))
       {
-        bestCosine = cosine;
-        best = contact;
+        if (const float cosine = glm::dot(contact.normal(), normal); cosine >= bestCosine)
+        {
+          bestCosine = cosine;
+          best = contact;
+        }
       }
+
+      return best;
     }
 
-    return best;
-  }
+  private:
+    const std::vector<collisions::Contact>& contactsOf(const ContactPair& pair)
+    {
+      if (pair.collider != m_collider || pair.other != m_surface || pair.sweep != m_sweep)
+      {
+        m_collider = pair.collider;
+        m_surface = pair.other;
+        m_sweep = pair.sweep;
+        m_contacts = collisions::findSurfaceContacts(*m_collider, *m_surface, m_sweep);
+      }
+
+      return m_contacts;
+    }
+
+    Collider* m_collider = nullptr;
+    Collider* m_surface = nullptr;
+    glm::vec3 m_sweep{ 0 };
+    std::vector<collisions::Contact> m_contacts;
+  };
 
   constexpr size_t maxJointsLookedUpByScan = 8;
 
@@ -524,17 +539,18 @@ void CollisionSystem::checkCollisions(const float dt)
       edge.mask = edge.collider->getMask();
     }
 
-    // The terrain contact generator reads a body's box frame or hull faces from the parallel narrow phase, and the
-    // bounding box does not fill them. The sweep pairs a body only with edges its swept bounds overlap, so only the
-    // bodies overlapping a terrain need warming.
-    for (const auto& terrainEdge : m_collisionEdges)
+    // A static surface's contact generator reads a body's box frame or hull faces from the parallel narrow phase, and
+    // the bounding box does not fill them. The sweep pairs a body only with edges its swept bounds overlap, so only
+    // the bodies overlapping a surface need warming.
+    for (const auto& surfaceEdge : m_collisionEdges)
     {
-      if (!isTerrain(*terrainEdge.collider))
+      if (!surfaceEdge.collider->isStaticSurface())
       {
         continue;
       }
 
-      const auto& ground = terrainEdge.bounds;
+      collisions::warmSurface(*surfaceEdge.collider);
+      const auto& ground = surfaceEdge.bounds;
       for (auto& edge : m_collisionEdges)
       {
         const auto& box = edge.bounds;
@@ -577,7 +593,7 @@ void CollisionSystem::checkCollisions(const float dt)
     {
       try
       {
-        if (!isTerrain(*m_collisionEdges[i].collider))
+        if (!m_collisionEdges[i].collider->isStaticSurface())
         {
           findCollisions(i, forwardHits[i]);
         }
@@ -588,15 +604,15 @@ void CollisionSystem::checkCollisions(const float dt)
       }
     }
 
-    // A terrain usually has the lowest min x, so its sweep reaches every body: left in the loop above, one thread
-    // would test them all in turn. Each gets a parallel loop over its own pairs instead.
+    // A terrain or large mesh usually has the lowest min x, so its sweep reaches every body: left in the loop above,
+    // one thread would test them all in turn. Each gets a parallel loop over its own pairs instead.
     for (int i = 0; i < m_collisionEdges.size(); ++i)
     {
-      if (isTerrain(*m_collisionEdges[i].collider))
+      if (m_collisionEdges[i].collider->isStaticSurface())
       {
         try
         {
-          findTerrainCollisions(i, forwardHits[i]);
+          findSurfaceCollisions(i, forwardHits[i]);
         }
         catch (...)
         {
@@ -951,22 +967,23 @@ void CollisionSystem::solveIsland(const IslandWork& island, std::vector<ContactS
     const auto& second = m_collisionEdges[lowerFirst ? hit.other : ref.lower];
     const auto& witness = hit.lowerSees ? hit.lowerWitness : hit.higherWitness;
 
-    if (isTerrain(*first.collider) || isTerrain(*second.collider))
+    if (first.collider->isStaticSurface() || second.collider->isStaticSurface())
     {
-      // Static terrain gives several contacts, each from the dynamic collider's point of view.
-      const bool terrainFirst = isTerrain(*first.collider);
-      const auto& dynamicEdge = terrainFirst ? second : first;
-      auto& terrain = static_cast<Terrain&>(terrainFirst ? *first.collider : *second.collider);
+      // A static surface gives several contacts, each from the dynamic collider's point of view.
+      const bool surfaceFirst = first.collider->isStaticSurface();
+      const auto& dynamicEdge = surfaceFirst ? second : first;
+      const auto& surfaceEdge = surfaceFirst ? first : second;
+      auto& surface = *surfaceEdge.collider;
 
       std::vector<collisions::Contact> measured;
-      const auto& contacts = hit.terrainContacts
-                               ? *hit.terrainContacts
-                               : (measured = collisions::findTerrainContacts(*dynamicEdge.collider, terrain,
+      const auto& contacts = hit.surfaceContacts
+                               ? *hit.surfaceContacts
+                               : (measured = collisions::findSurfaceContacts(*dynamicEdge.collider, surface,
                                                                              dynamicEdge.sweep));
       for (size_t i = 0; i < contacts.size(); ++i)
       {
-        pairs.push_back({ dynamicEdge.body.get(), nullptr, dynamicEdge.collider.get(), &terrain, contacts[i],
-                          dynamicEdge.sweep, static_cast<uint32_t>(i), dynamicEdge.material });
+        pairs.push_back({ dynamicEdge.body.get(), nullptr, dynamicEdge.collider.get(), &surface, contacts[i],
+                          dynamicEdge.sweep, static_cast<uint32_t>(i), dynamicEdge.material, surfaceEdge.material });
       }
 
       continue;
@@ -1209,7 +1226,7 @@ void CollisionSystem::wakeGroupMembers(const uint64_t group, const float dt)
 
 void CollisionSystem::wakeChangedSleepers(const float dt)
 {
-  // FNV-1a over each static collider's identity, bounds and terrain revision.
+  // FNV-1a over each static collider's identity, bounds and surface revision.
   uint64_t signature = 14695981039346656037ULL;
   const auto feed = [&signature](const void* data, const size_t size)
   {
@@ -1248,7 +1265,14 @@ void CollisionSystem::wakeChangedSleepers(const float dt)
         feed(&values, sizeof(values));
       }
     }
-    if (isTerrain(*edge.collider))
+    if (edge.collider->getColliderType() == ColliderType::staticMeshCollider)
+    {
+      // A turn or a new mesh can leave the bounds as they were.
+      const std::array<uint64_t, 2> revisions{ edge.collider->getWorldUpdateID(),
+                                               edge.collider->getGeometryRevision() };
+      feed(revisions.data(), sizeof(revisions));
+    }
+    else if (edge.collider->isTerrain())
     {
       if (const auto volume = static_cast<const Terrain&>(*edge.collider).volume())
       {
@@ -1673,7 +1697,7 @@ void CollisionSystem::findCollisions(const size_t index, std::vector<SweepHit>& 
   });
 }
 
-void CollisionSystem::findTerrainCollisions(const size_t index, std::vector<SweepHit>& hits) const
+void CollisionSystem::findSurfaceCollisions(const size_t index, std::vector<SweepHit>& hits) const
 {
   struct Candidate {
     size_t other;
@@ -1691,7 +1715,10 @@ void CollisionSystem::findTerrainCollisions(const size_t index, std::vector<Swee
   std::vector<std::optional<SweepHit>> slots(candidates.size());
   FirstFailure failure;
 
-#pragma omp parallel for default(none) shared(slots, candidates, index, failure) schedule(dynamic, 4) num_threads(6)
+  // Waking the threads costs more than a few pairs do, and every surface in the scene comes through here.
+  constexpr size_t fewestForThreads = 16;
+#pragma omp parallel for default(none) shared(slots, candidates, index, failure) schedule(dynamic, 4) num_threads(6) \
+  if (candidates.size() >= fewestForThreads)
   for (int k = 0; k < static_cast<int>(candidates.size()); ++k)
   {
     const auto [other, sleeping] = candidates[static_cast<size_t>(k)];
@@ -1725,6 +1752,45 @@ void CollisionSystem::findTerrainCollisions(const size_t index, std::vector<Swee
   failure.rethrow();
 }
 
+std::optional<CollisionSystem::SweepHit> CollisionSystem::testSurfacePair(const size_t index, const size_t j) const
+{
+  const auto& edge = m_collisionEdges[index];
+  const auto& other = m_collisionEdges[j];
+
+  // Only the dynamic side asks, and the surface is never handed to the shape-pair narrow phase.
+  const bool lowerIsSurface = edge.collider->isStaticSurface();
+  const auto& dynamicEdge = lowerIsSurface ? other : edge;
+  auto& surface = lowerIsSurface ? *edge.collider : *other.collider;
+  if (!collisions::isDynamic(dynamicEdge.body.get()))
+  {
+    return std::nullopt;
+  }
+
+  SweepHit hit{ j, false, false, std::nullopt, std::nullopt };
+  bool touching = false;
+  if (isTriggerPair(*edge.collider, *other.collider))
+  {
+    touching = collisions::intersectsSurface(*dynamicEdge.collider, surface);
+  }
+  else
+  {
+    auto probe = collisions::probeSurface(*dynamicEdge.collider, surface, dynamicEdge.sweep, dynamicEdge.sweep);
+    touching = probe.touching;
+    hit.approaching = !touching && !probe.contacts.empty();
+    hit.surfaceContacts = std::move(probe.contacts);
+  }
+
+  hit.lowerSees = !lowerIsSurface && touching;
+  hit.higherSees = lowerIsSurface && touching;
+
+  if (touching || hit.approaching)
+  {
+    return hit;
+  }
+
+  return std::nullopt;
+}
+
 std::optional<CollisionSystem::SweepHit> CollisionSystem::testPair(const size_t index, const size_t j) const
 {
   const auto& edge = m_collisionEdges[index];
@@ -1734,40 +1800,9 @@ std::optional<CollisionSystem::SweepHit> CollisionSystem::testPair(const size_t 
 
   SweepHit hit{ j, false, false, std::nullopt, std::nullopt };
 
-  if (isTerrain(*edge.collider) || isTerrain(*other.collider))
+  if (edge.collider->isStaticSurface() || other.collider->isStaticSurface())
   {
-    // Only the dynamic side asks, and the terrain is never handed to the shape-pair narrow phase.
-    const bool lowerIsTerrain = isTerrain(*edge.collider);
-    const auto& dynamicEdge = lowerIsTerrain ? other : edge;
-    auto& terrain = static_cast<Terrain&>(lowerIsTerrain ? *edge.collider : *other.collider);
-
-    if (!collisions::isDynamic(dynamicEdge.body.get()))
-    {
-      return std::nullopt;
-    }
-
-    bool touching = false;
-    if (isTriggerPair(*edge.collider, *other.collider))
-    {
-      touching = collisions::intersectsTerrain(*dynamicEdge.collider, terrain);
-    }
-    else
-    {
-      auto probe = collisions::probeTerrain(*dynamicEdge.collider, terrain, dynamicEdge.sweep);
-      touching = probe.touching;
-      hit.approaching = !touching && !probe.contacts.empty();
-      hit.terrainContacts = std::move(probe.contacts);
-    }
-
-    hit.lowerSees = !lowerIsTerrain && touching;
-    hit.higherSees = lowerIsTerrain && touching;
-
-    if (touching || hit.approaching)
-    {
-      return hit;
-    }
-
-    return std::nullopt;
+    return testSurfacePair(index, j);
   }
 
   // The narrow phase is not symmetric in its arguments, so each dynamic side asks with itself first and
@@ -1871,6 +1906,7 @@ void CollisionSystem::liftOutOfStatic(std::vector<ContactPair>& pairs)
 
     transform->moveWorld(lift);
 
+    SurfaceRemeasure remeasure;
     for (size_t i = 0; i < pairs.size(); ++i)
     {
       if (gone[i] || (pairs[i].body != body && pairs[i].otherBody != body))
@@ -1879,7 +1915,7 @@ void CollisionSystem::liftOutOfStatic(std::vector<ContactPair>& pairs)
       }
 
       // Asked the way it was found, so a pair that was about to meet is still stopped where it meets.
-      const auto contact = isTerrain(*pairs[i].other) ? remeasureAgainstTerrain(pairs[i])
+      const auto contact = pairs[i].other->isStaticSurface() ? remeasure(pairs[i])
                            : pairs[i].sweep == glm::vec3(0)
                              ? collisions::findContact(*pairs[i].collider, *pairs[i].other)
                              : collisions::findContact(*pairs[i].collider, *pairs[i].other, pairs[i].sweep);
