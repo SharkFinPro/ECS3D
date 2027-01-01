@@ -3,6 +3,7 @@
 #include <objects/Object.h>
 #include <objects/ObjectManager.h>
 #include <objects/components/RigidBody.h>
+#include <objects/components/RotationConvention.h>
 #include <objects/components/Transform.h>
 #include <glm/glm.hpp>
 #include <glm/gtc/constants.hpp>
@@ -44,8 +45,7 @@ namespace {
 
     if (const float angle = glm::length(turn); angle > 0.0f)
     {
-      transform.setWorldRotation(
-        glm::degrees(glm::eulerAngles(glm::angleAxis(angle, turn / angle) * transform.getOrientation())));
+      transform.setWorldRotation(quatToEulerDegrees(glm::angleAxis(angle, turn / angle) * transform.getOrientation()));
     }
   }
 }
