@@ -122,10 +122,10 @@ enum class MessageType : uint8_t {
   setModelSkeleton // editor -> server: the skeleton a model uses (replication::packSetModelSkeleton); sent back
                  // like addAsset
   // editComponent/sceneEdit/sceneControl/loadProject/addAsset/renameAsset/removeAsset/terrainChunks/terrainEdit/
-  // projectRoot/historyStep/setModelSkeleton are the editor's mutation path; the server only honors them from a connection it
-  // authorized as Role::editor at the transport handshake (which carries version + role + token out of band, ahead of
-  // any message here), and only on an edit-mode server. An editor connecting to a non-edit server is admitted
-  // read-only (it views but cannot mutate).
+  // projectRoot/historyStep/setModelSkeleton are the editor's mutation path; the server only honors them from a
+  // connection it authorized as Role::editor at the transport handshake (which carries version + role + token out of
+  // band, ahead of any message here), and only on an edit-mode server. An editor connecting to a non-edit server is
+  // admitted read-only (it views but cannot mutate).
 };
 
 // One past the last enumerator. The assert only pins this to the enumerator it names, so it cannot notice a newly
