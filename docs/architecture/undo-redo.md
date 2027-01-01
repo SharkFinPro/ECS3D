@@ -108,6 +108,7 @@ them out of order safe.
 | component edit, add, remove | `component:<type or script class>` on the object; all colliders share one facet |
 | component edit, remove | also `reference` on every other uuid named in the component JSON |
 | rename object, rename asset | `name` |
+| set model skeleton | `skeleton` on the model; `reference` on each named skeleton |
 | reparent, reorder | `placement` on the object, `reference` on each named parent |
 | add, remove, duplicate, instantiate | `existence` on the object; `reference` on parent, source and prefab |
 | paste, cut | as add, and `existence` on every object in the recorded subtree |

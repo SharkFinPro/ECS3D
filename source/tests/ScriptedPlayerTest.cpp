@@ -81,6 +81,26 @@ TEST(ScriptedPlayerParse, ReadsTheEditorCommands)
   EXPECT_EQ(script.commands[2].position, glm::vec3(0.0f, 0.5f, -1.0f));
 }
 
+TEST(ScriptedPlayerParse, ReadsTheAssetCommands)
+{
+  const std::string model = "11111111-1111-4111-8111-111111111111";
+  const std::string skeleton = "22222222-2222-4222-8222-222222222222";
+  const std::string nil = "00000000-0000-0000-0000-000000000000";
+  const auto script = parseScript("skeleton " + model + " " + skeleton + "\nexpect asset " + skeleton
+                                  + "\nexpect skeleton " + model + " " + nil + " within 2\n");
+
+  ASSERT_EQ(script.error, "");
+  ASSERT_EQ(script.commands.size(), 3u);
+  EXPECT_EQ(script.commands[0].kind, CommandKind::setSkeleton);
+  EXPECT_EQ(uuids::to_string(script.commands[0].asset), model);
+  EXPECT_EQ(uuids::to_string(script.commands[0].skeleton), skeleton);
+  EXPECT_EQ(script.commands[1].kind, CommandKind::expectAsset);
+  EXPECT_EQ(uuids::to_string(script.commands[1].asset), skeleton);
+  EXPECT_EQ(script.commands[2].kind, CommandKind::expectSkeleton);
+  EXPECT_TRUE(script.commands[2].skeleton.is_nil());
+  EXPECT_EQ(script.commands[2].seconds, 2.0);
+}
+
 TEST(ScriptedPlayerParse, SkipsAByteOrderMark)
 {
   const auto script = parseScript("\xEF\xBB\xBFpress W\n");
@@ -103,7 +123,9 @@ TEST(ScriptedPlayerParse, NamesTheLineOfAnError)
     { "expect moved \"Box\"", "missing the distance" },
     { "expect sound after 2", "within <seconds>" },
     { "expect smell", "unknown expectation" },
-    { "log", "missing the text" }
+    { "log", "missing the text" },
+    { "skeleton 1 2", "must be a uuid" },
+    { "expect asset", "missing the asset" }
   };
 
   for (const auto& [line, reason] : cases)

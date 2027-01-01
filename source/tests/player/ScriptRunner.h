@@ -13,6 +13,7 @@
 #include <uuid.h>
 #include <vector>
 
+class AssetRegistry;
 class ObjectManager;
 
 namespace testplayer {
@@ -21,6 +22,7 @@ namespace testplayer {
 struct View {
   const ObjectManager* objects = nullptr;
   int soundsHeard = 0;
+  const AssetRegistry* assets = nullptr;
 };
 
 // Plays a parsed script against successive views of the world.
@@ -70,6 +72,7 @@ private:
   void changeKeys(const Command& command);
   // Why the expectation does not hold, empty once it does.
   [[nodiscard]] std::string unmet(const Command& command, const View& view) const;
+  [[nodiscard]] static std::string unmetAsset(const Command& command, const View& view);
   [[nodiscard]] std::string unmetPosition(const Command& command, const View& view) const;
 };
 

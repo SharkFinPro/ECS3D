@@ -1,5 +1,6 @@
 #include "ScriptRunner.h"
 #include <Log.h>
+#include <assets/AssetRegistry.h>
 #include <objects/Object.h>
 #include <objects/ObjectManager.h>
 #include <objects/components/Transform.h>
@@ -35,7 +36,8 @@ namespace {
 
   [[nodiscard]] bool isEditorCommand(const CommandKind kind)
   {
-    return kind == CommandKind::play || kind == CommandKind::pause || kind == CommandKind::shift;
+    return kind == CommandKind::play || kind == CommandKind::pause || kind == CommandKind::shift
+      || kind == CommandKind::setSkeleton;
   }
 }
 
@@ -169,9 +171,30 @@ std::string ScriptRunner::unmet(const Command& command, const View& view) const
       return named(view, command.text) ? "object " + quoted + " did not go away" : "";
     case CommandKind::expectSound:
       return view.soundsHeard > m_soundsExpected ? "" : "no sound was heard";
+    case CommandKind::expectAsset:
+    case CommandKind::expectSkeleton:
+      return unmetAsset(command, view);
     default:
       return unmetPosition(command, view);
   }
+}
+
+std::string ScriptRunner::unmetAsset(const Command& command, const View& view)
+{
+  const auto* record = view.assets ? view.assets->getByUUID(command.asset) : nullptr;
+  const std::string quoted = uuids::to_string(command.asset);
+  if (!record)
+  {
+    return "asset " + quoted + " did not appear";
+  }
+
+  if (command.kind == CommandKind::expectAsset || record->skeleton == command.skeleton)
+  {
+    return "";
+  }
+
+  return "model " + quoted + " did not get skeleton " + uuids::to_string(command.skeleton) + " (it has "
+    + uuids::to_string(record->skeleton) + ")";
 }
 
 std::string ScriptRunner::unmetPosition(const Command& command, const View& view) const
