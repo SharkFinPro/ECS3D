@@ -810,8 +810,10 @@ namespace gc {
   // ImGuiItemFlags_MixedValue to lean on and renders its own mixed state instead. Dragging still sets a concrete
   // value for the whole selection, same as any other edit here.
   inline bool accentSlider(const char* label, float* v, const float min, const float max,
-                           const bool mixed = false)
+                           const bool mixed = false, const ImGuiSliderFlags flags = ImGuiSliderFlags_None)
   {
+    const SliderScale scale = (flags & ImGuiSliderFlags_Logarithmic) != 0 ? SliderScale::logarithmic
+                                                                          : SliderScale::linear;
     const float valueColumnWidth = ImGui::CalcTextSize("-1000.000").x;
     sliderRowLabel(label, valueColumnWidth);
 
@@ -829,7 +831,7 @@ namespace gc {
     bool edited = false;
     if (active)
     {
-      const float nv = sliderValueAt(ImGui::GetIO().MousePos.x, layout, min, max);
+      const float nv = sliderValueAt(ImGui::GetIO().MousePos.x, layout, min, max, scale);
       // A press on a mixed slider picks a value even when it is the one `v` already holds.
       if (nv != *v || (mixed && pressed))
       {
@@ -864,7 +866,7 @@ namespace gc {
     }
     else
     {
-      const float t = std::clamp((*v - min) / (max - min), 0.0f, 1.0f);
+      const float t = sliderFraction(*v, min, max, scale);
       const float fillX = layout.trackStart + layout.trackLength() * t;
       dl->AddRectFilled(ImVec2(layout.trackStart, trackTop), ImVec2(fillX, trackBottom),
                         u32Dimmed(theme::accent), trackH * 0.5f);

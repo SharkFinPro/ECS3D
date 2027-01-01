@@ -94,9 +94,10 @@ void registerLightRendererEditor(ComponentEditor& componentEditor)
 
       // A ranged light is attenuated hard, so it needs headroom well past 1 to light anything a few
       // units away.
-      const float intensityMax = !isDirectional && range > 0.0f ? 100.0f : 1.0f;
+      const float intensityMax = !isDirectional && range > 0.0f ? 150.0f : 4.0f;
 
-      if (gc::accentSlider("Ambient", &ambient, 0.0f, 1.0f, mixed.contains("ambient")))
+      if (gc::accentSlider("Ambient", &ambient, 0.0f, 1.0f, mixed.contains("ambient"),
+                           ImGuiSliderFlags_Logarithmic))
       {
         light->setAmbient(ambient);
         edited = mixed.edited("ambient");

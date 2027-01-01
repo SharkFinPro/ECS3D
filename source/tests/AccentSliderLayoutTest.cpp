@@ -84,3 +84,17 @@ TEST(AccentSliderLayoutTest, NarrowRowPutsTheLabelOnItsOwnLine)
   EXPECT_TRUE(narrow.labelOnOwnLine);
   EXPECT_FLOAT_EQ(narrow.trackOffset, 0.0f);
 }
+
+TEST(AccentSliderLayoutTest, ALogarithmicSliderGivesSmallValuesMostOfTheTrack)
+{
+  const SliderLayout layout = sliderLayout(0.0f, 300.0f, 60.0f);
+  const float middle = layout.trackStart + layout.trackLength() * 0.5f;
+  constexpr auto log = SliderScale::logarithmic;
+
+  EXPECT_FLOAT_EQ(sliderValueAt(layout.trackStart, layout, 0.0f, 1.0f, log), 0.0f);
+  EXPECT_NEAR(sliderValueAt(layout.trackEnd, layout, 0.0f, 1.0f, log), 1.0f, 1e-5f);
+  EXPECT_LT(sliderValueAt(middle, layout, 0.0f, 1.0f, log), 0.05f);
+
+  // The thumb sits where the press that chose its value was.
+  EXPECT_NEAR(sliderFraction(sliderValueAt(middle, layout, 0.0f, 1.0f, log), 0.0f, 1.0f, log), 0.5f, 1e-4f);
+}

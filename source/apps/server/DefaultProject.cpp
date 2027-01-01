@@ -471,7 +471,7 @@ json sun(const glm::vec3& direction,
 
 json daySun(const float shadowDistance)
 {
-  return sun(glm::vec3(-0.4f, -1.0f, -0.3f), glm::vec3(1.0f, 0.97f, 0.9f), 0.25f, 0.8f, 0.5f, shadowDistance);
+  return sun(glm::vec3(-0.4f, -1.0f, -0.3f), glm::vec3(1.0f, 0.97f, 0.9f), 0.05f, 0.98f, 0.5f, shadowDistance);
 }
 
 json pointLight(const glm::vec3& position,

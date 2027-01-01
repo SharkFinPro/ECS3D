@@ -163,8 +163,8 @@ TEST(FirstPersonTemplate, HasExactlyOneSunFromTheLightingRig)
   EXPECT_FLOAT_EQ(light.at("range").get<float>(), 0.0f);
   EXPECT_FLOAT_EQ(light.at("shadowDistance").get<float>(), 60.0f);
   EXPECT_NEAR(glm::distance(vec3Of(light.at("color")), glm::vec3(1.0f, 0.97f, 0.9f)), 0.0f, 1e-5f);
-  EXPECT_NEAR(light.at("ambient").get<float>(), 0.25f, 1e-6f);
-  EXPECT_NEAR(light.at("diffuse").get<float>(), 0.8f, 1e-6f);
+  EXPECT_NEAR(light.at("ambient").get<float>(), 0.05f, 1e-6f);
+  EXPECT_NEAR(light.at("diffuse").get<float>(), 0.98f, 1e-6f);
   EXPECT_NEAR(light.at("specular").get<float>(), 0.5f, 1e-6f);
 }
 

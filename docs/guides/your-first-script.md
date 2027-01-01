@@ -175,6 +175,8 @@ To reach other objects, use `World`:
   Inside a script, the plain names (`raycast`, `sphereCast`, `overlapBox` and the rest) also skip your own object.
 - A Static Mesh Collider is met by rays and shape casts from the front of its triangles only, and found by overlaps
   from either side.
+- `World.tryGetLightRenderer(uuid, out LightRenderer light)` reaches an object's light. The ambient, diffuse and
+  specular a script sets are linear factors, not brightness as seen: 0.2 looks about half as bright as 1.
 - `World.tryGetPostProcessing(uuid, out PostProcessing post)` reaches an object's Post Processing component, with a
   get and set for each of its settings, such as `post.setExposureEv(-2f)` or `post.setToneMap(ToneMap.AcesFitted)`.
   Numbers are kept inside their ranges. Each tick that changes a value, such as an exposure fade, sends one component

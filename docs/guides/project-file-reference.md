@@ -116,9 +116,9 @@ The light is at the object's position.
 | `lightType` | string | | `"point"` | `point`, `spot` or `directional`. |
 | `color` | 3 numbers | color | `[1, 1, 1]` | |
 | `direction` | 3 numbers | world direction | `[0, -1, 0]` | Spot and directional. The object's rotation does not turn it. |
-| `ambient` | number | factor | `0` | |
-| `diffuse` | number | factor | `0.75` | |
-| `specular` | number | factor | `0.75` | |
+| `ambient` | number | linear factor | `0` | Fills every surface in range, whichever way it faces. Small values show a lot. |
+| `diffuse` | number | linear factor | `1` | Light on surfaces that face it. |
+| `specular` | number | linear factor | `0.75` | Highlights. |
 | `coneAngle` | number | degrees, half angle | `30` | Spot only, 1 to 89. |
 | `range` | number | world units | `10` | 0 is unbounded with no falloff, which a file without it gets. Above 0 and below 0.5 becomes 0.5. |
 | `shadowDistance` | number | world units | `100` | Directional only, 1 to 1000. |

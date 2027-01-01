@@ -311,7 +311,7 @@ json torchStand(const float worldX, const float worldZ)
   const glm::vec3 postCenter = onShowcaseGround(worldX, worldZ, postHalf.y - 0.1f);
   const glm::vec3 postTop = postCenter + glm::vec3(0.0f, postHalf.y, 0.0f);
 
-  auto light = pointLight(postTop + glm::vec3(0.0f, 2.2f, 0.0f), { 1.0f, 0.55f, 0.2f }, 6.0f, 3.0f, 22.0f);
+  auto light = pointLight(postTop + glm::vec3(0.0f, 2.2f, 0.0f), { 1.0f, 0.55f, 0.2f }, 7.9f, 3.0f, 22.0f);
   light["name"] = "Mouth Torch Light";
 
   return json::array({

@@ -424,7 +424,7 @@ TEST(DefaultWelcome, NightKeepsAFaintAmbientFill)
   EXPECT_LT(ambient, 0.3f);
 }
 
-TEST(DefaultWelcome, EachAccentLightsTheGroundAtAboutHalfToFullBrightness)
+TEST(DefaultWelcome, EachAccentLightsTheGroundAtAboutFullBrightness)
 {
   const auto project = buildDefaultProject();
   const auto& objects = sceneNamed(project, "Welcome").at("objects");
@@ -440,8 +440,8 @@ TEST(DefaultWelcome, EachAccentLightsTheGroundAtAboutHalfToFullBrightness)
     EXPECT_LE(light.at("diffuse").get<float>(), 100.0f);
 
     const float lit = light.at("diffuse").get<float>() * attenuation(height, light.at("range").get<float>());
-    EXPECT_GT(lit, 0.6f);
-    EXPECT_LT(lit, 1.0f);
+    EXPECT_GT(lit, 0.8f);
+    EXPECT_LT(lit, 1.3f);
   }
 
   // Positive control for the falloff: it is steep and zero at the range.
