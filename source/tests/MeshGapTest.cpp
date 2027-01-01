@@ -118,6 +118,27 @@ namespace {
     return isHeld(body) && std::all_of(load.begin(), load.end(), isHeld);
   }
 
+  // Not met: this one goes through one-quad ledges, as it did before bodies were lifted onto rims.
+  bool slips(const Ledges ledges, const Lying& lying)
+  {
+    return ledges == Ledges::sheets && lying.capsule && lying.loaded && lying.yaw == 0.0f && lying.overlap == 0.05f;
+  }
+
+  // On every kind of mesh ledges, where box colliders hold it.
+  void expectLyingHeld(const Lying& lying)
+  {
+    if (!holdsLying(Ledges::boxes, lying))
+    {
+      return;
+    }
+    for (const Ledges ledges : meshLedges)
+    {
+      EXPECT_TRUE(slips(ledges, lying) || holdsLying(ledges, lying))
+        << (lying.capsule ? "capsule" : "plank") << " yaw " << lying.yaw << " overlap " << lying.overlap
+        << (lying.loaded ? " loaded" : "") << " on " << ledgeNames[static_cast<size_t>(ledges)];
+    }
+  }
+
   // A body on the ledges moving along the gap or across it.
   bool holdsMoving(const Ledges ledges, const Shape shape, const float overlap, const glm::vec3& velocity)
   {
@@ -176,23 +197,7 @@ TEST(MeshGap, APlankOrALongCapsuleAcrossIsHeld)
       {
         for (const bool loaded : { false, true })
         {
-          const Lying lying{ capsule, yaw, overlap, loaded };
-          // Not met: this one goes through one-quad ledges, as it did before bodies were lifted onto rims.
-          const bool slips = capsule && loaded && yaw == 0.0f && overlap == 0.05f;
-          if (!holdsLying(Ledges::boxes, lying))
-          {
-            continue;
-          }
-          for (const Ledges ledges : meshLedges)
-          {
-            if (slips && ledges == Ledges::sheets)
-            {
-              continue;
-            }
-            EXPECT_TRUE(holdsLying(ledges, lying))
-              << (capsule ? "capsule" : "plank") << " yaw " << yaw << " overlap " << overlap
-              << (loaded ? " loaded" : "") << " on " << ledgeNames[static_cast<size_t>(ledges)];
-          }
+          expectLyingHeld({ capsule, yaw, overlap, loaded });
         }
       }
     }
