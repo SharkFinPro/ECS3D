@@ -8,11 +8,13 @@
 #include "PlayerViews.h"
 #include "RenderLimits.h"
 #include "RenderSceneCache.h"
+#include "RetainedSubmissions.h"
 #include "ScenePreviewOverlay.h"
 #include "SubmissionBatch.h"
 #include "TerrainShadowVotes.h"
 #include "TerrainSideVotes.h"
 #include <VulkanEngine/components/renderingManager/ViewMask.h>
+#include <VulkanEngine/components/renderingManager/renderer3D/ObjectBatch.h>
 #include <VulkanEngine/components/renderingManager/renderer3D/ObjectSubmission.h>
 #include <glm/mat4x4.hpp>
 #include <cstddef>
@@ -29,6 +31,7 @@
 namespace vke {
   class DirectionalLight;
   class PointLight;
+  class Renderer3D;
   class RenderObject;
   class SpotLight;
   class View;
@@ -42,6 +45,11 @@ namespace terrain {
 
 class ObjectManager;
 class GpuAssetCache;
+
+// A batched submission takes a share of its render object.
+struct ToBatchedSubmission {
+  [[nodiscard]] vke::BatchedSubmission operator()(const vke::ObjectSubmission& submission) const;
+};
 
 class RenderSystem {
 public:
@@ -226,6 +234,7 @@ private:
   // By scene entry, kept between frames: only the entries in m_redo are prepared and gathered again.
   std::vector<PreparedEntry<vke::RenderObject, vke::ViewMask>> m_preparedEntries;
   SubmissionBatch<PreparedEntry<vke::RenderObject, vke::ViewMask>, vke::ObjectSubmission> m_batch;
+  RetainedSubmissions<vke::ObjectSubmission, vke::ObjectBatch, ToBatchedSubmission> m_retained;
   EntryChanges m_entryChanges;
   EntryRedoList m_redo;
   EntryInputs m_entryInputs;
@@ -242,6 +251,9 @@ private:
   // Brings m_batch up to date with the redone entries; visit is SubmissionBatch's.
   template <typename Visit>
   void gatherEntries(Visit&& visit);
+
+  // Hands the gathered models to the renderer, kept by it where they can be.
+  void submitModels(vke::Renderer3D& renderer3D);
 
   // Records the owners of the gathered models for a pick in flight.
   void notePickOwners() const;
