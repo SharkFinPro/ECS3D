@@ -116,7 +116,6 @@ namespace {
   struct Body {
     std::shared_ptr<Object> object;
     std::shared_ptr<RigidBody> body;
-    std::shared_ptr<Collider> collider;
 
     [[nodiscard]] glm::vec3 position() const
     {
@@ -155,28 +154,26 @@ namespace {
     {
       const auto object = addObject(scene, nameOf(shape), at, glm::vec3(shape == Shape::box ||
                                                                          shape == Shape::hull ? 0.5f : 1.0f));
-      std::shared_ptr<Collider> collider;
       switch (shape)
       {
         case Shape::sphere:
-          collider = fixtures::addSphereCollider(object, 0.5f);
+          fixtures::addSphereCollider(object, 0.5f);
           break;
         case Shape::box:
-          collider = fixtures::addBoxCollider(object);
+          fixtures::addBoxCollider(object);
           break;
         case Shape::capsule:
-          collider = fixtures::addCapsuleCollider(object, 0.5f, 2.0f);
+          fixtures::addCapsuleCollider(object, 0.5f, 2.0f);
           break;
         case Shape::cylinder:
-          collider = fixtures::addCylinderCollider(object, 0.5f, 1.0f);
+          fixtures::addCylinderCollider(object, 0.5f, 1.0f);
           break;
         case Shape::hull:
-          collider = std::make_shared<ConvexMeshCollider>();
-          object->addComponent(collider);
+          object->addComponent(std::make_shared<ConvexMeshCollider>());
           break;
       }
 
-      return { object, addBody(object, true), collider };
+      return { object, addBody(object, true) };
     }
 
     void step()
