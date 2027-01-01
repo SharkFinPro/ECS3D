@@ -74,7 +74,8 @@ TEST(EditCommand, PrimaryUUIDNamesTheCreatedOrTargetedUUIDOfEveryKind)
       edits::EditCommand::replaceAsset(target, AssetType::Prefab, "P", "", "{}", "P", "", "{}") },
     { edits::CommandKind::renameAsset, edits::EditCommand::renameAsset(target, "Before", "After") },
     { edits::CommandKind::removeAsset,
-      edits::EditCommand::removeAsset(target, AssetType::Model, "a.obj", "", "", "") }
+      edits::EditCommand::removeAsset(target, AssetType::Model, "a.obj", "", "", "") },
+    { edits::CommandKind::setModelSkeleton, edits::EditCommand::setModelSkeleton(target, other, third) }
   };
 
   for (const auto& entry : cases)

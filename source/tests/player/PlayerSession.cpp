@@ -199,6 +199,7 @@ void PlayerSession::receiveMessage(const net::Message& message)
     case net::MessageType::addAsset:
     case net::MessageType::renameAsset:
     case net::MessageType::removeAsset:
+    case net::MessageType::setModelSkeleton:
       replication::applyAssetBroadcast(*m_assetRegistry, *m_sceneManager, m_componentRegistry, message,
                                        LogCategory::client);
       break;
@@ -267,7 +268,7 @@ void PlayerSession::applyStateDelta(const ObjectManager& objects, const net::Mes
 View PlayerSession::view() const
 {
   const auto scene = m_sceneManager->getCurrentScene();
-  return { scene ? scene->getObjectManager().get() : nullptr, m_soundsHeard };
+  return { scene ? scene->getObjectManager().get() : nullptr, m_soundsHeard, m_assetRegistry.get() };
 }
 
 void PlayerSession::sendCommands(ScriptRunner& runner)
@@ -281,6 +282,14 @@ void PlayerSession::sendCommands(ScriptRunner& runner)
 
 void PlayerSession::sendEditorCommand(const Command& command) const
 {
+  // Not applied here, so that `expect skeleton` sees the server's reply.
+  if (command.kind == CommandKind::setSkeleton)
+  {
+    m_client->send(replication::packSetModelSkeleton(
+      replication::buildSetModelSkeleton(command.asset, command.skeleton)));
+    return;
+  }
+
   if (command.kind != CommandKind::shift)
   {
     net::Message message(net::MessageType::sceneControl);

@@ -38,6 +38,7 @@ namespace {
       case net::MessageType::terrainEdit:
       case net::MessageType::projectRoot:
       case net::MessageType::historyStep:
+      case net::MessageType::setModelSkeleton:
         return true;
 
       case net::MessageType::undefined:
@@ -156,7 +157,7 @@ TEST(ServerPolicyTest, MutationSetMatchesIndependentlyStatedExpectation)
     }
   }
 
-  EXPECT_EQ(mutations, 11);
+  EXPECT_EQ(mutations, 12);
 }
 
 TEST(ServerPolicyTest, MutationsPassOnlyOnEditServerFromEditorConnection)
@@ -192,7 +193,7 @@ TEST(ServerPolicyTest, NamedMutationTypes)
                           net::MessageType::addAsset, net::MessageType::renameAsset,
                           net::MessageType::removeAsset, net::MessageType::terrainChunks,
                           net::MessageType::terrainEdit, net::MessageType::projectRoot,
-                          net::MessageType::historyStep})
+                          net::MessageType::historyStep, net::MessageType::setModelSkeleton})
   {
     EXPECT_TRUE(isMutationAuthorized(type, true, true)) << static_cast<int>(type);
     EXPECT_FALSE(isMutationAuthorized(type, true, false)) << static_cast<int>(type);

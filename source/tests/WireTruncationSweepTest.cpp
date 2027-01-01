@@ -466,20 +466,31 @@ TEST(WireTruncationSweep, EveryPrefixOfAnAddAssetIsRefusedExceptTheOneWithoutADi
     { "name", "Block" },
     { "className", "" },
     { "body", "{\"name\":\"Block\"}" },
-    { "displayName", "Fancy Block" }
+    { "displayName", "Fancy Block" },
+    { "skeleton", "55555555-5555-5555-5555-555555555555" }
   };
   const auto message = replication::packAddAsset(asset);
 
-  // displayName was appended after the original six fields, so a payload that stops exactly before it
-  // is the older shape and unpacks with an empty one.
-  const std::size_t withoutDisplayName = message.size() - (sizeof(uint32_t) + std::string("Fancy Block").size());
+  // displayName and then skeleton were appended after the original six fields, so a payload that stops exactly
+  // before either is an older shape and unpacks with it empty.
+  const std::size_t withoutSkeleton = message.size() - (sizeof(uint32_t) + std::string(36, '5').size());
+  const std::size_t withoutDisplayName = withoutSkeleton - (sizeof(uint32_t) + std::string("Fancy Block").size());
 
   forEachProperPrefix(message, [&](const net::Message& prefix, const std::size_t length) {
     if (length == withoutDisplayName)
     {
       const auto parsed = replication::unpackAddAsset(prefix);
       EXPECT_EQ(parsed.at("displayName").get<std::string>(), "");
+      EXPECT_EQ(parsed.at("skeleton").get<std::string>(), "");
       EXPECT_EQ(parsed.at("body").get<std::string>(), "{\"name\":\"Block\"}");
+      return;
+    }
+
+    if (length == withoutSkeleton)
+    {
+      const auto parsed = replication::unpackAddAsset(prefix);
+      EXPECT_EQ(parsed.at("displayName").get<std::string>(), "Fancy Block");
+      EXPECT_EQ(parsed.at("skeleton").get<std::string>(), "");
       return;
     }
 
@@ -502,6 +513,20 @@ TEST(WireTruncationSweep, EveryPrefixOfARenameAssetIsRefused)
 
   const auto parsed = replication::unpackRenameAsset(message);
   EXPECT_EQ(parsed.at("displayName").get<std::string>(), "Nicer Wood");
+}
+
+TEST(WireTruncationSweep, EveryPrefixOfASetModelSkeletonIsRefused)
+{
+  const auto message = replication::packSetModelSkeleton(
+    replication::buildSetModelSkeleton(uuidFrom("22222222-2222-2222-2222-222222222222"),
+                                       uuidFrom("33333333-3333-3333-3333-333333333333")));
+
+  forEachProperPrefix(message, [&](const net::Message& prefix, std::size_t) {
+    EXPECT_ANY_THROW(static_cast<void>(replication::unpackSetModelSkeleton(prefix)));
+  });
+
+  const auto parsed = replication::unpackSetModelSkeleton(message);
+  EXPECT_EQ(parsed.at("skeleton").get<std::string>(), "33333333-3333-3333-3333-333333333333");
 }
 
 TEST(WireTruncationSweep, EveryPrefixOfARemoveAssetIsRefused)

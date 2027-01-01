@@ -52,6 +52,17 @@ std::string terrainAssetPath(const uuids::uuid& uuid)
   return "terrain/" + uuids::to_string(uuid);
 }
 
+uuids::uuid skeletonOf(const nlohmann::json& asset)
+{
+  const auto field = asset.find("skeleton");
+  if (field == asset.end() || !field->is_string())
+  {
+    return {};
+  }
+
+  return uuids::uuid::from_string(field->get<std::string>()).value_or(uuids::uuid{});
+}
+
 void AssetRegistry::registerAsset(const AssetRecord& record, RefusalLog* refusals)
 {
   if (record.type == AssetType::Prefab && !isUsablePrefabBody(record.body))
@@ -180,6 +191,20 @@ void AssetRegistry::renameAsset(const uuids::uuid& uuid, const std::string& disp
   // resolves the asset by path or uuid is disturbed - only the shown name changes.
   it->second.displayName = displayName;
   m_version = nextVersion();
+}
+
+bool AssetRegistry::setModelSkeleton(const uuids::uuid& model, const uuids::uuid& skeleton)
+{
+  const auto it = m_assets.find(model);
+  if (it == m_assets.end() || it->second.type != AssetType::Model || it->second.skeleton == skeleton)
+  {
+    return false;
+  }
+
+  it->second.skeleton = skeleton;
+  m_version = nextVersion();
+
+  return true;
 }
 
 bool AssetRegistry::setScriptKind(const uuids::uuid& uuid, const ScriptKind kind, const bool hasPreview)
@@ -366,8 +391,17 @@ nlohmann::json AssetRegistry::serialize() const
     switch (record.type)
     {
       case AssetType::Model:
-        data["models"].push_back(withDisplayName({ { "name", record.path }, { "filePath", record.path }, { "uuid", uuidString } }, record));
+      {
+        auto entry = withDisplayName({ { "name", record.path }, { "filePath", record.path }, { "uuid", uuidString } },
+                                     record);
+        if (!record.skeleton.is_nil())
+        {
+          entry["skeleton"] = uuids::to_string(record.skeleton);
+        }
+
+        data["models"].push_back(std::move(entry));
         break;
+      }
       case AssetType::Texture:
         data["textures"].push_back(withDisplayName({ { "name", record.path }, { "filePath", record.path }, { "uuid", uuidString } }, record));
         break;
@@ -433,7 +467,8 @@ void AssetRegistry::loadFromJSON(const nlohmann::json& assetsData)
         .uuid = uuids::uuid::from_string(std::string(assetData.at("uuid"))).value(),
         .type = AssetType::Model,
         .path = assetData.at("filePath"),
-        .displayName = assetData.value("displayName", std::string{})
+        .displayName = assetData.value("displayName", std::string{}),
+        .skeleton = skeletonOf(assetData)
       });
     }
   }
@@ -562,6 +597,7 @@ void AssetRegistry::pack(net::Message& message) const
     message.writeString(record->displayName); // empty unless renamed (append-only wire field)
     message.write(record->scriptKind);        // Either unless a compiled script (append-only wire field)
     message.write(record->hasPreview);        // false unless a compiled script with a preview (append-only)
+    message.writeString(record->skeleton.is_nil() ? std::string{} : uuids::to_string(record->skeleton)); // append-only
   }
 }
 
@@ -578,8 +614,10 @@ void AssetRegistry::unpack(net::MessageReader& messageReader)
     const auto displayName = messageReader.readString();
     const auto scriptKind = messageReader.read<ScriptKind>();
     const auto hasPreview = messageReader.read<bool>();
+    const auto skeleton = uuids::uuid::from_string(messageReader.readString()).value_or(uuids::uuid{});
 
     registerAsset({ .uuid = uuid, .type = type, .path = path, .className = className, .body = body,
-                    .displayName = displayName, .scriptKind = scriptKind, .hasPreview = hasPreview });
+                    .displayName = displayName, .scriptKind = scriptKind, .hasPreview = hasPreview,
+                    .skeleton = skeleton });
   }
 }

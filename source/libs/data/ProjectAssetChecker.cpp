@@ -67,6 +67,7 @@ namespace {
       record.body = type == AssetType::ParticleEffect ? fullEffect().dump() : "";
       record.body = type == AssetType::Prefab ? "{}" : record.body;
       record.body = type == AssetType::PhysicsMaterial ? PhysicsMaterial{}.serialize().dump() : record.body;
+      record.skeleton = type == AssetType::Model ? model : uuids::uuid{};
       registry.registerAsset(record);
     }
 
@@ -272,6 +273,13 @@ void ProjectAssetChecker::checkRecord(const std::string& list, const json& recor
   if (record.contains("body"))
   {
     checkBody(list, record.at("body"), childPath(path, "body"));
+  }
+
+  // Only a model's sample has the key; another value type is reported by the shape check.
+  if (sample.contains("skeleton") && record.contains("skeleton") && record.at("skeleton").is_string()
+      && !uuidOf(record.at("skeleton")))
+  {
+    error(childPath(path, "skeleton"), "not a uuid: " + projectSchema::describe(record.at("skeleton")));
   }
 
   if (list == "skeletons" || list == "animationClips")

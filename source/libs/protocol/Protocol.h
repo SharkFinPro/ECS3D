@@ -117,20 +117,22 @@ enum class MessageType : uint8_t {
   objectIds,     // server -> joined views: (uint32 count, then per entry a uint32 id and a 16 byte uuid, nil to
                  // retire the id), the short ids stateDelta names objects by (ObjectIds.h). Sent before the first
                  // delta that uses them, and the whole table after a snapshot sent to one connection alone.
-  motionSegments // server -> joined views: how ConstantMotion objects move (MotionSegments.h). Sent on change, and
+  motionSegments, // server -> joined views: how ConstantMotion objects move (MotionSegments.h). Sent on change, and
                  // every current one after a snapshot and its id table.
+  setModelSkeleton // editor -> server: the skeleton a model uses (replication::packSetModelSkeleton); sent back
+                 // like addAsset
   // editComponent/sceneEdit/sceneControl/loadProject/addAsset/renameAsset/removeAsset/terrainChunks/terrainEdit/
-  // projectRoot/historyStep are the editor's mutation path; the server only honors them from a connection it
-  // authorized as Role::editor at the transport handshake (which carries version + role + token out of band, ahead of
-  // any message here), and only on an edit-mode server. An editor connecting to a non-edit server is admitted
-  // read-only (it views but cannot mutate).
+  // projectRoot/historyStep/setModelSkeleton are the editor's mutation path; the server only honors them from a
+  // connection it authorized as Role::editor at the transport handshake (which carries version + role + token out of
+  // band, ahead of any message here), and only on an edit-mode server. An editor connecting to a non-edit server is
+  // admitted read-only (it views but cannot mutate).
 };
 
 // One past the last enumerator. The assert only pins this to the enumerator it names, so it cannot notice a newly
 // appended type: appending a MessageType means updating messageTypeCount, the assert's last enumerator and
 // messageTypeName together. A type left out is counted in bucket 0 and named "unknown".
-inline constexpr std::size_t messageTypeCount = 38;
-static_assert(messageTypeCount == static_cast<std::size_t>(MessageType::motionSegments) + 1,
+inline constexpr std::size_t messageTypeCount = 39;
+static_assert(messageTypeCount == static_cast<std::size_t>(MessageType::setModelSkeleton) + 1,
               "messageTypeCount must be one past the last MessageType");
 static_assert(messageTypeCount <= firstReservedTypeByte, "a MessageType must not use a reserved type byte");
 
@@ -176,6 +178,7 @@ static_assert(messageTypeCount <= firstReservedTypeByte, "a MessageType must not
     case MessageType::scriptFaults: return "scriptFaults";
     case MessageType::objectIds: return "objectIds";
     case MessageType::motionSegments: return "motionSegments";
+    case MessageType::setModelSkeleton: return "setModelSkeleton";
   }
 
   return "unknown";
@@ -198,6 +201,7 @@ static_assert(messageTypeCount <= firstReservedTypeByte, "a MessageType must not
     case MessageType::terrainEdit:
     case MessageType::projectRoot:
     case MessageType::historyStep:
+    case MessageType::setModelSkeleton:
       return true;
     default:
       return false;

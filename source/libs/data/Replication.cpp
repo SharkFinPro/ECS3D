@@ -1830,6 +1830,11 @@ bool applyAddAsset(AssetRegistry& assetRegistry,
     }
 
     AssetRecord record = { .uuid = uuid, .type = assetType, .path = path, .displayName = displayName };
+    if (assetType == AssetType::Model)
+    {
+      record.skeleton = skeletonOf(asset);
+    }
+
     if (assetType == AssetType::Script)
     {
       record.className = asset.value("className", std::string{});
@@ -1951,6 +1956,7 @@ net::Message packAddAsset(const nlohmann::json& asset)
   message.writeString(asset.value("className", std::string{}));
   message.writeString(asset.value("body", std::string{}));
   message.writeString(asset.value("displayName", std::string{}));
+  message.writeString(asset.value("skeleton", std::string{}));
 
   return message;
 }
@@ -1969,6 +1975,7 @@ nlohmann::json unpackAddAsset(const net::Message& message)
   // Appended after the original six fields - a message packed before displayName existed has nothing left
   // to read here, so leave it empty rather than let readString() underflow.
   asset["displayName"] = reader.remaining() > 0 ? reader.readString() : std::string{};
+  asset["skeleton"] = reader.remaining() > 0 ? reader.readString() : std::string{};
 
   return asset;
 }
@@ -1978,6 +1985,14 @@ nlohmann::json buildRenameAsset(const uuids::uuid& assetUUID, const std::string&
   return {
     { "uuid", uuids::to_string(assetUUID) },
     { "displayName", displayName }
+  };
+}
+
+nlohmann::json buildSetModelSkeleton(const uuids::uuid& model, const uuids::uuid& skeleton)
+{
+  return {
+    { "uuid", uuids::to_string(model) },
+    { "skeleton", uuids::to_string(skeleton) }
   };
 }
 
@@ -2076,6 +2091,21 @@ bool applyRenameAsset(AssetRegistry& assetRegistry, SceneManager& sceneManager, 
   return true;
 }
 
+bool applySetModelSkeleton(AssetRegistry& assetRegistry, const nlohmann::json& op)
+{
+  const auto model = uuids::uuid::from_string(op.value("uuid", std::string{}));
+  const auto skeleton = uuids::uuid::from_string(op.value("skeleton", std::string{}));
+  if (!model || !skeleton || !assetRegistry.getByUUIDOfType(*model, AssetType::Model)
+      || (!skeleton->is_nil() && !assetRegistry.getByUUIDOfType(*skeleton, AssetType::Skeleton)))
+  {
+    return false;
+  }
+
+  assetRegistry.setModelSkeleton(*model, *skeleton);
+
+  return true;
+}
+
 bool applyRemoveAsset(AssetRegistry& assetRegistry, SceneManager& sceneManager, const nlohmann::json& op)
 {
   const auto parsed = uuids::uuid::from_string(op.value("uuid", std::string{}));
@@ -2118,6 +2148,27 @@ nlohmann::json unpackRenameAsset(const net::Message& message)
   nlohmann::json op;
   op["uuid"] = reader.readString();
   op["displayName"] = reader.readString();
+
+  return op;
+}
+
+net::Message packSetModelSkeleton(const nlohmann::json& op)
+{
+  net::Message message(net::MessageType::setModelSkeleton);
+
+  message.writeString(op.value("uuid", std::string{}));
+  message.writeString(op.value("skeleton", std::string{}));
+
+  return message;
+}
+
+nlohmann::json unpackSetModelSkeleton(const net::Message& message)
+{
+  net::MessageReader reader(message);
+
+  nlohmann::json op;
+  op["uuid"] = reader.readString();
+  op["skeleton"] = reader.readString();
 
   return op;
 }

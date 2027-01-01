@@ -272,7 +272,8 @@ void applyObjectDestroyed(ObjectManager& objectManager, const net::Message& mess
 
 void applyObjectComponentsChanged(ObjectManager& objectManager, const net::Message& message);
 
-// Register an imported/created asset ({ assetType, uuid, path|name, [className], [body], [displayName] }).
+// Register an imported/created asset ({ assetType, uuid, path|name, [className], [body], [displayName],
+// [skeleton] (models only) }).
 // Shared by the server (authoritative) and the editor (instant local feedback). Models/textures/audio/scripts/
 // prefabs go into the AssetRegistry; a scene also gets a SceneAsset in the SceneManager - empty, or rebuilt
 // from `body` (a SceneAsset::serialize() blob) when one is given, which is how undo of a scene removal
@@ -331,6 +332,16 @@ bool applyAddAssetWithTerrain(AssetRegistry& assetRegistry,
 [[nodiscard]] nlohmann::json buildRenameAsset(const uuids::uuid& assetUUID, const std::string& displayName);
 
 [[nodiscard]] nlohmann::json buildRemoveAsset(const uuids::uuid& assetUUID);
+
+// { uuid, skeleton } of the model; a nil skeleton asks for the one derived from the model.
+[[nodiscard]] nlohmann::json buildSetModelSkeleton(const uuids::uuid& model, const uuids::uuid& skeleton);
+
+// False, with nothing changed, unless the uuid is a Model's and the skeleton is nil or a Skeleton record's.
+bool applySetModelSkeleton(AssetRegistry& assetRegistry, const nlohmann::json& op);
+
+[[nodiscard]] net::Message packSetModelSkeleton(const nlohmann::json& op);
+
+[[nodiscard]] nlohmann::json unpackSetModelSkeleton(const net::Message& message);
 
 // Whether `name` can become scene `self`'s name: not blank, no registry record other than `self` owns that path
 // key (a model or prefab path, another scene), and no other scene in `sceneManager` (when given) has it.

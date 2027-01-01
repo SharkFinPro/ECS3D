@@ -181,7 +181,8 @@ std::optional<std::string> animationRecordProblem(const AssetRegistry& registry,
 
 std::optional<uuids::uuid> skeletonForModel(const AssetRegistry& registry, const uuids::uuid& model)
 {
-  const auto uuid = animationAssetId(model, skeletonRole);
+  const auto* record = registry.getByUUIDOfType(model, AssetType::Model);
+  const auto uuid = record && !record->skeleton.is_nil() ? record->skeleton : animationAssetId(model, skeletonRole);
   if (!registry.getByUUIDOfType(uuid, AssetType::Skeleton))
   {
     return std::nullopt;

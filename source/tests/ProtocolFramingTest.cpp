@@ -330,6 +330,7 @@ TEST(ProtocolFraming, IsMutationMessageMatchesTheDocumentedEditorMutationPath)
   EXPECT_TRUE(net::isMutationMessage(net::MessageType::terrainEdit));
   EXPECT_TRUE(net::isMutationMessage(net::MessageType::projectRoot));
   EXPECT_TRUE(net::isMutationMessage(net::MessageType::historyStep));
+  EXPECT_TRUE(net::isMutationMessage(net::MessageType::setModelSkeleton));
 }
 
 TEST(ProtocolFraming, OnlyInputStateIsDroppableWhenBehind)
@@ -380,10 +381,15 @@ TEST(ProtocolFraming, ObjectIdsIsNamedAndIsKeptWhenBehind)
   EXPECT_FALSE(net::isDroppableWhenBehind(net::MessageType::objectIds));
 }
 
-TEST(ProtocolFraming, MotionSegmentsIsNamedLastAndIsKeptWhenBehind)
+TEST(ProtocolFraming, SetModelSkeletonIsNamedLast)
+{
+  EXPECT_EQ(net::messageTypeName(net::MessageType::setModelSkeleton), "setModelSkeleton");
+  EXPECT_EQ(static_cast<std::size_t>(net::MessageType::setModelSkeleton) + 1, net::messageTypeCount);
+}
+
+TEST(ProtocolFraming, MotionSegmentsIsNamedAndIsKeptWhenBehind)
 {
   EXPECT_EQ(net::messageTypeName(net::MessageType::motionSegments), "motionSegments");
-  EXPECT_EQ(static_cast<std::size_t>(net::MessageType::motionSegments) + 1, net::messageTypeCount);
   EXPECT_FALSE(net::isMutationMessage(net::MessageType::motionSegments));
   EXPECT_FALSE(net::isDroppableWhenBehind(net::MessageType::motionSegments));
 }
@@ -437,7 +443,8 @@ TEST(ProtocolFraming, EveryMessageTypeIsClassifiedAsExactlyTheDocumentedMutation
     net::MessageType::editComponent, net::MessageType::sceneEdit, net::MessageType::sceneControl,
     net::MessageType::loadProject, net::MessageType::addAsset, net::MessageType::renameAsset,
     net::MessageType::removeAsset, net::MessageType::terrainChunks,
-    net::MessageType::terrainEdit, net::MessageType::projectRoot, net::MessageType::historyStep
+    net::MessageType::terrainEdit, net::MessageType::projectRoot, net::MessageType::historyStep,
+    net::MessageType::setModelSkeleton
   };
 
   // Every byte value, not just the named enumerators, so a mutation type appended without updating the set

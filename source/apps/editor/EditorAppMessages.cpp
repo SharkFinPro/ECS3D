@@ -105,6 +105,7 @@ void EditorApp::applyStatusMessage(const net::Message& message)
     case net::MessageType::addAsset:
     case net::MessageType::renameAsset:
     case net::MessageType::removeAsset:
+    case net::MessageType::setModelSkeleton:
       handleAssetChange(message);
       break;
 

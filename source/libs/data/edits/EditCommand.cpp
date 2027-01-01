@@ -122,7 +122,7 @@ namespace {
   // why the type strings live in edits/ rather than Replication.h).
   nlohmann::json buildAddAssetJSON(const uuids::uuid& uuid, const AssetType type, const std::string& path,
                                    const std::string& className, const std::string& body,
-                                   const std::string& displayName = {})
+                                   const std::string& displayName = {}, const uuids::uuid& skeleton = {})
   {
     nlohmann::json asset;
     asset["assetType"] = assetTypeToWireString(type);
@@ -131,6 +131,11 @@ namespace {
     if (!displayName.empty())
     {
       asset["displayName"] = displayName;
+    }
+
+    if (!skeleton.is_nil())
+    {
+      asset["skeleton"] = uuids::to_string(skeleton);
     }
 
     switch (type)
@@ -218,6 +223,17 @@ namespace {
       default: name = std::filesystem::path(path).filename().string(); break;
     }
     return name.empty() ? fallback : name;
+  }
+
+  std::string modelLabel(const AssetRecord* record)
+  {
+    if (!record)
+    {
+      return "Model";
+    }
+
+    return record->displayName.empty() ? assetFieldName(record->type, record->path, record->className, "Model")
+                                       : record->displayName;
   }
 
   // "Transform", "Script MyScript" - the same (registryKey, className) descriptor findComponent matches
@@ -650,7 +666,8 @@ nlohmann::json EditCommand::buildSubtreeJSON(const bool forUndo) const
 }
 
 EditCommand EditCommand::addAsset(const uuids::uuid& assetUUID, const AssetType type, std::string path,
-                                  std::string className, std::string body, std::optional<TerrainRestore> terrain)
+                                  std::string className, std::string body, std::optional<TerrainRestore> terrain,
+                                  const uuids::uuid& skeleton)
 {
   if (terrain && terrain->description.uuid != assetUUID)
   {
@@ -665,7 +682,8 @@ EditCommand EditCommand::addAsset(const uuids::uuid& assetUUID, const AssetType 
     .path = std::move(path),
     .className = std::move(className),
     .body = std::move(body),
-    .terrain = std::move(terrain)
+    .terrain = std::move(terrain),
+    .skeleton = skeleton
   };
   return command;
 }
@@ -703,9 +721,22 @@ EditCommand EditCommand::renameAsset(const uuids::uuid& assetUUID, std::string b
   return command;
 }
 
+EditCommand EditCommand::setModelSkeleton(const uuids::uuid& model, const uuids::uuid& beforeSkeleton,
+                                          const uuids::uuid& afterSkeleton)
+{
+  EditCommand command;
+  command.m_kind = CommandKind::setModelSkeleton;
+  command.m_data = SetModelSkeletonData{
+    .assetUUID = model,
+    .beforeSkeleton = beforeSkeleton,
+    .afterSkeleton = afterSkeleton
+  };
+  return command;
+}
+
 EditCommand EditCommand::removeAsset(const uuids::uuid& assetUUID, const AssetType type, std::string path,
                                      std::string className, std::string body, std::string displayName,
-                                     std::optional<TerrainRestore> terrain)
+                                     std::optional<TerrainRestore> terrain, const uuids::uuid& skeleton)
 {
   if (terrain && terrain->description.uuid != assetUUID)
   {
@@ -721,7 +752,8 @@ EditCommand EditCommand::removeAsset(const uuids::uuid& assetUUID, const AssetTy
     .className = std::move(className),
     .body = std::move(body),
     .displayName = std::move(displayName),
-    .terrain = std::move(terrain)
+    .terrain = std::move(terrain),
+    .skeleton = skeleton
   };
   return command;
 }
@@ -809,6 +841,7 @@ PayloadForm EditCommand::payloadForm() const
     case CommandKind::addAsset:
     case CommandKind::replaceAsset:
     case CommandKind::renameAsset:
+    case CommandKind::setModelSkeleton:
     case CommandKind::removeAsset:
       return PayloadForm::networkMessage;
     case CommandKind::terrainStroke:
@@ -843,6 +876,7 @@ uuids::uuid EditCommand::primaryUUID() const
     case CommandKind::addAsset: return std::get<AddAssetData>(m_data).assetUUID;
     case CommandKind::replaceAsset: return std::get<ReplaceAssetData>(m_data).assetUUID;
     case CommandKind::renameAsset: return std::get<RenameAssetData>(m_data).assetUUID;
+    case CommandKind::setModelSkeleton: return std::get<SetModelSkeletonData>(m_data).assetUUID;
     case CommandKind::removeAsset: return std::get<RemoveAssetData>(m_data).assetUUID;
     case CommandKind::addSceneScript: return std::get<AddSceneScriptData>(m_data).sceneUUID;
     case CommandKind::removeSceneScript: return std::get<RemoveSceneScriptData>(m_data).sceneUUID;
@@ -934,6 +968,11 @@ std::string EditCommand::describeForMenu(const ObjectManager& objectManager,
       const auto& data = std::get<RenameAssetData>(m_data);
       return "Rename Asset " + (data.afterDisplayName.empty() ? std::string("Asset") : data.afterDisplayName);
     }
+    case CommandKind::setModelSkeleton:
+    {
+      const auto* record = assetRegistry ? assetRegistry->getByUUID(primaryUUID()) : nullptr;
+      return "Set Skeleton of " + modelLabel(record);
+    }
     case CommandKind::removeAsset:
     {
       const auto& data = std::get<RemoveAssetData>(m_data);
@@ -952,6 +991,28 @@ std::string EditCommand::describeForMenu(const ObjectManager& objectManager,
   }
 
   throw std::logic_error("EditCommand::describeForMenu: unhandled kind");
+}
+
+Validation EditCommand::validateModelSkeleton(const AssetRegistry* assetRegistry, const uuids::uuid& model,
+                                              const uuids::uuid& current, const uuids::uuid& restored)
+{
+  const auto* record = assetRegistry ? assetRegistry->getByUUID(model) : nullptr;
+  if (!record)
+  {
+    return { ValidationFailure::targetMissing, model };
+  }
+
+  if (record->skeleton != current)
+  {
+    return { ValidationFailure::targetChanged, model };
+  }
+
+  if (!restored.is_nil() && !assetRegistry->getByUUIDOfType(restored, AssetType::Skeleton))
+  {
+    return { ValidationFailure::targetMissing, restored };
+  }
+
+  return {};
 }
 
 Validation EditCommand::validateSceneScriptUndo(const SceneAsset* scene) const
@@ -1437,6 +1498,11 @@ Validation EditCommand::validateForUndo(const ObjectManager& objectManager,
 
       return {};
     }
+    case CommandKind::setModelSkeleton:
+    {
+      const auto& data = std::get<SetModelSkeletonData>(m_data);
+      return validateModelSkeleton(assetRegistry, data.assetUUID, data.afterSkeleton, data.beforeSkeleton);
+    }
     case CommandKind::removeAsset:
     {
       const auto& data = std::get<RemoveAssetData>(m_data);
@@ -1715,6 +1781,11 @@ Validation EditCommand::validateForRedo(const ObjectManager& objectManager,
 
       return {};
     }
+    case CommandKind::setModelSkeleton:
+    {
+      const auto& data = std::get<SetModelSkeletonData>(m_data);
+      return validateModelSkeleton(assetRegistry, data.assetUUID, data.beforeSkeleton, data.afterSkeleton);
+    }
     case CommandKind::removeAsset:
     {
       const auto& data = std::get<RemoveAssetData>(m_data);
@@ -1728,7 +1799,7 @@ Validation EditCommand::validateForRedo(const ObjectManager& objectManager,
       // A scene's registry record has no body; the recorded one is the scene itself.
       const bool bodyMatches = data.type == AssetType::Scene || record->body == data.body;
       if (record->type != data.type || record->path != data.path || record->className != data.className
-          || !bodyMatches || record->displayName != data.displayName)
+          || !bodyMatches || record->displayName != data.displayName || record->skeleton != data.skeleton)
       {
         return { ValidationFailure::targetChanged, data.assetUUID };
       }
@@ -1949,6 +2020,12 @@ net::Message EditCommand::buildUndoMessage(const ObjectManager& objectManager) c
       return replication::packRenameAsset(
         replication::buildRenameAsset(data.assetUUID, data.beforeDisplayName));
     }
+    case CommandKind::setModelSkeleton:
+    {
+      const auto& data = std::get<SetModelSkeletonData>(m_data);
+      return replication::packSetModelSkeleton(
+        replication::buildSetModelSkeleton(data.assetUUID, data.beforeSkeleton));
+    }
     case CommandKind::removeAsset:
     {
       const auto& data = std::get<RemoveAssetData>(m_data);
@@ -1959,7 +2036,7 @@ net::Message EditCommand::buildUndoMessage(const ObjectManager& objectManager) c
 
       return replication::packAddAsset(
         buildAddAssetJSON(data.assetUUID, data.type, data.path, data.className, data.body,
-                          data.displayName));
+                          data.displayName, data.skeleton));
     }
     default:
       throw std::logic_error("EditCommand::buildUndoMessage: not a networkMessage-form command");
@@ -1986,7 +2063,7 @@ net::Message EditCommand::buildRedoMessage(const ObjectManager& objectManager) c
       }
 
       return replication::packAddAsset(
-        buildAddAssetJSON(data.assetUUID, data.type, data.path, data.className, data.body));
+        buildAddAssetJSON(data.assetUUID, data.type, data.path, data.className, data.body, {}, data.skeleton));
     }
     case CommandKind::replaceAsset:
     {
@@ -2000,6 +2077,12 @@ net::Message EditCommand::buildRedoMessage(const ObjectManager& objectManager) c
       const auto& data = std::get<RenameAssetData>(m_data);
       return replication::packRenameAsset(
         replication::buildRenameAsset(data.assetUUID, data.afterDisplayName));
+    }
+    case CommandKind::setModelSkeleton:
+    {
+      const auto& data = std::get<SetModelSkeletonData>(m_data);
+      return replication::packSetModelSkeleton(
+        replication::buildSetModelSkeleton(data.assetUUID, data.afterSkeleton));
     }
     case CommandKind::removeAsset:
     {

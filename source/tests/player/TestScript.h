@@ -2,6 +2,7 @@
 #define TESTSCRIPT_H
 
 #include <glm/vec3.hpp>
+#include <uuid.h>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -19,11 +20,14 @@ enum class CommandKind {
   expectMoved,
   expectNear,
   expectSound,
+  expectAsset,
+  expectSkeleton,
   log,
   // For a player that joined as an editor.
   play,
   pause,
-  shift
+  shift,
+  setSkeleton
 };
 
 struct Command {
@@ -32,6 +36,10 @@ struct Command {
   int key = 0;
   // An object name, or what `log` prints.
   std::string text;
+  // The asset `expect asset` looks for, or the model of a skeleton command.
+  uuids::uuid asset{};
+  // What `skeleton` sets and `expect skeleton` wants, nil for none.
+  uuids::uuid skeleton{};
   // Where `near` expects the object, or how far `shift` moves it.
   glm::vec3 position{0.0f};
   // The distance `moved` needs, or the tolerance of `near`.

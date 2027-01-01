@@ -100,6 +100,10 @@ void ServerApp::handleEditorMessage(const net::Message& message, const int32_t s
       handleRenameAsset(message, senderId);
       break;
 
+    case net::MessageType::setModelSkeleton:
+      handleSetModelSkeleton(message, senderId);
+      break;
+
     case net::MessageType::removeAsset:
       handleRemoveAsset(message, senderId);
       break;

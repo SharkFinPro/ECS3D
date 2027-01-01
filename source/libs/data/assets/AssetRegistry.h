@@ -72,7 +72,11 @@ struct AssetRecord {
                            // key) never change - a rename is display-only.
   ScriptKind scriptKind = ScriptKind::Either; // scripts only: set for a compiled class, not saved to a project
   bool hasPreview = false; // scripts only: a compiled scene script that overrides preview, not saved to a project
+  uuids::uuid skeleton{};  // models only: the skeleton the model uses, nil for the one derived from the model
 };
+
+// The "skeleton" of a project record or an addAsset blob; nil when it is absent or holds no uuid.
+[[nodiscard]] uuids::uuid skeletonOf(const nlohmann::json& asset);
 
 // uuid<->path registry + serialize. Carries asset metadata only (no GPU resources, no GUI).
 // ECS3DRender's GpuAssetCache resolves Model/Texture records to vke resources; the editor's
@@ -100,6 +104,9 @@ public:
   // No-op for an unknown uuid. References to it dangle by design - lookups already null-tolerate a missing
   // uuid. Bumps the version.
   void removeAsset(const uuids::uuid& uuid);
+
+  // False unless the record is a Model and the value changes. Does not check that the skeleton exists.
+  bool setModelSkeleton(const uuids::uuid& model, const uuids::uuid& skeleton);
 
   // Returns true when the record exists and its kind or preview flag changed.
   bool setScriptKind(const uuids::uuid& uuid, ScriptKind kind, bool hasPreview = false);

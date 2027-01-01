@@ -225,6 +225,19 @@ namespace {
     }
   }
 
+  void checkModelSkeletons(Project& project, const json& models)
+  {
+    for (std::size_t i = 0; i < models.size(); ++i)
+    {
+      const auto skeleton = referenceOf(member(models[i], "skeleton"));
+      if (skeleton && !project.hasAsset(*skeleton, AssetType::Skeleton))
+      {
+        project.problems.push_back({ childPath(itemPath("assets.models", i), "skeleton"),
+                                     "no skeleton has this uuid", true });
+      }
+    }
+  }
+
   void checkCurrentScene(Project& project, const json& document)
   {
     const auto current = referenceOf(member(document, "currentSceneUUID"));
@@ -266,5 +279,6 @@ void checkProjectReferences(const json& document, ProjectProblems& problems)
 
   checkPrefabs(project, arrayIn(assets, "prefabs"));
   checkEffectTextures(project, arrayIn(assets, "particleEffects"));
+  checkModelSkeletons(project, arrayIn(assets, "models"));
   checkCurrentScene(project, document);
 }

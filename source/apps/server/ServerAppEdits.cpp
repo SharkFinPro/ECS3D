@@ -384,6 +384,36 @@ void ServerApp::handleRenameAsset(const net::Message& message, const int32_t sen
   noteProjectEdit();
 }
 
+void ServerApp::handleSetModelSkeleton(const net::Message& message, const int32_t senderId)
+{
+  nlohmann::json op;
+  try
+  {
+    op = replication::unpackSetModelSkeleton(message);
+  }
+  catch (const std::exception&)
+  {
+    reportBadMessage(senderId, "Discarded a malformed setModelSkeleton.", BadMessageSeverity::offense);
+    m_editVerdict.refuse("the skeleton change could not be read");
+    return;
+  }
+
+  if (replication::applySetModelSkeleton(*m_assetRegistry, op))
+  {
+    m_editVerdict.noteApplied();
+    Log::info(LogCategory::server, "Set a model's skeleton.");
+    broadcastAssetChange(replication::setModelSkeletonBroadcast(*m_assetRegistry, op));
+  }
+  else
+  {
+    reportBadMessage(senderId, "Refused a model's skeleton.", BadMessageSeverity::refusal);
+    resyncRefusedEdit(net::SnapshotReason::assetChange);
+    m_editVerdict.refuse("the model or skeleton is not available");
+  }
+
+  noteProjectEdit();
+}
+
 void ServerApp::handleRemoveAsset(const net::Message& message, const int32_t senderId)
 {
   // An editor deleted an asset: drop the record (a scene leaves the SceneManager too) and tell every view.
