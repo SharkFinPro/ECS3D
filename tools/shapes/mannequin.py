@@ -223,7 +223,7 @@ def idle_pose(p):
     pose[("spine", "rotation")] = rx(-1.0 * breath)
     pose[("chest", "rotation")] = rx(-1.5 * breath)
     pose[("neck", "rotation")] = rx(2.0 * breath)
-    for i, (side, _) in enumerate(SIDES):
+    for side, _ in SIDES:
         shoulder = BONES[[bone[0] for bone in BONES].index(side + "shoulder")]
         pose[(shoulder[0], "translation")] = (shoulder[2][0], shoulder[2][1] + 0.006 * breath, shoulder[2][2])
     return pose
