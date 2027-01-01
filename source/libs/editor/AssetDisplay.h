@@ -26,6 +26,7 @@ namespace assetDisplay {
       case AssetType::Terrain: return "Terrain";
       case AssetType::ParticleEffect: return "Particle Effect";
       case AssetType::Audio:   return "Audio";
+      case AssetType::PhysicsMaterial: return "Physics Material";
       default:                 return "Unknown";
     }
   }
@@ -41,10 +42,11 @@ namespace assetDisplay {
 
     switch (record.type)
     {
-      // Scenes, prefabs and particle effects store their display name in `path` (none is a file on disk).
+      // Scenes and the assets carried in the registry store their display name in `path`; none is a file on disk.
       case AssetType::Scene:
       case AssetType::Prefab:
-      case AssetType::ParticleEffect: return record.path;
+      case AssetType::ParticleEffect:
+      case AssetType::PhysicsMaterial: return record.path;
       case AssetType::Script: return record.className;
       case AssetType::Terrain: return "Terrain " + std::filesystem::path(record.path).filename().string().substr(0, 8);
       default:                return std::filesystem::path(record.path).filename().string();
@@ -63,6 +65,7 @@ namespace assetDisplay {
       case AssetType::Terrain: return gc::SecIcon::sphere;
       case AssetType::ParticleEffect: return gc::SecIcon::block;
       case AssetType::Audio:   return gc::SecIcon::speaker;
+      case AssetType::PhysicsMaterial: return gc::SecIcon::sphere;
       default:                 return gc::SecIcon::none;
     }
   }
@@ -78,6 +81,7 @@ namespace assetDisplay {
       case AssetType::Terrain: return theme::sceneGreen;
       case AssetType::ParticleEffect: return theme::prefabBlue;
       case AssetType::Audio: return theme::audioPink;
+      case AssetType::PhysicsMaterial: return theme::sceneGreen;
       case AssetType::Texture:
       default:                return theme::accent;
     }

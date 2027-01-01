@@ -3,6 +3,7 @@
 #include <nlohmann/json_fwd.hpp>
 
 #include "ObjectNameField.h"
+#include "PhysicsMaterialEdits.h"
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -71,6 +72,9 @@ public:
 
   void setParticleEffectCallbacks(PreviewParticleEffectCallback preview, CommitParticleEffectCallback commit);
 
+  // Sends an edited physics material's body, once per finished edit.
+  void setPhysicsMaterialCallback(PhysicsMaterialEdits::CommitCallback callback);
+
   // Draws the live view of a selected model; without one the type icon stands in.
   void setModelPreview(std::shared_ptr<ModelPreview> preview);
 
@@ -129,6 +133,7 @@ private:
   std::unique_ptr<PrefabBodyEdits> m_prefabEdits;
   std::unique_ptr<ObjectInspector> m_prefabInspector;
   std::unique_ptr<ParticleEffectInspector> m_particleEffectInspector;
+  PhysicsMaterialEdits m_physicsMaterialEdits;
   std::unique_ptr<TexturePreview> m_texturePreview;
   std::shared_ptr<ModelPreview> m_modelPreview;
   bool m_shown = true;
@@ -224,6 +229,8 @@ private:
   // update when the user stops interacting. Read-only (disabled editors) when !m_editable. Shows a fallback
   // when the body is missing/malformed.
   void displayPrefabBody(const AssetRecord& record);
+
+  void displayPhysicsMaterialBody(const AssetRecord& record);
 
   [[nodiscard]] size_t sceneCount() const;
 
