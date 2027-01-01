@@ -11,7 +11,7 @@ The fields of `project.ecs3d`, for writing or editing one by hand or with a tool
 
 ## Layout
 
-The file is `{ "formatVersion": 2, "currentSceneUUID": "...", "assets": { ... } }`. `assets` holds these
+The file is `{ "formatVersion": 1, "currentSceneUUID": "...", "assets": { ... } }`. `assets` holds these
 lists:
 
 | List | Fields of each entry |

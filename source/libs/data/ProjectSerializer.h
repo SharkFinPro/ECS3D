@@ -10,9 +10,8 @@ class AssetRegistry;
 class SceneManager;
 class ComponentRegistry;
 
-// The version serialize() writes. A project without one stores collider offsets in world space, and one below 2
-// holds light values for display-space lighting.
-inline constexpr int projectFormatVersion = 2;
+// The version serialize() writes. A project without one stores collider offsets in world space.
+inline constexpr int projectFormatVersion = 1;
 
 // True for an object whose "assets" is an object, the least a project file or blob must be.
 [[nodiscard]] bool isProjectDocument(const nlohmann::json& document);

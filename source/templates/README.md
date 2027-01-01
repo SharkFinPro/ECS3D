@@ -60,8 +60,8 @@ Object uuids are regenerated, so two projects made from one template never share
 scene uuids are kept, because scripts and spawners hardcode prefab uuids. Because object uuids change, no
 shipped script field may hold an object uuid: reference objects by name instead.
 
-A project file needs the top-level `"formatVersion"` the engine writes. Without it, or with an older one, the file is
-converted as it loads: its light values, and without one its collider offsets too.
+A project file needs the top-level `"formatVersion"` the engine writes. Without it the file counts as an old one, and
+its collider offsets are read as world-axis offsets and converted.
 
 ## Scripts
 

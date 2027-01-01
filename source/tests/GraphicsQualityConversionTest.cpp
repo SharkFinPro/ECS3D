@@ -19,7 +19,7 @@ TEST(GraphicsQualityConversion, TheDefaultsAreTheRenderersOwn)
   vke::EngineConfig::Rendering set;
   setGraphicsQuality(set, {});
 
-  // Projects are authored and converted for linear light.
+  // The shipped projects are authored for linear light.
   EXPECT_EQ(set.lightingSpace, vke::LightingSpace::linear);
 
   EXPECT_EQ(set.multisampling, renderer.multisampling);
