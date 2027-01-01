@@ -26,7 +26,7 @@ public class LookAtTarget : ScriptBase
 
     public override void start()
     {
-        if (World.tryGetRigidBody(EntityId, out _))
+        if (StarterUtils.hasDynamicBody(EntityId))
         {
             Log.warn("LookAtTarget: this object has a RigidBody, so physics and the script will fight over " +
                      "its rotation. Use it on an object without one.");
