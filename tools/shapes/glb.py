@@ -13,12 +13,12 @@ _ARRAY_BUFFER = 34962
 _ELEMENT_ARRAY_BUFFER = 34963
 
 
-def _clean(value):
+def clean(value):
     # Rounding hides last-bit differences between platforms' trig; adding 0.0 turns -0.0 into 0.0.
     return round(value, 6) + 0.0
 
 
-def _pad(data, fill):
+def pad(data, fill):
     return data + fill * (-len(data) % 4)
 
 
@@ -40,7 +40,7 @@ def check_winding(positions, normals, indices):
             raise ValueError("triangle %d winds against its normals" % (t // 3))
 
 
-def _validate(positions, normals, uvs, indices):
+def validate(positions, normals, uvs, indices):
     if not (len(positions) == len(normals) == len(uvs)):
         raise ValueError("attribute counts differ")
     if len(indices) % 3 or max(indices) >= len(positions):
@@ -51,8 +51,8 @@ def _validate(positions, normals, uvs, indices):
 def _pack_buffers(pos, normals, uvs, indices):
     """Return the raw position, normal, UV and index chunks, and whether indices are 32 bit."""
     pos_bytes = b"".join(struct.pack("<3f", *p) for p in pos)
-    nrm_bytes = b"".join(struct.pack("<3f", *(_clean(c) for c in n)) for n in normals)
-    uv_bytes = b"".join(struct.pack("<2f", *(_clean(c) for c in uv)) for uv in uvs)
+    nrm_bytes = b"".join(struct.pack("<3f", *(clean(c) for c in n)) for n in normals)
+    uv_bytes = b"".join(struct.pack("<2f", *(clean(c) for c in uv)) for uv in uvs)
     wide = len(pos) > 65535
     idx_bytes = struct.pack("<%d%s" % (len(indices), "I" if wide else "H"), *indices)
     return [pos_bytes, nrm_bytes, uv_bytes, idx_bytes], wide
@@ -64,7 +64,7 @@ def _buffer_views(chunks):
     for i, chunk in enumerate(chunks):
         views.append({"buffer": 0, "byteOffset": offset, "byteLength": len(chunk),
                       "target": _ELEMENT_ARRAY_BUFFER if i == 3 else _ARRAY_BUFFER})
-        offset += len(_pad(chunk, b"\0"))
+        offset += len(pad(chunk, b"\0"))
     return views
 
 
@@ -90,8 +90,8 @@ def _gltf_document(name, pos, normals, uvs, index_count, wide, views, binary_len
     }
 
 
-def _container(gltf, binary):
-    json_bytes = _pad(json.dumps(gltf, separators=(",", ":")).encode("ascii"), b" ")
+def container(gltf, binary):
+    json_bytes = pad(json.dumps(gltf, separators=(",", ":")).encode("ascii"), b" ")
     total = 12 + 8 + len(json_bytes) + 8 + len(binary)
     out = struct.pack("<4sII", b"glTF", 2, total)
     out += struct.pack("<II", len(json_bytes), _JSON_CHUNK) + json_bytes
@@ -100,16 +100,16 @@ def _container(gltf, binary):
 
 
 def write_glb(path, name, positions, normals, uvs, indices):
-    _validate(positions, normals, uvs, indices)
+    validate(positions, normals, uvs, indices)
 
-    pos = [tuple(_clean(c) for c in p) for p in positions]
+    pos = [tuple(clean(c) for c in p) for p in positions]
     chunks, wide = _pack_buffers(pos, normals, uvs, indices)
     views = _buffer_views(chunks)
-    binary = b"".join(_pad(c, b"\0") for c in chunks)
+    binary = b"".join(pad(c, b"\0") for c in chunks)
     gltf = _gltf_document(name, pos, normals, uvs, len(indices), wide, views, len(binary))
 
     with open(path, "wb") as f:
-        f.write(_container(gltf, binary))
+        f.write(container(gltf, binary))
 
 
 def _oriented(face, centroid):

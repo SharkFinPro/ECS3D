@@ -1,6 +1,7 @@
 # tools/shapes
 
-Generator for the built-in default models and textures in `source/apps/server/defaultAssets/`.
+Generator for the built-in default models and textures in `source/apps/server/defaultAssets/`, and for the rigged
+test models in `source/tests/assets/animation/`.
 Python 3, standard library only.
 
 ```
@@ -23,14 +24,41 @@ Re-run it and commit the result whenever a builder changes.
   formulas, a brute-force convex hull for small point sets that merges coplanar triangles into polygons, and
   flat-shaded models from them. The Boulder's points come from an explicit 32-bit xorshift with a fixed seed,
   so `DefaultShapes.cpp` reproduces them exactly. The D6 hull uses `cube_1x1x1.glb`.
+- `glb_rig.py` - rigged `.glb` writer: a bone hierarchy, meshes on bones, linear clips and one skinned mesh. It
+  refuses parents listed after children, non-unit or sign-flipping quaternions, unordered key times and weights that
+  do not sum to 1.
+- `mannequin.py` - the rigged character and its clips (see Rigged test models).
 - `generate.py` - the entry point. A new model adds a builder and an entry to `MODELS`.
 
 ## Conventions
+
+These apply to the default shapes. The rigged test models differ.
 
 - Every model spans -1 to 1 on its sized axes, so a scale is a half-extent.
 - One mesh per file (the editor's Rebuild hull reads the first mesh), triangles only, explicit normals and
   `TEXCOORD_0`, counter-clockwise front faces.
 - Hulls in `source/apps/server/DefaultShapes.cpp` are built from the same formulas as the models.
+
+## Rigged test models
+
+One character of 19 bones built from flat-shaded parts, one per bone, written as five files.
+
+| File | Content |
+| --- | --- |
+| `mannequin.glb` | rigid parts on the bones' nodes; `idle`, `walk`, `run`, `wave` |
+| `mannequin_coat.glb` | the parts plus a coat as a second primitive of the hips' mesh; no clips |
+| `mannequin_skinned.glb` | the same body as one skinned mesh; `walk` |
+| `mannequin_parts.glb` | the rigid parts; no clips, no skin |
+| `mannequin_clips.glb` | the bones and `jump`; no meshes |
+
+- 1 unit is 1 meter: the character is 1.8 tall with its soles at y = 0. +Y is up, it faces +Z, and its left is +X.
+- The rest pose is an A-pose: the upper arms are rotated 35 degrees outward, so not every rest rotation is identity.
+- Clips are keyed at 30 per second. `walk` and `run` start with the left foot touching down. `idle`, `walk` and `run`
+  loop; `wave` and `jump` start and end standing.
+- In the skinned mesh a neighboring bone never weighs more than 0.45, so splitting the mesh by each vertex's strongest
+  bone gives back the rigid parts.
+- The generator raises when a clip does not end where it starts, when `walk` puts an ankle below its rest height, or
+  when a vertex's strongest bone is not its part's bone.
 
 ## Palette
 
