@@ -20,7 +20,8 @@ class PromotionPolicy {
 public:
   // How long a submission waits in the tail, the least time between such moves, and how long the batch is given up.
   static constexpr uint64_t settledFrames = 300;
-  // A tail past this moves at once, as submitting it each frame costs more than the occasional edit.
+  // A tail past this moves at once, as submitting it each frame costs more than the occasional edit. Not once the
+  // batch was given up: what keeps changing would go back with the rest, and the batch be given up again.
   static constexpr std::size_t tailLimit = 256;
   static constexpr std::size_t tailBatchDivisor = 4;
   // A removal is an edit too, and they break even at about one frame in this many.
@@ -48,6 +49,7 @@ public:
 
     m_pressure = 0;
     m_heldUntil = m_frame + settledFrames;
+    m_gaveUp = true;
 
     return true;
   }
@@ -57,9 +59,10 @@ public:
   // Nothing is to move to the batch.
   [[nodiscard]] bool isHeld() const { return m_frame < m_heldUntil; }
 
-  [[nodiscard]] static bool isOverLimit(const std::size_t tail, const std::size_t batch)
+  // The whole tail is to move at once.
+  [[nodiscard]] bool isOverLimit(const std::size_t tail, const std::size_t batch) const
   {
-    return tail > tailLimit + batch / tailBatchDivisor;
+    return !m_gaveUp && tail > tailLimit + batch / tailBatchDivisor;
   }
 
   // oldestJoin is no later than the frame any submission in the tail joined it.
@@ -75,6 +78,7 @@ public:
     m_pressure = 0;
     m_heldUntil = 0;
     m_lastAdd = 0;
+    m_gaveUp = false;
   }
 
 private:
@@ -82,6 +86,7 @@ private:
   uint64_t m_heldUntil = 0;
   uint64_t m_lastAdd = 0;
   uint32_t m_pressure = 0;
+  bool m_gaveUp = false;
 };
 
 // Splits a scene's submissions between a batch the renderer keeps and a tail submitted each frame; together they are
@@ -324,7 +329,7 @@ private:
       return;
     }
 
-    if (PromotionPolicy::isOverLimit(m_tail.size(), m_batch->size()))
+    if (m_policy.isOverLimit(m_tail.size(), m_batch->size()))
     {
       addToBatch(submissions, 0);
     }
@@ -339,33 +344,40 @@ private:
   {
     m_promoted.clear();
     m_promotedPlaces.clear();
+    uint64_t oldestLeft = m_policy.frame();
 
     for (std::size_t i = 0; i < m_tail.size(); ++i)
     {
-      if (m_policy.frame() - m_places[m_tailPlaces[i]].joinedFrame >= age)
+      if (const auto joined = m_places[m_tailPlaces[i]].joinedFrame; m_policy.frame() - joined >= age)
       {
         m_promoted.push_back(m_makeBatched(m_tail[i]));
         m_promotedPlaces.push_back(m_tailPlaces[i]);
       }
-    }
-
-    if (!m_promoted.empty())
-    {
-      const auto entries = m_batch->add(std::span<const Batched>{ m_promoted });
-
-      for (std::size_t i = 0; i < entries.size(); ++i)
+      else
       {
-        auto& place = m_places[m_promotedPlaces[i]];
-        place.tailIndex = batched;
-        place.entry = entries[i];
+        oldestLeft = std::min(oldestLeft, joined);
       }
-
-      m_policy.noteAdd();
     }
 
+    // The bound was early, as what joined then has changed since.
+    if (m_promoted.empty())
+    {
+      m_oldestJoin = oldestLeft;
+      return;
+    }
+
+    const auto entries = m_batch->add(std::span<const Batched>{ m_promoted });
+
+    for (std::size_t i = 0; i < entries.size(); ++i)
+    {
+      auto& place = m_places[m_promotedPlaces[i]];
+      place.tailIndex = batched;
+      place.entry = entries[i];
+    }
+
+    m_policy.noteAdd();
     // Only the batch is to hold a share.
     m_promoted.clear();
-    // Also where none was old enough, as it finds the oldest join again.
     listTail(submissions);
   }
 

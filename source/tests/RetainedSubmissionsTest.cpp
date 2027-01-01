@@ -156,10 +156,19 @@ namespace {
   public:
     static constexpr uint32_t stretch = 3 * settled;
 
-    void frame(Retained& retained)
+    // Returns whether it reset retained first.
+    bool frame(Retained& retained)
     {
       const auto kind = (m_frame / stretch) % 4;
+      const bool secondRound = m_frame / (4 * stretch) % 2 == 1;
       const auto into = m_frame++ % stretch;
+      // Every other round, the burst meets batching that has not been given up.
+      const bool resets = kind == 3 && into == 0 && secondRound;
+
+      if (resets)
+      {
+        retained.reset();
+      }
 
       if (kind == 1 && into % 40 == 0)
       {
@@ -178,6 +187,8 @@ namespace {
       {
         retained.sync(m_submissions, {});
       }
+
+      return resets;
     }
 
     [[nodiscard]] const std::vector<FakeSubmission>& submissions() const { return m_submissions; }
@@ -285,10 +296,13 @@ TEST(RetainedSubmissionsTest, BatchAndTailAlwaysHoldExactlyTheSubmissions)
   RandomScene scene;
   Retained retained;
   const auto& batch = *retained.batch();
-  std::size_t wholeAdds = 0;
-  std::size_t partialAdds = 0;
+  std::size_t addsAtOnce = 0;
   std::size_t addsAfterAClear = 0;
+  std::size_t partialAdds = 0;
+  std::size_t giveUps = 0;
   uint32_t sinceClear = settled;
+  uint32_t sinceAdd = settled;
+  bool gaveUp = false;
 
   for (uint32_t frame = 0; frame < 8 * RandomScene::stretch; ++frame)
   {
@@ -296,11 +310,15 @@ TEST(RetainedSubmissionsTest, BatchAndTailAlwaysHoldExactlyTheSubmissions)
     const auto adds = batch.adds;
     const auto clears = batch.clears;
 
-    scene.frame(retained);
+    const bool reset = scene.frame(retained);
     expectSplit(retained, scene.submissions());
     ASSERT_FALSE(HasFailure());
 
-    sinceClear = batch.clears != clears ? 0 : sinceClear + 1;
+    const bool givenUp = !reset && batch.clears != clears;
+    giveUps += givenUp ? 1 : 0;
+    gaveUp = !reset && (gaveUp || givenUp);
+    sinceClear = reset ? settled : givenUp ? 0 : sinceClear + 1;
+    sinceAdd = reset ? settled : sinceAdd + 1;
 
     if (sinceClear < settled)
     {
@@ -309,16 +327,63 @@ TEST(RetainedSubmissionsTest, BatchAndTailAlwaysHoldExactlyTheSubmissions)
 
     if (batch.adds != adds)
     {
-      ++(retained.tail().empty() ? wholeAdds : partialAdds);
-      addsAfterAClear += batch.clears > 0 ? 1 : 0;
+      if (gaveUp)
+      {
+        // Only the spaced adds are left.
+        ASSERT_GE(sinceAdd, settled);
+        ++addsAfterAClear;
+      }
+      else
+      {
+        addsAtOnce += reset ? 1 : 0;
+      }
+
+      partialAdds += retained.tail().empty() ? 0 : 1;
+      sinceAdd = 0;
     }
   }
 
-  EXPECT_GT(wholeAdds, 0u);
-  EXPECT_GT(partialAdds, 0u);
-  EXPECT_GT(batch.removes, 0u);
-  EXPECT_GT(batch.clears, 0u);
+  EXPECT_GT(addsAtOnce, 0u);
   EXPECT_GT(addsAfterAClear, 0u);
+  EXPECT_GT(partialAdds, 0u);
+  EXPECT_GT(giveUps, 0u);
+  EXPECT_GT(batch.removes, 0u);
+}
+
+TEST(RetainedSubmissionsTest, WhatKeepsChangingStaysOutOnceTheBatchWasGivenUp)
+{
+  constexpr uint32_t churning = 80;
+  constexpr uint32_t period = 16;
+  const auto objects = makeObjects(2000);
+  auto submissions = submissionsOf(objects);
+  Retained retained;
+  rebuild(retained, submissions);
+
+  const auto edited = editedFrames(retained, 10 * settled, [&](const uint32_t frame) {
+    std::vector<uint32_t> patched;
+
+    // Each of them changes its view mask every period frames, a few of them in each frame.
+    for (uint32_t i = frame % period; i < churning; i += period)
+    {
+      const uint32_t index = 25 * i;
+      submissions[index].viewMask = vke::ViewMask::fromBits(3u - submissions[index].viewMask.getBits());
+      patched.push_back(index);
+    }
+
+    retained.sync(submissions, { .rebuilt = false, .patched = patched });
+
+    if (frame > 2 * settled)
+    {
+      ASSERT_EQ(retained.batch()->size(), objects.size() - churning) << frame;
+    }
+  });
+
+  // The first add, the nine frames of removals that give the batch up, and the add of what held still.
+  EXPECT_LE(edited.size(), 11u);
+  EXPECT_EQ(retained.batch()->clears, 1u);
+  EXPECT_EQ(retained.batch()->adds, 2u);
+  EXPECT_EQ(retained.tail().size(), churning);
+  expectSplit(retained, submissions);
 }
 
 TEST(RetainedSubmissionsTest, AnObjectSettlesWhileOthersKeepJoining)
