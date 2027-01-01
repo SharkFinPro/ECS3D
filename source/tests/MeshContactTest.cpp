@@ -281,3 +281,44 @@ TEST(MeshContact, ARoundFloorCutIntoAFanOfFacesIsOneFloor)
     expectOneContact(f.contacts(*f.sphere(at)), up, 0.1f, std::to_string(at.x) + " " + std::to_string(at.z));
   }
 }
+
+// Level with a floor's face a body slides onto it past the rim; lower, or falling past, it still meets the rim.
+TEST(MeshContact, ARimIsNoWallOnlyToABodySlidingLevelWithItsFace)
+{
+  const Fixture f({ { 0, 0, -4 }, { 0, 0, 4 }, { 8, 0, -4 }, { 8, 0, 4 } }, { 0, 1, 2, 2, 1, 3 });
+
+  const auto sliding = f.contacts(*f.sphere({ -0.16f, 0.9995f, 0 }), { 0.3f, -0.006f, 0 });
+  ASSERT_EQ(sliding.size(), 1u);
+  expectNear("sliding", sliding[0].normal(), up, tolerance);
+
+  const auto lower = f.contacts(*f.sphere({ -0.8f, 0.7f, 0 }), { 0.3f, 0, 0 });
+  ASSERT_EQ(lower.size(), 1u);
+  EXPECT_LT(lower[0].normal().x, -0.3f);
+
+  const auto falling = f.contacts(*f.sphere({ -0.6f, 1.1f, 0 }), { 0.4f, -1.0f, 0 });
+  ASSERT_EQ(falling.size(), 1u);
+  EXPECT_LT(falling[0].normal().x, -0.3f);
+}
+
+// A ledge's side under a body that is over its top is not a face to be carried onto, neither as a lip fallen past nor
+// as a floor slid onto: its push alone would hold the body off the ledge.
+TEST(MeshContact, ALedgesSideDoesNotPushABodyThatIsAboveItSideways)
+{
+  const Fixture ledge({ { -8, 0, -4 }, { -8, 0, 4 }, { 0, 0, -4 }, { 0, 0, 4 }, { 0, -1, -4 }, { 0, -1, 4 } },
+                      { 0, 1, 2, 2, 1, 3, 2, 3, 4, 4, 3, 5 });
+  const auto falling = ledge.contacts(*ledge.box({ 0.4f, 0.55f, 0 }, glm::vec3(0.5f)), { 0, -0.4f, 0 });
+  ASSERT_FALSE(falling.empty());
+  for (const auto& contact : falling)
+  {
+    EXPECT_GT(contact.normal().y, 0.5f);
+  }
+
+  // The side alone, and a box resting on its rim, a hundredth over it and moving along it.
+  const Fixture side({ { 0, 0, -4 }, { 0, 0, 4 }, { 0, -1, -4 }, { 0, -1, 4 } }, { 0, 1, 2, 2, 1, 3 });
+  const auto resting = side.contacts(*side.box({ 0.49f, 0.4995f, 0 }, glm::vec3(0.5f)), { 0, -0.006f, 0.05f });
+  ASSERT_FALSE(resting.empty());
+  for (const auto& contact : resting)
+  {
+    EXPECT_GT(contact.normal().y, 0.5f);
+  }
+}
