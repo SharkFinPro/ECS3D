@@ -255,12 +255,15 @@ repeats a uuid, has a model to resolve, a light or a terrain, a collider gizmo t
 Entries that repeat another's uuid, and so share its render object, are prepared after the workers and take the render
 object only in the second pass, as an entry before them may rebuild it.
 
-`RetainedSubmissions.h` splits those submissions between a `vke::ObjectBatch`, which the renderer keeps and visits at
-no cost while its objects hold still, and a tail given to `Renderer3D::renderObjects` on each frame. An edit of the
-batch has the renderer build its kept lists again, so a submission with a new object or view mask joins the tail, and
-the whole tail moves to the batch in one `add` once nothing has joined it for 30 frames, or at once when it holds more
-than 256 and a quarter of the batch. Moving or restyling an object is no edit, as `RenderObject`'s setters tell the
-renderer. While the scene repeats a uuid the batch is empty and every submission goes to `renderObjects`.
+`RetainedSubmissions.h` splits those submissions between a `vke::ObjectBatch` and a tail given to
+`Renderer3D::renderObjects` on each frame. The renderer keeps the batch, so objects holding still there cost it next to
+nothing (choosing levels of detail still walks them), but an edit of it has the renderer build its kept lists again. A
+submission with a new object or view mask joins the tail. A tail that holds more than 256 plus a quarter of the batch
+moves into it whole, in one `add`; below that, those that have been in the tail for 300 frames move, at most once every
+300 frames. A removal is an edit as well: a frame in which a batched entry leaves adds 8 to a pressure count, any other
+frame takes 1 off, and past 64 the batch is cleared and everything stays in the tail for 300 frames. Moving or
+restyling an object is no edit, as `RenderObject`'s setters tell the renderer. While the scene repeats a uuid the batch
+is empty and every submission goes to `renderObjects`.
 
 A scene's models and textures load over several frames. Before resolving, `GpuAssetCache::advanceLoads` has the job
 pool read the files of new models (`ModelPreload.h` picks them, `BackgroundReads.h` holds them; a job never touches

@@ -86,7 +86,7 @@ namespace {
   using Objects = std::vector<std::shared_ptr<FakeObject>>;
   using Counted = std::vector<std::pair<const FakeObject*, uint32_t>>;
 
-  constexpr uint32_t settled = Retained::settledFrames;
+  constexpr auto settled = static_cast<uint32_t>(PromotionPolicy::settledFrames);
 
   Objects makeObjects(const std::size_t count)
   {
@@ -150,26 +150,33 @@ namespace {
     EXPECT_EQ(found, expected);
   }
 
-  // Submissions edited at random the way SubmissionBatch reports edits: patches in place, or a rebuilt array.
+  // Submissions edited at random the way SubmissionBatch reports edits: patches in place, or a rebuilt array. It goes
+  // through quiet, sparsely edited, busy and burst stretches, so that every way the batch changes comes up.
   class RandomScene {
   public:
+    static constexpr uint32_t stretch = 3 * settled;
+
     void frame(Retained& retained)
     {
-      const auto kind = m_random() % 10;
+      const auto kind = (m_frame / stretch) % 4;
+      const auto into = m_frame++ % stretch;
 
-      // A quiet stretch every hundred frames, for the tail to be promoted into the batch.
-      if (m_frame++ % 100 >= 50 || kind < 3)
+      if (kind == 1 && into % 40 == 0)
       {
-        retained.sync(m_submissions, {});
+        change(retained);
       }
-      else if (kind < 7 && !m_submissions.empty())
+      else if (kind == 2)
       {
-        patch(retained);
+        change(retained);
+      }
+      else if (kind == 3 && into == 0)
+      {
+        burst();
+        rebuild(retained, m_submissions);
       }
       else
       {
-        edit();
-        rebuild(retained, m_submissions);
+        retained.sync(m_submissions, {});
       }
     }
 
@@ -179,6 +186,18 @@ namespace {
     FakeSubmission any()
     {
       return { m_objects[m_random() % m_objects.size()].get(), vke::ViewMask::fromBits(1u + m_random() % 2) };
+    }
+
+    void change(Retained& retained)
+    {
+      if (m_random() % 2 == 0 && !m_submissions.empty())
+      {
+        patch(retained);
+        return;
+      }
+
+      edit();
+      rebuild(retained, m_submissions);
     }
 
     void patch(Retained& retained)
@@ -223,27 +242,187 @@ namespace {
       }
     }
 
+    // Down to a few, then more than a tail may hold.
+    void burst()
+    {
+      m_submissions.resize(std::min<std::size_t>(m_submissions.size(), 50));
+
+      for (int i = 0; i < 600; ++i)
+      {
+        m_submissions.insert(m_submissions.begin() + place(), any());
+      }
+    }
+
     std::mt19937 m_random{ 4321 };
-    Objects m_objects = makeObjects(60);
+    Objects m_objects = makeObjects(900);
     std::vector<FakeSubmission> m_submissions;
     uint32_t m_frame = 0;
   };
+
+  // The frames among the next count in which the batch was edited, where step(frame) runs one.
+  template <typename Step>
+  std::vector<uint32_t> editedFrames(const Retained& retained, const uint32_t count, Step&& step)
+  {
+    std::vector<uint32_t> frames;
+
+    for (uint32_t frame = 0; frame < count; ++frame)
+    {
+      const auto calls = retained.batch()->calls();
+      step(frame);
+
+      if (retained.batch()->calls() != calls)
+      {
+        frames.push_back(frame);
+      }
+    }
+
+    return frames;
+  }
 }
 
 TEST(RetainedSubmissionsTest, BatchAndTailAlwaysHoldExactlyTheSubmissions)
 {
   RandomScene scene;
   Retained retained;
+  const auto& batch = *retained.batch();
+  std::size_t wholeAdds = 0;
+  std::size_t partialAdds = 0;
+  std::size_t addsAfterAClear = 0;
+  uint32_t sinceClear = settled;
 
-  for (int frame = 0; frame < 600; ++frame)
+  for (uint32_t frame = 0; frame < 8 * RandomScene::stretch; ++frame)
   {
     SCOPED_TRACE(frame);
+    const auto adds = batch.adds;
+    const auto clears = batch.clears;
+
     scene.frame(retained);
     expectSplit(retained, scene.submissions());
+    ASSERT_FALSE(HasFailure());
+
+    sinceClear = batch.clears != clears ? 0 : sinceClear + 1;
+
+    if (sinceClear < settled)
+    {
+      ASSERT_EQ(batch.size(), 0u);
+    }
+
+    if (batch.adds != adds)
+    {
+      ++(retained.tail().empty() ? wholeAdds : partialAdds);
+      addsAfterAClear += batch.clears > 0 ? 1 : 0;
+    }
   }
 
-  EXPECT_GT(retained.batch()->adds, 3u);
-  EXPECT_GT(retained.batch()->removes, 50u);
+  EXPECT_GT(wholeAdds, 0u);
+  EXPECT_GT(partialAdds, 0u);
+  EXPECT_GT(batch.removes, 0u);
+  EXPECT_GT(batch.clears, 0u);
+  EXPECT_GT(addsAfterAClear, 0u);
+}
+
+TEST(RetainedSubmissionsTest, AnObjectSettlesWhileOthersKeepJoining)
+{
+  const auto objects = makeObjects(200);
+  auto submissions = submissionsOf({ objects.front() });
+  Retained retained;
+  rebuild(retained, submissions);
+
+  for (uint32_t frame = 1; frame <= settled; ++frame)
+  {
+    if (frame % 5 == 0)
+    {
+      submissions.push_back({ objects[frame / 5].get(), vke::ViewMask::fromBits(1u) });
+      rebuild(retained, submissions);
+    }
+    else
+    {
+      retained.sync(submissions, {});
+    }
+  }
+
+  ASSERT_EQ(retained.batch()->size(), 1u);
+  EXPECT_EQ(retained.batch()->held.begin()->second.object, objects.front());
+  EXPECT_EQ(retained.tail().size(), submissions.size() - 1);
+  expectSplit(retained, submissions);
+}
+
+TEST(RetainedSubmissionsTest, YoungOnesStayBehindAndSettledOnesAreAddedRarely)
+{
+  const auto objects = makeObjects(30);
+  auto submissions = submissionsOf({ objects.begin(), objects.begin() + 10 });
+  Retained retained;
+
+  const auto edited = editedFrames(retained, 3 * settled, [&](const uint32_t frame) {
+    if (frame == 0 || frame == 100 || frame == settled + 1)
+    {
+      const auto count = static_cast<std::ptrdiff_t>(frame == 0 ? 10 : frame == 100 ? 20 : 30);
+      submissions = submissionsOf({ objects.begin(), objects.begin() + count });
+      rebuild(retained, submissions);
+    }
+    else
+    {
+      retained.sync(submissions, {});
+    }
+
+    if (frame == settled)
+    {
+      EXPECT_EQ(retained.batch()->size(), 10u);
+      EXPECT_EQ(retained.tail().size(), 10u);
+    }
+  });
+
+  // The second ten were old enough at 100 frames after the first add, and wait until the next is allowed.
+  EXPECT_EQ(edited, (std::vector<uint32_t>{ settled, 2 * settled }));
+  EXPECT_EQ(retained.batch()->size(), 20u);
+  EXPECT_EQ(retained.tail().size(), 10u);
+  expectSplit(retained, submissions);
+}
+
+TEST(RetainedSubmissionsTest, RemovalsFrameAfterFrameGiveTheBatchUp)
+{
+  const auto objects = makeObjects(2000);
+  auto submissions = submissionsOf(objects);
+  Retained retained;
+  rebuild(retained, submissions);
+
+  const auto edited = editedFrames(retained, 1000, [&](const uint32_t) {
+    submissions.pop_back();
+    rebuild(retained, submissions);
+  });
+
+  // Four rounds, each nine frames of removals before the clear, and an add after each hold but the last.
+  EXPECT_EQ(retained.batch()->clears, 4u);
+  EXPECT_EQ(retained.batch()->adds, 4u);
+  EXPECT_LE(edited.size(), 40u);
+  EXPECT_EQ(retained.tail().size(), submissions.size());
+  expectSplit(retained, submissions);
+
+  hold(retained, submissions, settled);
+  EXPECT_EQ(retained.batch()->size(), submissions.size());
+  EXPECT_TRUE(retained.tail().empty());
+  expectSplit(retained, submissions);
+}
+
+TEST(RetainedSubmissionsTest, AShortBurstOfRemovalsKeepsTheBatch)
+{
+  const auto objects = makeObjects(500);
+  auto submissions = submissionsOf(objects);
+  Retained retained;
+  rebuild(retained, submissions);
+
+  for (int frame = 0; frame < 5; ++frame)
+  {
+    submissions.pop_back();
+    rebuild(retained, submissions);
+  }
+
+  hold(retained, submissions, 2 * settled);
+
+  EXPECT_EQ(retained.batch()->removes, 5u);
+  EXPECT_EQ(retained.batch()->clears, 0u);
+  EXPECT_EQ(retained.batch()->size(), 495u);
+  expectSplit(retained, submissions);
 }
 
 TEST(RetainedSubmissionsTest, AFrameWithNoChangeOrAnEqualRebuildCallsNothingOnTheBatch)
@@ -293,7 +472,7 @@ TEST(RetainedSubmissionsTest, ABigSceneOrABigTailIsPromotedAtOnce)
   EXPECT_EQ(retained.batch()->adds, 1u);
   EXPECT_EQ(retained.batch()->size(), 1000u);
 
-  const auto limit = Retained::tailLimit + 1000 / Retained::tailBatchDivisor;
+  const auto limit = PromotionPolicy::tailLimit + 1000 / PromotionPolicy::tailBatchDivisor;
   const auto more = submissionsOf({ objects.begin() + 1000, objects.end() });
 
   submissions.insert(submissions.end(), more.begin(), more.begin() + static_cast<std::ptrdiff_t>(limit));
