@@ -242,6 +242,7 @@ add_executable(${PROJECT_NAME}
   ModelPreloadTest.cpp
   ModelThumbnailTest.cpp
   ModelSurfaceTest.cpp
+  ModelSkeletonTest.cpp
   TransformRigidBodyBindingsTest.cpp
   PhysicsCombinationTest.cpp
   RiggedModelAssetsTest.cpp

@@ -86,8 +86,9 @@ made then sends the whole component, so the parts the user did not touch reach t
 Stop discards that with the rest of the run.
 
 Edits flow the other way as typed commands (`editComponent`, `sceneEdit`, `sceneControl`, `loadProject`, `addAsset`,
-`renameAsset`, `removeAsset`, `projectRoot`, `terrainEdit`, and the editor's `terrainChunks` upload) that only a
-connection authorized as `Role::editor` on an `--edit` server may send. An undo or redo wraps its commands in
+`renameAsset`, `removeAsset`, `setModelSkeleton`, `projectRoot`, `terrainEdit`, and the editor's `terrainChunks`
+upload) that only a connection authorized as `Role::editor` on an `--edit` server may send. An undo or redo wraps its
+commands in
 `historyStep`, and a refused one is answered with `historyRefused` to the sender alone (see
 [undo-redo.md](undo-redo.md#refusals-by-the-server)). The terrain messages (`terrainEdit`, the
 `terrainChunks` upload and chunk request, and the `terrainPaletteAnswer` that comes back) are in
@@ -266,8 +267,9 @@ added script is followed by a `setSceneScriptFields` holding its instance's fiel
 Every other object edit is answered with a snapshot: a batch that mixes creating ops with other ops, a created name
 that is not valid UTF-8, and created objects over 32 MiB as JSON. The editor sends no mixed batch.
 
-An accepted `addAsset`, `renameAsset` or `removeAsset` for any asset but a terrain goes back to every connection
-too (`data/AssetBroadcast.{h,cpp}`). An add carries the record the registry kept, which can have an older uuid than
+An accepted `addAsset`, `renameAsset`, `setModelSkeleton` or `removeAsset` for any asset but a terrain goes back to
+every connection too
+(`data/AssetBroadcast.{h,cpp}`). An add carries the record the registry kept, which can have an older uuid than
 the request (a saved-over prefab) or another name (a scene), and an added scene carries its whole content. A view
 replaces whatever it holds under that uuid or name, so the editor that applied the edit first converges too. The
 server takes a snapshot instead for a terrain (which the snapshot reconciles with its volume), a refusal, and an
@@ -359,9 +361,9 @@ list. `applySceneEdit` refuses them, so a batch holding one is malformed.
 
 ## Asset mutations
 
-The asset-mutation trio (`addAsset`/`renameAsset`/`removeAsset`, built/packed in `data/Replication.{h,cpp}`,
-applied by `AssetRegistry`) all follow the **local-apply-then-send** shape: the editor mutates its own
-registry for instant feedback, then sends the op and the server answers it
+The asset mutations (`addAsset`/`renameAsset`/`setModelSkeleton`/`removeAsset`, built/packed in
+`data/Replication.{h,cpp}`, applied by `AssetRegistry`) all follow the **local-apply-then-send** shape: the editor
+mutates its own registry for instant feedback, then sends the op and the server answers it
 ([Replayed edits](#replayed-edits)). **Rename is display-only for the file assets and prefabs** — a `renameAsset` sets an optional `AssetRecord::displayName` override (threaded
 through `serialize`/`loadFromJSON`/`pack`/`unpack` like every other field); the file on disk and `path` (the
 registry key, and the name-key for prefabs/scenes) are untouched by it. **A scene rename changes the scene's
@@ -371,7 +373,10 @@ nothing changes, the server reports it and still re-snapshots, both
 [rate limited](apps.md#bad-client-messages)) for an unknown uuid, a scene record with no
 `SceneAsset`, or a name `replication::isSceneNameAvailable` rejects: blank, or the registry path key of any other
 record (another scene, a prefab, a model, texture or sound path) or another scene's name. The editor's name field asks
-that same function, so the UI and the server agree. Renaming to the current name is a successful no-op. **Delete succeeds and references
+that same function, so the UI and the server agree. Renaming to the current name is a successful no-op.
+**`setModelSkeleton`** sets the skeleton a model names
+([animation.md](animation.md#asset-records)). It is refused for an unknown uuid, a record that is no model, or a
+skeleton that is neither nil nor a skeleton record. **Delete succeeds and references
 dangle** — `removeAsset` drops the record; `GpuAssetCache`/`AssetRegistry` lookups already null-tolerate a
 missing uuid so referencing slots just show "None" in the inspector and the viewport draws the missing-asset
 placeholder (a magenta and black checker; see `GpuAssetCache::getRenderObject`). The editor warns before

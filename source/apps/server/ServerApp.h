@@ -421,6 +421,8 @@ private:
 
   void handleRenameAsset(const net::Message& message, int32_t senderId);
 
+  void handleSetModelSkeleton(const net::Message& message, int32_t senderId);
+
   void handleRemoveAsset(const net::Message& message, int32_t senderId);
 
   void handleInputState(const net::Message& message, int32_t senderId);

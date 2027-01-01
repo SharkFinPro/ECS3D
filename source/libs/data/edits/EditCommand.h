@@ -53,6 +53,7 @@ enum class CommandKind {
   addAsset,
   replaceAsset,
   renameAsset,
+  setModelSkeleton,
   removeAsset,
   addSceneScript,
   removeSceneScript,
@@ -188,7 +189,8 @@ public:
   // restore names another uuid.
   [[nodiscard]] static EditCommand addAsset(const uuids::uuid& assetUUID, AssetType type,
                                             std::string path, std::string className, std::string body,
-                                            std::optional<TerrainRestore> terrain = std::nullopt);
+                                            std::optional<TerrainRestore> terrain = std::nullopt,
+                                            const uuids::uuid& skeleton = {});
 
   // Re-registering an existing uuid with a new record: a prefab body edit, or "Save as Prefab" over a
   // name that already exists. Distinct from addAsset because addAsset's reverse is a removeAsset, which
@@ -204,13 +206,17 @@ public:
                                                std::string beforeDisplayName,
                                                std::string afterDisplayName);
 
+  [[nodiscard]] static EditCommand setModelSkeleton(const uuids::uuid& model, const uuids::uuid& beforeSkeleton,
+                                                    const uuids::uuid& afterSkeleton);
+
   // The whole removed record (including a prefab body and its displayName rename override), so undo can
   // re-add it exactly as addAsset would. terrain is set only for a Terrain asset: undo re-adds it and its chunks.
   // Throws std::invalid_argument when the restore names another uuid.
   [[nodiscard]] static EditCommand removeAsset(const uuids::uuid& assetUUID, AssetType type,
                                                std::string path, std::string className, std::string body,
                                                std::string displayName,
-                                               std::optional<TerrainRestore> terrain = std::nullopt);
+                                               std::optional<TerrainRestore> terrain = std::nullopt,
+                                               const uuids::uuid& skeleton = {});
 
   // The four scene script kinds name a scene's script by class, and the scene by uuid: that uuid is what
   // a refusal reports as its conflict (also when no scene is passed to validate against). index is where
@@ -352,6 +358,11 @@ private:
   [[nodiscard]] Validation validateSubtree(const ObjectManager& objectManager, bool forUndo) const;
   [[nodiscard]] nlohmann::json buildSubtreeJSON(bool forUndo) const;
 
+  // current must be what the record holds, and restored, the value to go to, nil or a skeleton still there.
+  [[nodiscard]] static Validation validateModelSkeleton(const AssetRegistry* assetRegistry,
+                                                        const uuids::uuid& model, const uuids::uuid& current,
+                                                        const uuids::uuid& restored);
+
   [[nodiscard]] Validation validateSceneScriptUndo(const SceneAsset* scene) const;
   [[nodiscard]] Validation validateSceneScriptRedo(const SceneAsset* scene) const;
   [[nodiscard]] nlohmann::json buildSceneScriptUndoJSON() const;
@@ -470,6 +481,7 @@ private:
     std::string className; // scripts only
     std::string body;      // prefabs only
     std::optional<TerrainRestore> terrain;
+    uuids::uuid skeleton;  // models only
 
     friend bool operator==(const AddAssetData&, const AddAssetData&) = default;
   };
@@ -495,6 +507,14 @@ private:
     friend bool operator==(const RenameAssetData&, const RenameAssetData&) = default;
   };
 
+  struct SetModelSkeletonData {
+    uuids::uuid assetUUID;
+    uuids::uuid beforeSkeleton;
+    uuids::uuid afterSkeleton;
+
+    friend bool operator==(const SetModelSkeletonData&, const SetModelSkeletonData&) = default;
+  };
+
   struct RemoveAssetData {
     uuids::uuid assetUUID;
     AssetType type = AssetType::Unknown;
@@ -503,6 +523,7 @@ private:
     std::string body;
     std::string displayName;
     std::optional<TerrainRestore> terrain;
+    uuids::uuid skeleton;
 
     friend bool operator==(const RemoveAssetData&, const RemoveAssetData&) = default;
   };
@@ -556,7 +577,7 @@ private:
                                    RemoveComponentData, DuplicateObjectData, InstantiatePrefabData,
                                    AddAssetData, ReplaceAssetData, RenameAssetData, RemoveAssetData,
                                    AddSceneScriptData, RemoveSceneScriptData, ReorderSceneScriptData,
-                                   SetSceneScriptFieldsData, TerrainStrokeData, SubtreeData>;
+                                   SetSceneScriptFieldsData, TerrainStrokeData, SubtreeData, SetModelSkeletonData>;
 
   // targets(), one overload per data type.
   struct TargetCollector;

@@ -247,6 +247,7 @@ namespace {
       out.writeString(record->displayName);
       out.write(record->scriptKind);
       out.write(record->hasPreview);
+      out.writeString(uuids::to_string(record->skeleton));
     }
   }
 

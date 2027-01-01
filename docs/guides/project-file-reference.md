@@ -17,7 +17,7 @@ lists:
 | List | Fields of each entry |
 |------|----------------------|
 | `scenes` | `uuid`, `name`, `objects`, `scripts` (scene scripts) |
-| `models`, `textures`, `audio` | `uuid`, `filePath` (relative to the project folder), `name`, `displayName` |
+| `models`, `textures`, `audio` | `uuid`, `filePath` (relative to the project folder), `name`, `displayName`; a model also `skeleton` (the uuid of a `skeletons` entry; left out to use the one derived from the model) |
 | `terrains` | `uuid`, `filePath` (always `terrain/<uuid>`), `displayName` |
 | `scripts` | `uuid`, `filePath`, `className`, `displayName` |
 | `prefabs` | `uuid`, `name`, `body` (an object in the shape described below), `displayName` |

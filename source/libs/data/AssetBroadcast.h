@@ -14,7 +14,8 @@ namespace net {
   class Message;
 }
 
-// Asset edits the server accepts are broadcast back as addAsset, renameAsset and removeAsset messages describing
+// Asset edits the server accepts are broadcast back as addAsset, renameAsset, setModelSkeleton and removeAsset
+// messages describing
 // what its registry ended up with. A terrain asset is left to the snapshot, which also carries its volume.
 namespace replication {
 
@@ -24,6 +25,9 @@ namespace replication {
                                                             const nlohmann::json& asset);
 
 // Built after the server applied the rename.
+[[nodiscard]] std::optional<net::Message> setModelSkeletonBroadcast(const AssetRegistry& assetRegistry,
+                                                                    const nlohmann::json& op);
+
 [[nodiscard]] std::optional<net::Message> renameAssetBroadcast(const AssetRegistry& assetRegistry,
                                                                const nlohmann::json& op);
 

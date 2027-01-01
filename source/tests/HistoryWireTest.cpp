@@ -23,7 +23,7 @@ TEST(HistoryWire, AStepRoundTripsEveryMessageAnUndoSends)
 {
   for (const auto type : { net::MessageType::editComponent, net::MessageType::sceneEdit, net::MessageType::addAsset,
                            net::MessageType::renameAsset, net::MessageType::removeAsset,
-                           net::MessageType::terrainEdit })
+                           net::MessageType::terrainEdit, net::MessageType::setModelSkeleton })
   {
     SCOPED_TRACE(net::messageTypeName(type));
     const auto inner = messageOf(type, { 1, 2, 3 });

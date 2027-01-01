@@ -56,7 +56,8 @@ namespace {
       { "name", isNameKeyed(record.type) ? record.path : std::string{} },
       { "className", record.className },
       { "body", record.body },
-      { "displayName", record.displayName }
+      { "displayName", record.displayName },
+      { "skeleton", record.skeleton.is_nil() ? std::string{} : uuids::to_string(record.skeleton) }
     };
   }
 
@@ -71,7 +72,7 @@ namespace {
   bool sameRecord(const AssetRecord& a, const AssetRecord& b)
   {
     return a.type == b.type && a.path == b.path && a.className == b.className && a.body == b.body &&
-           a.displayName == b.displayName;
+           a.displayName == b.displayName && a.skeleton == b.skeleton;
   }
 
   // Drops the records the registry would let win over the server's: its key, and a script's class.
@@ -155,7 +156,8 @@ namespace {
     return putRecord(assetRegistry, { .uuid = *uuid, .type = type, .path = asset.value("path", std::string{}),
                                       .className = asset.value("className", std::string{}),
                                       .body = asset.value("body", std::string{}),
-                                      .displayName = asset.value("displayName", std::string{}) });
+                                      .displayName = asset.value("displayName", std::string{}),
+                                      .skeleton = skeletonOf(asset) });
   }
 
   bool renameBroadcastAsset(AssetRegistry& assetRegistry, SceneManager& sceneManager, const nlohmann::json& op)
@@ -179,6 +181,20 @@ namespace {
     {
       assetRegistry.renameAsset(*uuid, name);
     }
+
+    return true;
+  }
+
+  // An unknown model is one this view already removed, as for a rename.
+  bool setBroadcastSkeleton(AssetRegistry& assetRegistry, const nlohmann::json& op)
+  {
+    const auto uuid = uuidOf(op);
+    if (!uuid)
+    {
+      return false;
+    }
+
+    assetRegistry.setModelSkeleton(*uuid, skeletonOf(op));
 
     return true;
   }
@@ -207,6 +223,8 @@ namespace {
         return renameBroadcastAsset(assetRegistry, sceneManager, unpackRenameAsset(message));
       case net::MessageType::removeAsset:
         return removeBroadcastAsset(assetRegistry, sceneManager, unpackRemoveAsset(message));
+      case net::MessageType::setModelSkeleton:
+        return setBroadcastSkeleton(assetRegistry, unpackSetModelSkeleton(message));
       default:
         return false;
     }
@@ -248,6 +266,11 @@ std::optional<net::Message> addAssetBroadcast(const AssetRegistry& assetRegistry
 std::optional<net::Message> renameAssetBroadcast(const AssetRegistry& assetRegistry, const nlohmann::json& op)
 {
   return isReplayedRecord(assetRegistry, op) ? std::optional(packRenameAsset(op)) : std::nullopt;
+}
+
+std::optional<net::Message> setModelSkeletonBroadcast(const AssetRegistry& assetRegistry, const nlohmann::json& op)
+{
+  return isReplayedRecord(assetRegistry, op) ? std::optional(packSetModelSkeleton(op)) : std::nullopt;
 }
 
 std::optional<net::Message> removeAssetBroadcast(const AssetRegistry& assetRegistry, const nlohmann::json& op)

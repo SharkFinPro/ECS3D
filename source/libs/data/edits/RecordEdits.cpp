@@ -646,7 +646,8 @@ std::optional<EditCommand> commandForAddAsset(const nlohmann::json& asset, const
     }
   }
 
-  return EditCommand::addAsset(assetUUID.value(), type, path, className, body);
+  return EditCommand::addAsset(assetUUID.value(), type, path, className, body, std::nullopt,
+                               type == AssetType::Model ? skeletonOf(asset) : uuids::uuid{});
 }
 
 std::optional<EditCommand> commandForRenameAsset(const nlohmann::json& op, const AssetRegistry& view)
@@ -672,6 +673,24 @@ std::optional<EditCommand> commandForRenameAsset(const nlohmann::json& op, const
   return EditCommand::renameAsset(assetUUID.value(),
                                   record->type == AssetType::Scene ? record->path : record->displayName,
                                   stringField(op, "displayName"));
+}
+
+std::optional<EditCommand> commandForSetModelSkeleton(const nlohmann::json& op, const AssetRegistry& view)
+{
+  if (!op.is_object())
+  {
+    return std::nullopt;
+  }
+
+  const auto model = parseUUIDField(op, "uuid");
+  const auto skeleton = parseUUIDField(op, "skeleton");
+  const auto* record = model ? view.getByUUIDOfType(*model, AssetType::Model) : nullptr;
+  if (!record || !skeleton)
+  {
+    return std::nullopt;
+  }
+
+  return EditCommand::setModelSkeleton(*model, record->skeleton, *skeleton);
 }
 
 std::optional<EditCommand> commandForRemoveAsset(const nlohmann::json& op, const AssetRegistry& view,
@@ -733,7 +752,7 @@ std::optional<EditCommand> commandForRemoveAsset(const nlohmann::json& op, const
   }
 
   return EditCommand::removeAsset(assetUUID.value(), record->type, record->path, record->className,
-                                  record->body, record->displayName);
+                                  record->body, record->displayName, std::nullopt, record->skeleton);
 }
 
 }

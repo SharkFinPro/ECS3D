@@ -55,6 +55,10 @@ namespace edits {
 [[nodiscard]] std::optional<EditCommand> commandForRenameAsset(const nlohmann::json& op,
                                                                const AssetRegistry& view);
 
+// nullopt when the uuid is no Model's in the view or the skeleton field holds no uuid.
+[[nodiscard]] std::optional<EditCommand> commandForSetModelSkeleton(const nlohmann::json& op,
+                                                                    const AssetRegistry& view);
+
 // A scene record carries the whole scene (SceneAsset::serialize()) as its body, so undo re-adds it with its
 // objects and scripts; nullopt when the SceneManager has no scene under the uuid. A terrain record carries its
 // description and chunks from the store, so undo re-adds them. It is not recorded without a store that holds the

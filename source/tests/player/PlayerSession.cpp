@@ -199,6 +199,7 @@ void PlayerSession::receiveMessage(const net::Message& message)
     case net::MessageType::addAsset:
     case net::MessageType::renameAsset:
     case net::MessageType::removeAsset:
+    case net::MessageType::setModelSkeleton:
       replication::applyAssetBroadcast(*m_assetRegistry, *m_sceneManager, m_componentRegistry, message,
                                        LogCategory::client);
       break;

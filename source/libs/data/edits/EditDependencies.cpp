@@ -20,6 +20,7 @@ namespace {
   constexpr std::string_view placementFacet = "placement";
   constexpr std::string_view sceneScriptsFacet = "sceneScripts";
   constexpr std::string_view terrainFacet = "terrain";
+  constexpr std::string_view skeletonFacet = "skeleton";
 
   EditTarget target(const uuids::uuid& uuid, const std::string_view facet)
   {
@@ -249,6 +250,20 @@ struct EditCommand::TargetCollector {
   Targets operator()(const RenameAssetData& data) const
   {
     return { target(data.assetUUID, nameFacet) };
+  }
+
+  Targets operator()(const SetModelSkeletonData& data) const
+  {
+    Targets targets{ target(data.assetUUID, skeletonFacet) };
+    for (const auto& skeleton : { data.beforeSkeleton, data.afterSkeleton })
+    {
+      if (!skeleton.is_nil())
+      {
+        targets.push_back(target(skeleton, referenceFacet));
+      }
+    }
+
+    return targets;
   }
 
   Targets operator()(const AddSceneScriptData& data) const

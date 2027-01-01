@@ -13,6 +13,7 @@ namespace {
       case net::MessageType::addAsset:
       case net::MessageType::renameAsset:
       case net::MessageType::removeAsset:
+      case net::MessageType::setModelSkeleton:
       case net::MessageType::terrainEdit:
         return true;
       default:

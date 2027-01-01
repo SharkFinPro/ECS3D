@@ -77,6 +77,10 @@ A skeleton and a clip are body-carrying assets (`AssetType::Skeleton`, `AssetTyp
   `<skeleton uuid>/<clip name>`. A clip name may hold `/`.
 - **Bodies** are the codec's JSON ([File format](#file-format)) plus `"model"` for a skeleton and `"skeleton"` for a
   clip.
+- **A model may name its skeleton** (`AssetRecord::skeleton`, the optional `"skeleton"` of a model), so that several
+  models share one. Nil, the default, means the skeleton derived from the model. `skeletonForModel` reads a named one
+  first and gives nothing when no skeleton record has it, without falling back. Only code sets it so far, through the
+  `setModelSkeleton` message ([replication.md](replication.md#asset-mutations)).
 - **A record is refused** (`animationRecordProblem`) when its body or codec fails, the owner uuid is missing or nil, a
   clip has no name or its skeleton is not registered, or its uuid or key is not the derived one. So is a clip
   name too long for an `addAsset` (the key is at most `maxAssetNameLength` bytes). The registry, the add

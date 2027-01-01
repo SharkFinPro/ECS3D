@@ -839,6 +839,7 @@ TEST(AssetRegistry, HostileTerrainEntriesAreRefusedOnJsonLoadAndWireUnpack)
     message.writeString("");
     message.write(ScriptKind::Either);
     message.write(false);
+    message.writeString(""); // skeleton
 
     net::MessageReader reader(message);
     AssetRegistry registry;
