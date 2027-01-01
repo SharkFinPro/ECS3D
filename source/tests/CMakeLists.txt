@@ -459,6 +459,7 @@ add_executable(${PROJECT_NAME}
   MeshSeamTest.cpp
   MeshLipTest.cpp
   MeshRimTest.cpp
+  MeshSmallBodyTest.cpp
   MeshOracleShapes.cpp
   MeshOracleShapes.h
   MeshOracleTest.cpp
