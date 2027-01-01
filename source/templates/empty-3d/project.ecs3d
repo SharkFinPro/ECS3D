@@ -259,8 +259,8 @@
                   -0.3482
                 ],
                 "lightType": "directional",
-                "ambient": 0.25,
-                "diffuse": 0.8,
+                "ambient": 0.05,
+                "diffuse": 0.98,
                 "specular": 0.5,
                 "coneAngle": 0.0,
                 "range": 0.0,
@@ -315,5 +315,5 @@
     ]
   },
   "currentSceneUUID": "c9d1e3f5-7a9b-4c1d-8e3f-5a7b9c1d3e5f",
-  "formatVersion": 1
+  "formatVersion": 2
 }

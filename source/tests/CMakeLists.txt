@@ -220,6 +220,7 @@ add_executable(${PROJECT_NAME}
   TransformHierarchyTest.cpp
   ColliderBindingsTest.cpp
   ColliderOffsetMigrationTest.cpp
+  LightingMigrationTest.cpp
   ColliderOffsetTest.cpp
   WorldBindingsTest.cpp
   ModelFileReferencesTest.cpp

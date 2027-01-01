@@ -20,6 +20,8 @@ add_library(${PROJECT_NAME}
   EditBroadcast.h
   FileReplacement.cpp
   FileReplacement.h
+  LightingMigration.cpp
+  LightingMigration.h
   ModelFileReferences.cpp
   ModelFileReferences.h
   NewUuid.cpp
@@ -58,6 +60,8 @@ add_library(${PROJECT_NAME}
   ProjectPacker.h
   PlayerSlots.cpp
   PlayerSlots.h
+  PrefabConversion.cpp
+  PrefabConversion.h
   Replication.cpp
   Replication.h
   SceneQueryTypes.h

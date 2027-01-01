@@ -106,7 +106,7 @@ ProjectProblems ProjectChecker::check(const json& document)
     checkScene(scenes[i], itemPath("assets.scenes", i));
   }
 
-  // A file with no format version has its prefab bodies converted on load, which reads their uuids.
+  // A file with no format version is held to usable prefab uuids: converting a prefab body on load reads them.
   const auto version = document.find("formatVersion");
   const bool versioned = version != document.end() && version->is_number() && version->get<double>() >= 1;
   const ProjectProblems assetProblems =

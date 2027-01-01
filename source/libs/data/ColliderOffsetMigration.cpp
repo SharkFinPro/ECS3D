@@ -1,5 +1,5 @@
 #include "ColliderOffsetMigration.h"
-#include "assets/AssetRegistry.h"
+#include "PrefabConversion.h"
 #include "objects/Object.h"
 #include "objects/ObjectManager.h"
 #include "objects/components/Transform.h"
@@ -9,13 +9,9 @@
 #include "objects/components/collisions/CylinderCollider.h"
 #include "objects/components/collisions/SphereCollider.h"
 #include "scenes/SceneAsset.h"
-#include <Log.h>
 #include <glm/gtc/quaternion.hpp>
 #include <glm/vec3.hpp>
-#include <nlohmann/json.hpp>
 #include <cmath>
-#include <exception>
-#include <string>
 
 namespace {
   // The local offset whose world offset is the given one. An axis the scale cannot express (zero, or a division
@@ -93,27 +89,6 @@ namespace {
 
     return changed;
   }
-
-  void convertPrefab(AssetRecord record, AssetRegistry& assets,
-                     const std::shared_ptr<ComponentRegistry>& componentRegistry)
-  {
-    try
-    {
-      ObjectManager scratch(componentRegistry);
-      const auto root = scratch.restoreSubtree(nlohmann::json::parse(record.body), nullptr, 0);
-
-      if (convertObjects(scratch))
-      {
-        record.body = root->serialize().dump();
-        assets.registerAsset(record);
-      }
-    }
-    catch (const std::exception& e)
-    {
-      Log::warn(LogCategory::assets,
-                "Left the collider offsets of prefab '" + record.path + "' unconverted: " + e.what());
-    }
-  }
 }
 
 void migrateColliderOffsets(const std::vector<std::shared_ptr<SceneAsset>>& scenes, AssetRegistry& assets,
@@ -124,18 +99,5 @@ void migrateColliderOffsets(const std::vector<std::shared_ptr<SceneAsset>>& scen
     static_cast<void>(convertObjects(*scene->getObjectManager()));
   }
 
-  // Copied first: registering updates the record being read.
-  std::vector<AssetRecord> prefabs;
-  for (const auto& [uuid, record] : assets.getAssets())
-  {
-    if (record.type == AssetType::Prefab)
-    {
-      prefabs.push_back(record);
-    }
-  }
-
-  for (const auto& prefab : prefabs)
-  {
-    convertPrefab(prefab, assets, componentRegistry);
-  }
+  convertPrefabBodies(assets, componentRegistry, "collider offsets", convertObjects);
 }

@@ -361,6 +361,12 @@ TEST(DefaultProject, EverySceneHasOneSunAndOnlyRangedLocalLights)
   EXPECT_EQ(spotLights, 1);
 }
 
+// A file below this version is converted as it loads, which the values written here must not be.
+TEST(DefaultProject, IsWrittenAtTheCurrentFormatVersion)
+{
+  EXPECT_EQ(buildDefaultProject().at("formatVersion"), projectFormatVersion);
+}
+
 TEST(DefaultProject, LightsAndPlayersShowsAllThreeLightTypes)
 {
   const auto project = buildDefaultProject();

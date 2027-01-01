@@ -686,8 +686,8 @@
                 "color": [1, 0.97, 0.9],
                 "direction": [-0.2649, -0.9272, -0.2649],
                 "lightType": "directional",
-                "ambient": 0.25,
-                "diffuse": 0.8,
+                "ambient": 0.05,
+                "diffuse": 0.98,
                 "specular": 0.5,
                 "coneAngle": 0,
                 "range": 0,
@@ -1680,5 +1680,5 @@
     ]
   },
   "currentSceneUUID": "5b0a4c2e-8d97-4f31-a6e5-3c1f9d70b248",
-  "formatVersion": 1
+  "formatVersion": 2
 }

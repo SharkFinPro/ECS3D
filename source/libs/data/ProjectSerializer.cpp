@@ -1,6 +1,7 @@
 #include "ProjectSerializer.h"
 #include "ColliderOffsetMigration.h"
 #include "FileReplacement.h"
+#include "LightingMigration.h"
 #include "ProjectPaths.h"
 #include "assets/AssetRegistry.h"
 #include "scenes/SceneManager.h"
@@ -94,9 +95,16 @@ void ProjectSerializer::deserialize(const nlohmann::json& saveData) const
     }
   }
 
-  if (saveData.value("formatVersion", 0) < 1)
+  const auto version = saveData.value("formatVersion", 0);
+
+  if (version < 1)
   {
     migrateColliderOffsets(parsedScenes, parsedAssets, m_componentRegistry);
+  }
+
+  if (version < 2)
+  {
+    migrateLighting(parsedScenes, parsedAssets, m_componentRegistry);
   }
 
   // Commit phase: nothing below throws, so the swap to the new project is all-or-nothing. A fresh

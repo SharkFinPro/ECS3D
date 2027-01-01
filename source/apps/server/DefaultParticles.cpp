@@ -130,7 +130,7 @@ void addCenterRow(json& objects)
   objects.push_back(rigidBlock({ -8.0f, 0.2f, 0.0f }, { 1.4f, 0.2f, 0.3f }));
   objects.push_back(rigidBlock({ -8.0f, 0.6f, 0.0f }, { 0.3f, 0.2f, 1.4f }));
   objects.push_back(emitterObject("Campfire", { -8.0f, 1.0f, 0.0f }, fireEffect));
-  objects.push_back(pointLight({ -8.0f, 2.5f, 0.0f }, { 1.0f, 0.5f, 0.15f }, 6.0f, 3.0f, 12.0f));
+  objects.push_back(pointLight({ -8.0f, 2.5f, 0.0f }, { 1.0f, 0.5f, 0.15f }, 7.9f, 3.0f, 12.0f));
   objects.push_back(rigidBlock({ -3.0f, 2.0f, 0.0f }, { 0.5f, 2.0f, 0.5f }));
   objects.push_back(emitterObject("Chimney", { -3.0f, 4.2f, 0.0f }, smokeEffect));
   objects.push_back(rigidBlock({ 2.0f, 0.3f, 0.0f }, { 0.7f, 0.3f, 0.7f }));
