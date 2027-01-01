@@ -133,7 +133,8 @@ void samplePose(const AnimationClip& clip, const ClipBinding& binding, const flo
 
 void blendPoses(const Pose& a, const Pose& b, const float weight, Pose& out)
 {
-  const float clamped = std::clamp(weight, 0.0f, 1.0f);
+  // Not std::clamp, which would pass a NaN weight on to every bone.
+  const float clamped = weight > 0.0f ? std::min(weight, 1.0f) : 0.0f;
   const std::size_t count = std::min(a.size(), b.size());
   out.resize(count);
 

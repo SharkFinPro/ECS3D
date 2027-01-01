@@ -201,7 +201,8 @@ TEST(PoseMath, BlendsByWeight)
 
   Pose out;
   for (const auto& [weight, expected] : {std::pair{0.0f, a[0]}, std::pair{0.5f, middle}, std::pair{1.0f, b[0]},
-                                         std::pair{-2.0f, a[0]}, std::pair{2.0f, b[0]}})
+                                         std::pair{-2.0f, a[0]}, std::pair{2.0f, b[0]},
+                                         std::pair{std::numeric_limits<float>::quiet_NaN(), a[0]}})
   {
     SCOPED_TRACE(weight);
     blendPoses(a, b, weight, out);
