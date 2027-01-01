@@ -10,6 +10,7 @@
 #include "assets/AssetRegistry.h"
 #include "objects/Object.h"
 #include "objects/ObjectManager.h"
+#include "objects/components/Animator.h"
 #include "objects/components/AudioListener.h"
 #include "objects/components/AudioSource.h"
 #include "objects/components/Environment.h"
@@ -115,6 +116,7 @@ namespace wiretest {
 
     parent->addComponent(std::make_shared<AudioSource>());
     parent->addComponent(std::make_shared<AudioListener>());
+    parent->addComponent(std::make_shared<Animator>());
     parent->addComponent(std::make_shared<Environment>());
     parent->addComponent(std::make_shared<PostProcessing>());
 

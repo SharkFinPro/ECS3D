@@ -1,0 +1,488 @@
+#include <gtest/gtest.h>
+
+#include "ComponentRegistration.h"
+#include "ComponentRegistry.h"
+#include "Replication.h"
+#include "TestScene.h"
+#include "WireTypes.h"
+#include "objects/Object.h"
+#include "objects/ObjectManager.h"
+#include "objects/components/Animator.h"
+#include <AddComponentOffer.h>
+
+#include <Protocol.h>
+#include <nlohmann/json.hpp>
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <limits>
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+#include <uuid.h>
+
+namespace {
+  constexpr float notANumber = std::numeric_limits<float>::quiet_NaN();
+  constexpr float infinity = std::numeric_limits<float>::infinity();
+
+  const uuids::uuid walk = uuids::uuid::from_string("01234567-89ab-4def-8123-456789abcdef").value();
+  const uuids::uuid run = uuids::uuid::from_string("123e4567-e89b-12d3-a456-426614174000").value();
+
+  // Every authored field away from its default, with a state mid fade.
+  std::shared_ptr<Animator> customized()
+  {
+    auto animator = std::make_shared<Animator>();
+    animator->setClip(walk);
+    animator->setPlayOnStart(false);
+    animator->setSpeed(-2.5f);
+    animator->setLoop(false);
+    animator->play(run, 0.5f, 0.25f, 42);
+
+    return animator;
+  }
+
+  void expectSameFields(const Animator& actual, const Animator& expected)
+  {
+    EXPECT_EQ(actual.getClip(), expected.getClip());
+    EXPECT_EQ(actual.getPlayOnStart(), expected.getPlayOnStart());
+    EXPECT_EQ(actual.getSpeed(), expected.getSpeed());
+    EXPECT_EQ(actual.getLoop(), expected.getLoop());
+  }
+
+  // The fields in pack order after the discriminator.
+  net::Message payload(const float speed, const AnimationState& state)
+  {
+    net::Message message(net::MessageType::undefined);
+    message.write(walk);
+    message.write(false);
+    message.write(speed);
+    message.write(false);
+    packAnimationState(message, state);
+
+    return message;
+  }
+
+  void unpackInto(Animator& animator, const net::Message& message)
+  {
+    net::MessageReader reader(message);
+    animator.unpack(reader);
+  }
+
+  net::Message packed(const Component& component)
+  {
+    net::Message message(net::MessageType::undefined);
+    component.pack(message);
+
+    return message;
+  }
+
+  std::vector<std::uint8_t> bytesOf(const net::Message& message)
+  {
+    const auto bytes = message.bytes();
+
+    return { bytes.begin(), bytes.end() };
+  }
+
+  void expectAcceptedByTheWire(const Animator& animator)
+  {
+    net::Message message(net::MessageType::undefined);
+    packAnimationState(message, animator.getState());
+    net::MessageReader reader(message);
+
+    EXPECT_NO_THROW(static_cast<void>(unpackAnimationState(reader)));
+  }
+
+  std::shared_ptr<Animator> animatorOf(const std::shared_ptr<Object>& object)
+  {
+    return object->getComponent<Animator>(ComponentType::animator);
+  }
+}
+
+TEST(Animator, ItStartsWithItsDefaultsAndTheRegistryAndTypeMapsKnowIt)
+{
+  ComponentRegistry registry;
+  registerDataComponents(registry);
+
+  const auto animator = std::dynamic_pointer_cast<Animator>(registry.create("Animator"));
+  ASSERT_NE(animator, nullptr);
+  EXPECT_TRUE(animator->getClip().is_nil());
+  EXPECT_TRUE(animator->getPlayOnStart());
+  EXPECT_EQ(animator->getSpeed(), 1.0f);
+  EXPECT_TRUE(animator->getLoop());
+  EXPECT_EQ(animator->getState(), AnimationState{});
+  EXPECT_EQ(animator->getPackedType(), ComponentType::animator);
+  EXPECT_EQ(componentTypeToString.at(ComponentType::animator), "Animator");
+  EXPECT_EQ(componentTypeToRegistryKey.at(ComponentType::animator), "Animator");
+}
+
+TEST(Animator, ItsJsonRoundTripsTheAuthoredFieldsAndNeverTheState)
+{
+  const auto source = customized();
+  const auto saved = source->serialize();
+
+  EXPECT_EQ(saved.at("type"), "Animator");
+  EXPECT_EQ(saved.at("clip"), uuids::to_string(walk));
+  EXPECT_FALSE(saved.contains("state"));
+  EXPECT_EQ(Animator().serialize().at("clip"), "");
+
+  Animator loaded;
+  loaded.loadFromJSON(saved);
+  expectSameFields(loaded, *source);
+  EXPECT_EQ(loaded.getState(), AnimationState{});
+
+  for (const auto& stale : { nlohmann::json{ { "clip", uuids::to_string(run) } }, nlohmann::json("walking") })
+  {
+    auto data = saved;
+    data["state"] = stale;
+
+    Animator animator;
+    EXPECT_NO_THROW(animator.loadFromJSON(data));
+    EXPECT_EQ(animator.getState(), AnimationState{});
+    expectSameFields(animator, *source);
+  }
+}
+
+TEST(Animator, ItsJsonLoadRefusesMalformedFieldsClampsSpeedAndSkipsNonNumbers)
+{
+  const std::pair<const char*, nlohmann::json> bad[] = {
+    { "clip", "not-a-uuid" }, { "clip", 7 }, { "playOnStart", "yes" }, { "loop", nullptr }
+  };
+
+  for (const auto& [key, value] : bad)
+  {
+    auto data = customized()->serialize();
+    data[key] = value;
+
+    Animator animator;
+    EXPECT_THROW(animator.loadFromJSON(data), RefusedPayload) << key;
+    expectSameFields(animator, Animator());
+  }
+
+  Animator animator;
+  animator.loadFromJSON(nlohmann::json{ { "speed", 99.0 } });
+  EXPECT_EQ(animator.getSpeed(), Animator::maxSpeed);
+  animator.loadFromJSON(nlohmann::json{ { "speed", -99.0 } });
+  EXPECT_EQ(animator.getSpeed(), Animator::minSpeed);
+
+  for (const auto& notANumberValue : { nlohmann::json(nullptr), nlohmann::json("fast") })
+  {
+    nlohmann::json data = nlohmann::json::object();
+    data["speed"] = notANumberValue;
+    animator.loadFromJSON(data);
+    EXPECT_EQ(animator.getSpeed(), Animator::minSpeed);
+  }
+
+  animator.setSpeed(notANumber);
+  animator.setSpeed(infinity);
+  EXPECT_EQ(animator.getSpeed(), Animator::minSpeed);
+}
+
+TEST(Animator, TheWireRoundTripsEveryFieldAndTheStateByteForByte)
+{
+  const auto source = customized();
+  const auto message = packed(*source);
+
+  net::MessageReader reader(message);
+  EXPECT_EQ(reader.read<ComponentType>(), ComponentType::animator);
+
+  Animator loaded;
+  loaded.unpack(reader);
+  expectSameFields(loaded, *source);
+  EXPECT_EQ(loaded.getState(), source->getState());
+  EXPECT_EQ(bytesOf(packed(loaded)), bytesOf(message));
+}
+
+TEST(Animator, TheWireRefusesBadPayloadsAndAssignsNothing)
+{
+  AnimationState badState;
+  badState.blendSeconds = notANumber;
+
+  AnimationState goodState;
+  goodState.clip = run;
+  goodState.sequence = 3;
+
+  const auto full = payload(2.0f, goodState);
+  net::Message cut(net::MessageType::undefined);
+  for (std::size_t i = 0; i + 1 < full.bytes().size(); ++i)
+  {
+    cut.write(full.bytes()[i]);
+  }
+
+  const std::pair<const char*, net::Message> bad[] = {
+    { "NaN speed", payload(notANumber, goodState) }, { "infinite speed", payload(infinity, goodState) },
+    { "fast speed", payload(10.5f, goodState) }, { "slow speed", payload(-10.5f, goodState) },
+    { "bad state", payload(2.0f, badState) }, { "cut short", cut }
+  };
+
+  for (const auto& [what, message] : bad)
+  {
+    Animator animator;
+    EXPECT_ANY_THROW(unpackInto(animator, message)) << what;
+    expectSameFields(animator, Animator());
+    EXPECT_EQ(animator.getState(), AnimationState{}) << what;
+  }
+
+  Animator animator;
+  unpackInto(animator, full);
+  EXPECT_EQ(animator.getClip(), walk);
+  EXPECT_EQ(animator.getSpeed(), 2.0f);
+  EXPECT_EQ(animator.getState(), goodState);
+}
+
+TEST(Animator, PlayAndStopRaiseTheSequenceAndKeepSpeedAndLoop)
+{
+  Animator animator;
+  animator.setSpeed(-2.0f);
+  animator.setLoop(false);
+  animator.resetForStart(1);
+
+  animator.play(walk, 0.5f, 0.25f, 10);
+  EXPECT_EQ(animator.getState(), (AnimationState{ .clip = walk, .startTick = 10, .startPhase = 0.25f, .speed = -2.0f,
+                                                  .loop = false, .blendSeconds = 0.5f, .sequence = 1 }));
+
+  animator.play(walk, 0.0f, 0.0f, 11);
+  EXPECT_EQ(animator.getState().sequence, 2);
+
+  animator.stop(0.75f, 12);
+  EXPECT_EQ(animator.getState(), (AnimationState{ .startTick = 12, .speed = -2.0f, .loop = false,
+                                                  .blendSeconds = 0.75f, .sequence = 3 }));
+
+  // The authored fields are not the state's.
+  EXPECT_TRUE(animator.getClip().is_nil());
+
+  AnimationState last;
+  last.sequence = 65535;
+  unpackInto(animator, payload(1.0f, last));
+  animator.play(run, 0.0f, 0.0f, 13);
+  EXPECT_EQ(animator.getState().sequence, 0);
+}
+
+TEST(Animator, SetSpeedKeepsTheSequenceAndThePhase)
+{
+  constexpr float tickSeconds = 0.25f;
+  constexpr float duration = 2.0f;
+
+  struct Case {
+    const char* what;
+    float speed;
+    bool loop;
+    float startPhase;
+    std::uint64_t ticks;
+    float newSpeed;
+  };
+
+  const Case cases[] = {
+    { "forward", 1.0f, true, 0.1f, 2, 3.0f }, { "backward", -1.0f, true, 0.9f, 2, 2.0f },
+    { "looping across the end", 1.0f, true, 0.9f, 3, -4.0f }, { "not looping", 1.0f, false, 0.25f, 3, 0.5f },
+    { "held at the end", 1.0f, false, 0.5f, 40, -1.0f }
+  };
+
+  for (const auto& c : cases)
+  {
+    Animator animator;
+    animator.setSpeed(c.speed);
+    animator.setLoop(c.loop);
+    animator.resetForStart(0);
+    animator.play(walk, 0.5f, c.startPhase, 100);
+
+    const std::uint64_t tick = 100 + c.ticks;
+    const auto before = animator.getState();
+    animator.setSpeed(c.newSpeed, tick, tickSeconds, duration);
+    const auto after = animator.getState();
+
+    EXPECT_NEAR(phaseAt(after, static_cast<double>(tick), tickSeconds, duration),
+                phaseAt(before, static_cast<double>(tick), tickSeconds, duration), 1e-6f) << c.what;
+    EXPECT_EQ(after.speed, c.newSpeed) << c.what;
+    EXPECT_EQ(after.startTick, tick) << c.what;
+    EXPECT_EQ(after.sequence, before.sequence) << c.what;
+    EXPECT_EQ(after.blendSeconds, 0.0f) << c.what;
+    EXPECT_EQ(animator.getSpeed(), c.speed) << c.what;
+  }
+
+  Animator animator;
+  animator.setSpeed(99.0f, 5, tickSeconds, duration);
+  EXPECT_EQ(animator.getState().speed, Animator::maxSpeed);
+
+  const auto before = animator.getState();
+  animator.setSpeed(notANumber, 9, tickSeconds, duration);
+  animator.setSpeed(-infinity, 9, tickSeconds, duration);
+  EXPECT_EQ(animator.getState(), before);
+}
+
+TEST(Animator, SetPhaseKeepsTheSequenceAndCarriesTheGlideTime)
+{
+  Animator animator;
+  animator.play(walk, 0.5f, 0.0f, 10);
+
+  animator.setPhase(0.75f, 0.2f, 20);
+
+  EXPECT_EQ(animator.getState(), (AnimationState{ .clip = walk, .startTick = 20, .startPhase = 0.75f,
+                                                  .blendSeconds = 0.2f, .sequence = 1 }));
+}
+
+TEST(Animator, AFadeRaisedThisTickSurvivesLaterChangesInTheTick)
+{
+  const auto speed = [](Animator& animator, const std::uint64_t tick) { animator.setSpeed(2.0f, tick, 0.25f, 1.0f); };
+  const auto phase = [](Animator& animator, const std::uint64_t tick) { animator.setPhase(0.5f, 0.1f, tick); };
+  const auto both = [&speed, &phase](Animator& animator, const std::uint64_t tick)
+  {
+    speed(animator, tick);
+    phase(animator, tick);
+  };
+
+  struct Case {
+    const char* what;
+    bool stops;
+    std::function<void(Animator&, std::uint64_t)> change;
+    float laterBlend;
+  };
+
+  const Case cases[] = {
+    { "play, speed", false, speed, 0.0f }, { "play, phase", false, phase, 0.1f },
+    { "play, both", false, both, 0.1f }, { "stop, speed", true, speed, 0.0f }
+  };
+
+  for (const auto& c : cases)
+  {
+    for (const std::uint64_t tick : { std::uint64_t{ 10 }, std::uint64_t{ 11 } })
+    {
+      Animator animator;
+      animator.play(walk, 0.0f, 0.0f, 1);
+      c.stops ? animator.stop(0.5f, 10) : animator.play(run, 0.5f, 0.0f, 10);
+
+      c.change(animator, tick);
+
+      EXPECT_EQ(animator.getState().blendSeconds, tick == 10 ? 0.5f : c.laterBlend) << c.what << " " << tick;
+    }
+  }
+}
+
+TEST(Animator, AStateReceivedOnThisTickDoesNotCountAsRaised)
+{
+  AnimationState received;
+  received.startTick = 10;
+  received.blendSeconds = 0.5f;
+
+  Animator animator;
+  animator.play(walk, 0.5f, 0.0f, 10);
+  unpackInto(animator, payload(1.0f, received));
+  animator.setSpeed(2.0f, 10, 0.25f, 1.0f);
+
+  EXPECT_EQ(animator.getState().blendSeconds, 0.0f);
+}
+
+TEST(Animator, ResetForStartBuildsAFreshStateFromTheAuthoredFields)
+{
+  for (const bool playOnStart : { true, false })
+  {
+    for (const float speed : { 2.0f, -2.0f })
+    {
+      Animator animator;
+      animator.setClip(walk);
+      animator.setPlayOnStart(playOnStart);
+      animator.setSpeed(speed);
+      animator.setLoop(false);
+      animator.play(run, 0.5f, 0.5f, 3);
+
+      animator.resetForStart(7);
+
+      EXPECT_EQ(animator.getState(), (AnimationState{ .clip = playOnStart ? walk : uuids::uuid{}, .startTick = 7,
+                                                      .startPhase = speed < 0.0f ? 1.0f : 0.0f, .speed = speed,
+                                                      .loop = false }));
+
+      // No sequence is raised any more, so a change in the same tick writes its own time.
+      animator.setPhase(0.5f, 0.25f, 7);
+      EXPECT_EQ(animator.getState().blendSeconds, 0.25f);
+    }
+  }
+}
+
+TEST(Animator, BadInputStillLeavesAStateTheWireAccepts)
+{
+  Animator animator;
+
+  animator.play(walk, notANumber, notANumber, 1);
+  EXPECT_EQ(animator.getState().clip, walk);
+  EXPECT_EQ(animator.getState().startPhase, 0.0f);
+  EXPECT_EQ(animator.getState().blendSeconds, 0.0f);
+  expectAcceptedByTheWire(animator);
+
+  animator.play(run, -1.0f, 7.0f, 2);
+  EXPECT_EQ(animator.getState().startPhase, 1.0f);
+  EXPECT_EQ(animator.getState().blendSeconds, 0.0f);
+  expectAcceptedByTheWire(animator);
+
+  animator.stop(infinity, 3);
+  EXPECT_EQ(animator.getState().blendSeconds, 0.0f);
+  expectAcceptedByTheWire(animator);
+
+  const auto before = animator.getState();
+  animator.setPhase(notANumber, 1.0f, 4);
+  EXPECT_EQ(animator.getState(), before);
+
+  animator.setPhase(-3.0f, -infinity, 5);
+  EXPECT_EQ(animator.getState().startPhase, 0.0f);
+  EXPECT_EQ(animator.getState().blendSeconds, 0.0f);
+  expectAcceptedByTheWire(animator);
+
+  animator.play(walk, 0.0f, 0.5f, 6);
+  animator.setSpeed(1.0f, 8, notANumber, 1.0f);
+  expectAcceptedByTheWire(animator);
+}
+
+TEST(Animator, AnEditAndASnapshotCarryARunningStateAndStopRestoresTheAuthoredFields)
+{
+  const auto source = fixtures::makeScene();
+  const auto sourceObject = fixtures::addObject(source, "Hero");
+  const auto sent = std::make_shared<Animator>();
+  sourceObject->addComponent(sent);
+  source.objectManager->start();
+  sent->play(walk, 0.5f, 0.25f, 42);
+
+  for (const bool asEdit : { true, false })
+  {
+    const auto target = fixtures::makeScene();
+    const auto targetObject = fixtures::addObject(target, "Hero");
+    const auto received = std::make_shared<Animator>();
+    targetObject->addComponent(received);
+    const auto authored = received->serialize();
+    target.objectManager->start();
+
+    if (asEdit)
+    {
+      const auto edit = replication::buildComponentEdit(targetObject->getUUID(), sent);
+      ASSERT_EQ(replication::applyComponentEdit(*target.objectManager, edit),
+                replication::ComponentEditResult::applied);
+      EXPECT_EQ(animatorOf(targetObject)->getState(), sent->getState());
+
+      target.objectManager->stop();
+      EXPECT_EQ(animatorOf(targetObject)->getState(), AnimationState{});
+      EXPECT_EQ(animatorOf(targetObject)->serialize(), authored);
+    }
+    else
+    {
+      net::Message message(net::MessageType::undefined);
+      sourceObject->pack(message);
+      net::MessageReader reader(message);
+      targetObject->unpack(reader);
+
+      EXPECT_EQ(animatorOf(targetObject)->getState(), sent->getState());
+    }
+  }
+}
+
+TEST(Animator, ItIsOfferedUntilTheObjectHasOne)
+{
+  const auto scene = fixtures::makeScene();
+  const auto object = fixtures::addObject(scene, "Hero");
+  const auto entry = std::ranges::find(addComponentOffer::entries, ComponentType::animator,
+                                       &addComponentOffer::Entry::checkType);
+  ASSERT_NE(entry, addComponentOffer::entries.end());
+  EXPECT_TRUE(addComponentOffer::isOffered(*object, *entry));
+
+  object->addComponent(scene.componentRegistry->create(entry->key));
+
+  EXPECT_FALSE(addComponentOffer::isOffered(*object, *entry));
+}

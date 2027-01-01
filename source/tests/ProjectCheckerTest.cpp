@@ -25,6 +25,7 @@
 #include <regex>
 #include <sstream>
 #include <string>
+#include <tuple>
 #include <utility>
 
 namespace
@@ -577,6 +578,7 @@ TEST(ProjectChecker, StaysQuietAboutEveryReferenceThatNamesItsKind)
   const std::string terrain = freshId();
   const std::string audio = freshId();
   const std::string effect = freshId();
+  const std::string animation = freshId();
   const json ids = { { "modelUUID", model }, { "sourceModel", model }, { "textureUUID", texture },
                      { "specularMapUUID", texture }, { "terrainUUID", terrain }, { "clip", audio },
                      { "effect", effect }, { "connectedObject", objectUuid } };
@@ -585,6 +587,7 @@ TEST(ProjectChecker, StaysQuietAboutEveryReferenceThatNamesItsKind)
     { "textures", json::array({ fileRecord("assets/a.png", texture) }) },
     { "terrains", json::array({ fileRecord("terrain/" + terrain, terrain) }) },
     { "audio", json::array({ fileRecord("assets/a.wav", audio) }) },
+    { "animationClips", json::array({ json{ { "uuid", animation } } }) },
     { "particleEffects", { { { "uuid", effect }, { "name", "E" },
                              { "body", { { "layers", json::array({ json::object() }) } } } } } } };
   int references = 0;
@@ -596,14 +599,19 @@ TEST(ProjectChecker, StaysQuietAboutEveryReferenceThatNamesItsKind)
     {
       if (data.contains(key))
       {
-        data[key] = id;
+        data[key] = name == "Animator" && key == "clip" ? json(animation) : id;
         ++references;
       }
     }
 
     json document = projectWith(json::array({ data }));
     document["assets"].update(records);
-    const auto problems = check(document);
+    auto problems = check(document);
+
+    // The clip's record is only an id, which is reported on its own.
+    std::erase_if(problems, [](const ProjectProblem& problem) {
+      return problem.path.starts_with("assets.animationClips");
+    });
     if (name != "Script")
     {
       EXPECT_TRUE(problems.empty()) << name << "\n" << describe(problems);
@@ -611,6 +619,30 @@ TEST(ProjectChecker, StaysQuietAboutEveryReferenceThatNamesItsKind)
   }
 
   EXPECT_GE(references, 9);
+}
+
+TEST(ProjectChecker, TakesAnAnimatorsClipForAnAnimationAndASourcesForASound)
+{
+  const std::string audio = freshId();
+  const std::string animation = freshId();
+
+  for (const auto& [name, id, warning] : { std::tuple("Animator", animation, ""),
+                                           std::tuple("Animator", audio, "no animation clip has this uuid"),
+                                           std::tuple("AudioSource", audio, ""),
+                                           std::tuple("AudioSource", animation, "no sound has this uuid") })
+  {
+    json data = component(name);
+    data["clip"] = id;
+    json document = projectWith(json::array({ data }));
+    document["assets"]["audio"] = json::array({ fileRecord("assets/a.wav", audio) });
+    document["assets"]["animationClips"] = json::array({ json{ { "uuid", animation } } });
+
+    const auto problems = check(document);
+
+    const bool quiet = std::string(warning).empty();
+    EXPECT_EQ(reports(problems, ".clip", "has this uuid", true), !quiet) << name << "\n" << describe(problems);
+    EXPECT_TRUE(quiet || reports(problems, ".clip", warning, true)) << name << "\n" << describe(problems);
+  }
 }
 
 TEST(ProjectChecker, LetsAPrefabBodyJoinASceneObject)

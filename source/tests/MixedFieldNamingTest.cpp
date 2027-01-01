@@ -112,7 +112,7 @@ TEST(MixedFieldNaming, EveryNamedKeyIsOneSomeComponentSerializes)
   for (const auto* type : { "Transform", "RigidBody", "ModelRenderer", "LightRenderer", "Box", "Sphere", "Capsule",
                             "Cylinder", "ConvexMesh", "Terrain", "PlayerController", "Camera", "HingeJoint",
                             "ParticleEmitter", "AudioSource", "AudioListener", "ConstantMotion", "Environment",
-                            "PostProcessing", "StaticMesh" })
+                            "PostProcessing", "StaticMesh", "Animator" })
   {
     const auto component = scene.componentRegistry->create(type);
     ASSERT_NE(component, nullptr) << type;

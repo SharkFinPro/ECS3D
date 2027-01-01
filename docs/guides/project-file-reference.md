@@ -290,6 +290,17 @@ There is no solver for it yet, so it has no effect.
 | `hiddenFromOwnCamera` | bool | | `false` | See [Hiding drawings from players](editor-basics.md#hiding-drawings-from-players). |
 | `visibleToPlayers` | whole number | 64-bit mask | `18446744073709551615` | Bit n shows it to player slot n. |
 
+### Animator
+
+Nothing plays it yet, so it has no effect.
+
+| Field | Type | Unit | Default | Notes |
+|-------|------|------|---------|-------|
+| `clip` | uuid | | none | An `animationClips` entry. |
+| `playOnStart` | bool | | `true` | |
+| `speed` | number | factor | `1` | -10 to 10. Negative plays backward. |
+| `loop` | bool | | `true` | |
+
 ### AudioSource
 
 | Field | Type | Unit | Default | Notes |

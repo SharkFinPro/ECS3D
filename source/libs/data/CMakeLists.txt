@@ -231,6 +231,8 @@ add_library(${PROJECT_NAME}
   objects/components/Script.h
   objects/components/PlayerController.cpp
   objects/components/PlayerController.h
+  objects/components/Animator.cpp
+  objects/components/Animator.h
   objects/components/AudioGroup.h
   objects/components/AudioListener.cpp
   objects/components/AudioListener.h
