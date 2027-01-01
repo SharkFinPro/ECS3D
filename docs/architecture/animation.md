@@ -1,11 +1,11 @@
 # Animation
 
-The root `AGENTS.md` links here. Read this note before changing a skeleton, a clip, a bone transform or the rigged test
-models, and update it in the same change when that behavior moves.
+The root `AGENTS.md` links here. Read this note before changing anything in `source/libs/data/animation/` or the
+rigged test models, and update it in the same change when that behavior moves.
 
 ## What exists
 
-Skeletal animation is so far plain data in `source/libs/data/animation/`, headless and without JSON or wire form.
+Skeletal animation is so far data and math in `source/libs/data/animation/`, headless.
 **Nothing in the engine plays a clip yet.** A model imports as one mesh with its node transforms baked into the
 vertices; the file's node hierarchy, skins and clips are discarded.
 
@@ -14,6 +14,7 @@ vertices; the file's node hierarchy, skins and clips are discarded.
 | `BoneTransform`, `Pose` | `BoneTransform.h` | a rotation, translation and uniform scale; a pose is one local transform per bone |
 | `Bone`, `Skeleton` | `Skeleton.{h,cpp}` | the named bones, their parents and their rest transforms |
 | `AnimationClip`, `BoneTrack`, `clipProblem` | `AnimationClip.{h,cpp}` | the samples over time, and the test of whether they can be used |
+| `ClipBinding`, `samplePose`, `blendPoses`, `resolveModelPose` | `PoseMath.{h,cpp}` | sampling, blending and placing bones in model space |
 
 ## Transforms
 
@@ -23,7 +24,8 @@ interpolated as it is. `inverse` needs a non-zero scale.
 
 ## Skeletons
 
-- **Parents come before their children**, so one forward pass can place every bone. Several roots are allowed.
+- **Parents come before their children**, so one forward pass resolves a pose (`resolveModelPose`). Several roots are
+  allowed.
 - **Names are unique**, because clips bind to bones by name.
 - `Skeleton::create` is the only way to make one, so a `Skeleton` always holds these rules, at most
   `Skeleton::maxBones` bones, finite rest values, rest scales above 0 and rest rotations of unit length.
@@ -34,7 +36,17 @@ interpolated as it is. `inverse` needs a non-zero scale.
   is at `duration`. The last interval is shorter than the others when the duration is not a whole number of samples.
 - A channel (rotations, translations or scales of one bone) holds **0, 1 or n samples**: the rest value, a constant, or
   one for every sample time. A scale of 0 is allowed, so that a clip can hide a part.
-- **Stored rotations may be slightly off unit length**, so whatever reads one normalizes it.
+- A track naming a bone the skeleton lacks is ignored, and a bone without a track keeps its rest transform.
+
+## Sampling
+
+- `bindClip` matches names once per clip and skeleton; `samplePose` then takes the binding made from that clip. It stays
+  in range even for a clip `clipProblem` refuses.
+- A looping time wraps, also below 0; any other time is clamped to the clip.
+- **Stored rotations may be off unit length**, so the sampler normalizes every one it returns. It interpolates them by
+  nlerp, the shorter way round.
+- **No allocation per sample:** `samplePose`, `blendPoses` and `resolveModelPose` write into a vector the caller keeps,
+  which allocates only when it has to grow.
 
 ## Rigged test models
 

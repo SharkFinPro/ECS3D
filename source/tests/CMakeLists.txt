@@ -109,6 +109,7 @@ add_executable(${PROJECT_NAME}
   SkeletonTest.cpp
   AnimationClipTest.cpp
   BoneTransformTest.cpp
+  PoseMathTest.cpp
   HingeJointCartTest.cpp
   HingeJointFixtures.h
   KinematicFixtures.h
