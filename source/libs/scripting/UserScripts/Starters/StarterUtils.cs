@@ -277,16 +277,28 @@ public static class StarterUtils
             cx * cy * cz + sx * sy * sz);
     }
 
-    // The inverse of eulerToQuaternion, as glm::eulerAngles gives it: degrees, pitch in x, yaw in y, roll in z.
+    // The inverse of eulerToQuaternion: degrees, pitch in x, yaw in y, roll in z.
     public static Vector3 quaternionToEuler(Quaternion q)
     {
         const float toDegrees = 180.0f / MathF.PI;
+        const float nearLock = 0.01f;
 
         float pitchY = 2.0f * (q.Y * q.Z + q.W * q.X);
         float pitchX = q.W * q.W - q.X * q.X - q.Y * q.Y + q.Z * q.Z;
-        float pitch = MathF.Abs(pitchX) < 1.1920929e-7f && MathF.Abs(pitchY) < 1.1920929e-7f
-            ? 2.0f * MathF.Atan2(q.X, q.W)
-            : MathF.Atan2(pitchY, pitchX);
+        float pitch = MathF.Atan2(pitchY, pitchX);
+        float cosYaw = MathF.Sqrt(pitchY * pitchY + pitchX * pitchX);
+        if (cosYaw <= nearLock)
+        {
+            // Near yaw +/-90 pitch comes from rounding noise, so roll is solved from it to keep the orientation.
+            float s = MathF.Sin(pitch);
+            float c = MathF.Cos(pitch);
+            float lockedRoll = MathF.Atan2(
+                2.0f * (s * (q.X * q.Z + q.W * q.Y) - c * (q.X * q.Y - q.W * q.Z)),
+                c * (q.W * q.W - q.X * q.X + q.Y * q.Y - q.Z * q.Z) - 2.0f * s * (q.Y * q.Z - q.W * q.X));
+
+            return new Vector3(pitch, MathF.Atan2(2.0f * (q.W * q.Y - q.X * q.Z), cosYaw), lockedRoll) * toDegrees;
+        }
+
         float yaw = MathF.Asin(Math.Clamp(-2.0f * (q.X * q.Z - q.W * q.Y), -1.0f, 1.0f));
         float roll = MathF.Atan2(2.0f * (q.X * q.Y + q.W * q.Z), q.W * q.W + q.X * q.X - q.Y * q.Y - q.Z * q.Z);
 

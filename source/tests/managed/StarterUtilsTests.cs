@@ -278,13 +278,33 @@ public unsafe class StarterUtilsTests : IDisposable
     Assert.Equal(0f, q.Z, 1e-5f);
   }
 
-  [Fact]
-  public void QuaternionToEuler_DegeneratePitchTermsUseTwiceAtan2OfXAndW()
+  // Each a few rounding steps off, as an object that has turned there step by step is.
+  [Theory]
+  [InlineData(-90f)]
+  [InlineData(-89.99f)]
+  [InlineData(-89f)]
+  [InlineData(89f)]
+  [InlineData(89.99f)]
+  [InlineData(90f)]
+  public void QuaternionToEuler_KeepsTheOrientationNearYawNinety(float yaw)
   {
-    // w=0.5, x=0.5, y=-0.5, z=0.5: both pitch terms are exactly 0, so glm takes 2 * atan2(x, w) = 90; yaw is
-    // asin(-1) = -90 and roll is atan2(0, 0) = 0. The ordinary pitch formula would give 0.
-    AssertVec(new Vector3(90f, -90f, 0f), StarterUtils.quaternionToEuler(new Quaternion(0.5f, -0.5f, 0.5f, 0.5f)),
-      1e-3f);
+    var random = new Random(1);
+    float Rounding() => 6e-8f * (random.Next(9) - 4);
+
+    for (var x = 0; x < 360; x += 5)
+    {
+      for (var z = 0; z < 360; z += 7)
+      {
+        var turned = StarterUtils.eulerToQuaternion(new Vector3(x, yaw, z)) +
+                     new Quaternion(Rounding(), Rounding(), Rounding(), Rounding());
+        var back = StarterUtils.eulerToQuaternion(StarterUtils.quaternionToEuler(turned));
+
+        foreach (var axis in new[] { Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ })
+        {
+          AssertVec(Vector3.Transform(axis, turned), Vector3.Transform(axis, back), 1e-3f);
+        }
+      }
+    }
   }
 
   [Fact]
