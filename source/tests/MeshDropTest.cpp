@@ -34,12 +34,15 @@ namespace {
              { "valley", { glm::normalize(glm::vec3(1, 1, 0)), glm::normalize(glm::vec3(-1, 1.3f, 0)) } } };
   }
 
+  // Half the width of the ground: a disc slides over 40 units down the steepest slope.
+  constexpr float halfGround = 80.0f;
+
   [[nodiscard]] Geometry meshOf(const Surface& surface)
   {
     Geometry g;
     for (const glm::vec3& normal : surface.normals)
     {
-      g.square({ 0, 0, 0 }, normal, 40.0f, 3);
+      g.square({ 0, 0, 0 }, normal, halfGround, 3);
     }
 
     return g;
@@ -50,7 +53,7 @@ namespace {
   {
     for (const glm::vec3& normal : surface.normals)
     {
-      const auto object = addObject(world.scene, "slab", normal * -5.0f, { 40, 5, 40 });
+      const auto object = addObject(world.scene, "slab", normal * -5.0f, { halfGround, 5, halfGround });
       const glm::vec3 axis = glm::cross(glm::vec3(0, 1, 0), normal);
       if (const float length = glm::length(axis); length > 1e-6f)
       {
