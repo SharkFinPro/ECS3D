@@ -311,6 +311,22 @@ namespace collisions::detail {
     }
   }
 
+  namespace {
+    // Starts the planes with those of the touches that wanted picks.
+    template<typename Wanted>
+    void restartPlanes(const Query& query, const Wanted& wanted)
+    {
+      query.scratch.planes.clear();
+      for (size_t i = 0; i < query.scratch.touches.size(); ++i)
+      {
+        if (wanted(query.scratch.touches[i]))
+        {
+          keepPlane(query, i);
+        }
+      }
+    }
+  }
+
   void dropImplied(const Query& query)
   {
     auto& touches = query.scratch.touches;
@@ -320,8 +336,7 @@ namespace collisions::detail {
              std::make_tuple(b.depth, b.normal.x, b.normal.y, b.normal.z);
     });
 
-    auto& planes = query.scratch.planes;
-    planes.clear();
+    restartPlanes(query, [](const Touch& touch) { return touch.lifts; });
     for (size_t i = 0; i < touches.size(); ++i)
     {
       touches[i].dropped = isImplied(query, i);
@@ -331,14 +346,7 @@ namespace collisions::detail {
       }
     }
 
-    planes.clear();
-    for (size_t i = 0; i < touches.size(); ++i)
-    {
-      if (!touches[i].dropped && !touches[i].leans)
-      {
-        keepPlane(query, i);
-      }
-    }
+    restartPlanes(query, [](const Touch& touch) { return !touch.dropped && !touch.leans; });
     for (size_t i = touches.size(); i-- > 0;)
     {
       if (touches[i].dropped || !touches[i].leans)
