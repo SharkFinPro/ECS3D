@@ -195,8 +195,12 @@ kilobytes. In a multi-object selection the hull keys `vertices`, `indices` and `
 per gesture, and Rebuild hull is disabled while those keys differ. A model drop on such a selection still sends
 the edit, which names `sourceModel` and so carries the whole hull even when the primary already has it.
 
-A static mesh collider's mesh can be megabytes of text, so the Inspector never serializes it per frame: it takes a
-`ComponentSnapshot`, which holds the shared mesh and serializes the text only for a finished or multi-object edit. Every edit of the component
+The static mesh collider works the same way over its `mesh`, through `StaticMeshRebuild`, and shows why a source
+model gives no mesh (not loaded, over `maxTriangleMeshVertices` or `maxTriangleMeshTriangles`, counted after
+`weldModelShape` has made one vertex of each position the model repeats). Add Component reads
+the object's model there and then, so the `addComponent` edit carries the mesh as `data` and is one undo step. A
+mesh can be megabytes of text, so the Inspector never serializes it per frame: it takes a `ComponentSnapshot`, which
+holds the shared mesh and serializes the text only for a finished or multi-object edit. Every edit of the component
 sends the whole mesh, so a gesture on a collider with a mesh is sent once, when it ends (`isSentOnce`), not every
 frame. Until then only this view has it: `hasUnsentEdit` keeps the drift check from undoing it, and the project
 counts as changed. A scene control commits it first (`requestSceneControl`), so the server gets the edit before the
