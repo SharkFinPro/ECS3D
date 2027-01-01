@@ -593,9 +593,10 @@ whose reference point is in front of it or came through it in the tick's move. T
   nothing catches on a floor.
 - **Apart.** The direction to the nearest point. For a fast body it is the one of the separating directions that the
   move closes last, where the two will meet, so a body is not held off a ledge it goes past.
-- **Level with a rim.** A mesh knows nothing of what lies beside it. A body sliding at a face from beside it, its
-  lowest point no more than 0.02 under the face's plane (and 5 degrees more of slope further out) and coming down on it
-  no steeper than that, is held by the face and not by its rim, so flush or nearly flush meshes are crossed as one.
+- **Level with a rim.** A mesh knows nothing of what lies beside it. A body sliding at a face from beside it (at
+  least 0.002 a tick along it), its underside nearest the rim no more than 0.02 under the face's plane (and 5 degrees
+  of slope more per unit it is still short of the rim) and coming down on it no steeper than that, is held by the face
+  and not by its rim, so flush or nearly flush meshes are crossed as one.
 - **Low lips.** A sliding body that would move past an open rim, or a ridge turned 45 degrees or more, no more than
   0.205 above its lowest point is lifted onto the face instead, and the wall below pushes nothing. Speed gained from
   stopping at a sill threw bodies several units up. This lets a fast body climb a 0.1 or 0.2 lip that box colliders
@@ -620,7 +621,9 @@ that rotation carries behind a face without its reference point crossing it is n
 time, so a few shallow poses in a hundred at a corner are pushed further than need be, most for a thin disc; a gap
 contact is a plane at one direction, so a fast body passing close by a rim, other than level with its face, can be
 slowed by it. A capsule moving 2 a tick is still thrown by lips of a hundredth or two, and hops at an edge of half a
-unit. A body on rough ground
+unit. The depths and heights of a level body and of a low lip are lengths in world units: they do not shrink with a
+small mesh, whose steps of that size are crossed. One box in sixty left across a seam uneven by 0.005 to 0.02 can stay
+awake. A body on rough ground
 takes one contact per differing face direction, each of which the solver pays for. Past a fixed budget of work, which
 only meshes piled on themselves reach, edges stay outer and triangles stay apart. Coordinates are floats: thousands of
 units from a mesh's own origin, T-junctions are matched to within rounding there.
