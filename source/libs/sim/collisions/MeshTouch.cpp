@@ -254,13 +254,37 @@ namespace collisions::detail {
       query.scratch.touches.push_back(touchOf(query, face, normal, depth, witness));
     }
 
+    // How far under a face, and how steeply (the tangent of 5 degrees), a body sliding up to its rim is level with it.
+    constexpr float levelDepth = 0.02f;
+    constexpr float levelSlope = 0.0875f;
+
+    // Whether the body slides, about level, at a face from beside it, with direction leaning over the rim: as onto
+    // a second mesh flush with the one it is on, which this mesh knows nothing of. The rim is then no wall.
+    [[nodiscard]] bool slidesOnto(const Query& query, const Face& face, const glm::vec3& direction, const float height,
+                                  const float away)
+    {
+      const glm::vec3 aside = direction - face.normal * glm::dot(direction, face.normal);
+      const float length = glm::length(aside);
+      if (!(height >= -(levelDepth + levelSlope * away)) || !(length > leanTolerance))
+      {
+        return false;
+      }
+
+      const float along = -glm::dot(query.sweep, aside) / length;
+      const float into = -glm::dot(query.sweep, face.normal);
+
+      return along > 0.0f && into <= levelDepth + levelSlope * along;
+    }
+
     // The body overlaps the triangle.
-    void collectOverlap(const Query& query, const Face& face)
+    void collectOverlap(const Query& query, const Face& face, const float height)
     {
       const auto [normal, depth] = shortestWayOff(query, face);
       if (depth > 0.0f)
       {
-        report(query, face, normal, depth, query.body.surfacePoint(-normal));
+        const bool level = slidesOnto(query, face, normal, height, 0.0f);
+        const glm::vec3 way = level ? face.normal : normal;
+        report(query, face, way, level ? -height : depth, query.body.surfacePoint(-way));
       }
     }
 
@@ -413,6 +437,14 @@ namespace collisions::detail {
         return;
       }
 
+      // Holds its height and no more: a body not yet over the face is not touching it.
+      if (slidesOnto(query, face, *direction, height,
+                     glm::distance(query.body.surfacePoint(-face.normal), nearest.point)))
+      {
+        report(query, face, face.normal, std::min(-height, 0.0f), query.body.surfacePoint(-face.normal));
+        return;
+      }
+
       const Parting last = lastToClose(query, face, along, height);
       report(query, face, last.axis, -last.gap,
              last.axis == along.axis ? witness : meetingPoint(query, face, last));
@@ -457,7 +489,7 @@ namespace collisions::detail {
     const auto nearest = query.body.closest(face.corners);
     if (!nearest)
     {
-      collectOverlap(query, face);
+      collectOverlap(query, face, height);
     }
     else if (nearest->distance <= query.reach)
     {

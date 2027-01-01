@@ -47,10 +47,10 @@ public class PingPongMover : ScriptBase
         m_pausePending = false;
         m_riders.Clear();
 
-        if (World.tryGetRigidBody(EntityId, out _))
+        if (StarterUtils.hasDynamicBody(EntityId))
         {
             Log.warn("PingPongMover: this object has a RigidBody, so physics and the script will fight over " +
-                     "its position. Use it on an object without one.");
+                     "its position. Use it on a kinematic body or an object without one.");
         }
     }
 
@@ -86,7 +86,11 @@ public class PingPongMover : ScriptBase
             displacement = transform.getWorldPosition() - before;
         }
 
-        if (m_carryRiders && displacement != Vector3.Zero && m_riders.Count > 0)
+        // Physics carries what rides this object's own kinematic body. An ancestor's body does not move with this
+        // object's own path, so there the script carries.
+        bool scriptCarries = m_carryRiders && !(World.hasComponent(EntityId, "RigidBody") &&
+                                                World.tryGetRigidBody(EntityId, out RigidBody own) && own.getKinematic());
+        if (scriptCarries && displacement != Vector3.Zero && m_riders.Count > 0)
         {
             carryRiders(displacement);
         }
