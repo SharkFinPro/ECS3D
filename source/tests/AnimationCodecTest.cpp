@@ -66,15 +66,15 @@ namespace {
     return body;
   }
 
-  template <typename Reader>
-  void expectAllRefused(const json& valid, const std::vector<Breakage>& breakages, const Reader& read)
+  template <typename Loader>
+  void expectAllRefused(const json& valid, const std::vector<Breakage>& breakages, const Loader& load)
   {
-    ASSERT_TRUE(read(valid, nullptr).has_value());
+    ASSERT_TRUE(load(valid, nullptr).has_value());
 
     for (const auto& breakage : breakages)
     {
       std::string problem;
-      EXPECT_FALSE(read(broken(valid, breakage), &problem).has_value()) << breakage.what;
+      EXPECT_FALSE(load(broken(valid, breakage), &problem).has_value()) << breakage.what;
       EXPECT_FALSE(problem.empty()) << breakage.what;
     }
   }
