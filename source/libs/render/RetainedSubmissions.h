@@ -9,7 +9,6 @@
 #include <memory>
 #include <span>
 #include <type_traits>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -159,6 +158,13 @@ private:
     uint64_t joinedFrame = 0;
   };
 
+  // An old place that did not line up with the new ones.
+  struct Leftover {
+    const Object* object = nullptr;
+    uint32_t place = 0;
+    bool taken = false;
+  };
+
   [[nodiscard]] static bool holds(const Place& place, const Submission& submission)
   {
     return place.object == submission.object && place.viewMask == submission.viewMask;
@@ -229,63 +235,117 @@ private:
       ++end;
     }
 
-    matchMiddle(submissions, start, end);
+    const bool hadPlaces = !m_places.empty();
+    const bool survived = matchMiddle(submissions, start, end);
+
+    // Nothing submitted before is left, as after a scene switch: what was learned about that scene does not hold.
+    if (hadPlaces && !survived && start == 0 && end == 0)
+    {
+      m_policy.reset();
+      m_batchedLeft = false;
+    }
+
     listTail(submissions);
   }
 
-  // As match, for what lies between the start places and the end places that did not move within the array.
-  void matchMiddle(const std::span<const Submission> submissions, const std::size_t start, const std::size_t end)
+  // As match, for what lies between the start places and the end places that did not move within the array. Returns
+  // whether any object there was submitted before.
+  bool matchMiddle(const std::span<const Submission> submissions, const std::size_t start, const std::size_t end)
   {
-    m_unmatched.clear();
+    m_next.assign(m_places.begin(), m_places.begin() + static_cast<std::ptrdiff_t>(start));
+    m_next.resize(submissions.size() - end);
+    m_next.insert(m_next.end(), m_places.end() - static_cast<std::ptrdiff_t>(end), m_places.end());
 
-    for (std::size_t index = start; index < m_places.size() - end; ++index)
+    bool survived = matchInStep(submissions, start, m_places.size() - end, submissions.size() - end);
+    survived = matchByObject(submissions) || survived;
+    m_places.swap(m_next);
+
+    return survived;
+  }
+
+  // Walks the old and new places side by side, which is all that a few removals and additions need. What does not
+  // line up is listed in m_leftovers and m_newcomers. Returns whether any place was carried over.
+  bool matchInStep(const std::span<const Submission> submissions, const std::size_t start, const std::size_t oldEnd,
+                   const std::size_t newEnd)
+  {
+    m_leftovers.clear();
+    m_newcomers.clear();
+    std::size_t old = start;
+    bool carried = false;
+
+    for (std::size_t index = start; index < newEnd; ++index)
     {
-      m_unmatched.emplace(m_places[index].object, static_cast<uint32_t>(index));
+      // One place removed.
+      if (old + 1 < oldEnd && !holds(m_places[old], submissions[index]) && holds(m_places[old + 1], submissions[index]))
+      {
+        leaveOver(old++);
+      }
+
+      if (old < oldEnd && holds(m_places[old], submissions[index]))
+      {
+        m_next[index] = m_places[old++];
+        carried = true;
+      }
+      else
+      {
+        m_newcomers.push_back(static_cast<uint32_t>(index));
+      }
     }
 
-    m_next.assign(m_places.begin(), m_places.begin() + static_cast<std::ptrdiff_t>(start));
-
-    for (std::size_t index = start; index < submissions.size() - end; ++index)
+    while (old < oldEnd)
     {
-      if (const auto* place = takeUnmatched(submissions[index]))
+      leaveOver(old++);
+    }
+
+    return carried;
+  }
+
+  void leaveOver(const std::size_t place)
+  {
+    m_leftovers.push_back({ m_places[place].object, static_cast<uint32_t>(place), false });
+  }
+
+  // Gives each newcomer the leftover place of its object and view mask, or a new one, and takes the places still left
+  // over out of the batch. Returns whether any newcomer's object was left over.
+  bool matchByObject(const std::span<const Submission> submissions)
+  {
+    std::ranges::sort(m_leftovers, std::ranges::less{}, &Leftover::object);
+    bool survived = false;
+
+    for (const auto index : m_newcomers)
+    {
+      const auto& submission = submissions[index];
+      const auto same = std::ranges::equal_range(m_leftovers, static_cast<const Object*>(submission.object),
+                                                 std::ranges::less{}, &Leftover::object);
+      survived = survived || !same.empty();
+
+      // Each is given out once, so an object submitted twice does not share an entry.
+      const auto found = std::ranges::find_if(same, [this, &submission](const Leftover& leftover) {
+        return !leftover.taken && holds(m_places[leftover.place], submission);
+      });
+
+      if (found != same.end())
       {
-        m_next.push_back(*place);
+        found->taken = true;
+        m_next[index] = m_places[found->place];
       }
       else
       {
         // Any index but batched: listTail gives the place in the tail.
-        m_next.push_back({ .object = submissions[index].object,
-                           .viewMask = submissions[index].viewMask,
-                           .joinedFrame = m_policy.frame() });
+        m_next[index] = { .object = submission.object, .viewMask = submission.viewMask,
+                          .joinedFrame = m_policy.frame() };
       }
     }
 
-    m_next.insert(m_next.end(), m_places.end() - static_cast<std::ptrdiff_t>(end), m_places.end());
-
-    for (const auto& [object, index] : m_unmatched)
+    for (const auto& leftover : m_leftovers)
     {
-      leaveBatch(m_places[index]);
-    }
-
-    m_unmatched.clear();
-    m_places.swap(m_next);
-  }
-
-  // Each old place is given out once, so an object submitted twice does not share an entry.
-  [[nodiscard]] const Place* takeUnmatched(const Submission& submission)
-  {
-    const auto [first, last] = m_unmatched.equal_range(submission.object);
-
-    for (auto it = first; it != last; ++it)
-    {
-      if (const auto& place = m_places[it->second]; holds(place, submission))
+      if (!leftover.taken)
       {
-        m_unmatched.erase(it);
-        return &place;
+        leaveBatch(m_places[leftover.place]);
       }
     }
 
-    return nullptr;
+    return survived;
   }
 
   void listTail(const std::span<const Submission> submissions)
@@ -388,9 +448,10 @@ private:
   std::vector<Submission> m_tail;
   // By tail index, the place.
   std::vector<uint32_t> m_tailPlaces;
-  // Only used during sync, and kept for their storage.
+  // Only used during sync, and kept so that a change allocates nothing once they have grown.
   std::vector<Place> m_next;
-  std::unordered_multimap<const Object*, uint32_t> m_unmatched;
+  std::vector<Leftover> m_leftovers;
+  std::vector<uint32_t> m_newcomers;
   std::vector<Batched> m_promoted;
   std::vector<uint32_t> m_promotedPlaces;
   PromotionPolicy m_policy;

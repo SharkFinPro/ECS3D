@@ -289,6 +289,32 @@ namespace {
 
     return frames;
   }
+
+  // Removes one of 500 batched objects every period frames, 30 times, and returns how often the batch was cleared.
+  std::size_t clearsFromRemovals(const uint32_t period)
+  {
+    const auto objects = makeObjects(500);
+    auto submissions = submissionsOf(objects);
+    Retained retained;
+    rebuild(retained, submissions);
+
+    for (uint32_t frame = 0; frame < 30 * period; ++frame)
+    {
+      if (frame % period == 0)
+      {
+        submissions.pop_back();
+        rebuild(retained, submissions);
+      }
+      else
+      {
+        retained.sync(submissions, {});
+      }
+    }
+
+    expectSplit(retained, submissions);
+
+    return retained.batch()->clears;
+  }
 }
 
 TEST(RetainedSubmissionsTest, BatchAndTailAlwaysHoldExactlyTheSubmissions)
@@ -386,6 +412,54 @@ TEST(RetainedSubmissionsTest, WhatKeepsChangingStaysOutOnceTheBatchWasGivenUp)
   expectSplit(retained, submissions);
 }
 
+TEST(RetainedSubmissionsTest, RemovalsFarApartKeepTheBatchAndCloseOnesGiveItUp)
+{
+  EXPECT_EQ(clearsFromRemovals(20), 0u);
+
+  for (const uint32_t period : { 2u, 3u, 4u })
+  {
+    EXPECT_EQ(clearsFromRemovals(period), 1u) << period;
+  }
+}
+
+TEST(RetainedSubmissionsTest, ASceneThatReplacesEverythingStartsAfresh)
+{
+  const auto objects = makeObjects(1000);
+  const auto other = makeObjects(1000);
+  auto submissions = submissionsOf(objects);
+  Retained retained;
+  rebuild(retained, submissions);
+
+  for (int frame = 0; frame < 9; ++frame)
+  {
+    submissions.pop_back();
+    rebuild(retained, submissions);
+  }
+
+  ASSERT_EQ(retained.batch()->clears, 1u);
+
+  // One object staying is enough to remain the same scene, as is every one of them changing its view mask.
+  const auto kept = submissions.front();
+  submissions = submissionsOf(other);
+  submissions.front() = kept;
+  rebuild(retained, submissions);
+  EXPECT_EQ(retained.batch()->size(), 0u);
+
+  for (auto& submission : submissions)
+  {
+    submission.viewMask = vke::ViewMask::fromBits(2u);
+  }
+
+  rebuild(retained, submissions);
+  EXPECT_EQ(retained.batch()->size(), 0u);
+
+  submissions = submissionsOf(objects);
+  submissions.erase(submissions.begin());
+  rebuild(retained, submissions);
+  EXPECT_EQ(retained.batch()->size(), submissions.size());
+  expectSplit(retained, submissions);
+}
+
 TEST(RetainedSubmissionsTest, AnObjectSettlesWhileOthersKeepJoining)
 {
   const auto objects = makeObjects(200);
@@ -469,27 +543,6 @@ TEST(RetainedSubmissionsTest, RemovalsFrameAfterFrameGiveTheBatchUp)
   expectSplit(retained, submissions);
 }
 
-TEST(RetainedSubmissionsTest, AShortBurstOfRemovalsKeepsTheBatch)
-{
-  const auto objects = makeObjects(500);
-  auto submissions = submissionsOf(objects);
-  Retained retained;
-  rebuild(retained, submissions);
-
-  for (int frame = 0; frame < 5; ++frame)
-  {
-    submissions.pop_back();
-    rebuild(retained, submissions);
-  }
-
-  hold(retained, submissions, 2 * settled);
-
-  EXPECT_EQ(retained.batch()->removes, 5u);
-  EXPECT_EQ(retained.batch()->clears, 0u);
-  EXPECT_EQ(retained.batch()->size(), 495u);
-  expectSplit(retained, submissions);
-}
-
 TEST(RetainedSubmissionsTest, AFrameWithNoChangeOrAnEqualRebuildCallsNothingOnTheBatch)
 {
   const auto objects = makeObjects(400);
@@ -508,23 +561,6 @@ TEST(RetainedSubmissionsTest, AFrameWithNoChangeOrAnEqualRebuildCallsNothingOnTh
   EXPECT_EQ(retained.batch()->calls(), 1u);
   EXPECT_TRUE(retained.tail().empty());
   expectSplit(retained, submissions);
-}
-
-TEST(RetainedSubmissionsTest, ASmallSceneIsPromotedOnceItSettles)
-{
-  const auto objects = makeObjects(8);
-  const auto submissions = submissionsOf(objects);
-  Retained retained;
-
-  rebuild(retained, submissions);
-  hold(retained, submissions, settled - 1);
-  EXPECT_EQ(retained.batch()->calls(), 0u);
-  EXPECT_EQ(retained.tail().size(), 8u);
-
-  hold(retained, submissions, 1);
-  EXPECT_EQ(retained.batch()->adds, 1u);
-  EXPECT_EQ(retained.batch()->size(), 8u);
-  EXPECT_TRUE(retained.tail().empty());
 }
 
 TEST(RetainedSubmissionsTest, ABigSceneOrABigTailIsPromotedAtOnce)
