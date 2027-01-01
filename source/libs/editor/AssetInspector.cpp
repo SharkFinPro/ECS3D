@@ -6,6 +6,7 @@
 #include "ModelPreview.h"
 #include "NameInput.h"
 #include "ObjectInspector.h"
+#include "components/ModelShapeFromCache.h"
 #include "ParticleEffectInspector.h"
 #include "PrefabBodyEdits.h"
 #include "components/AssetSlot.h"
@@ -57,6 +58,8 @@ AssetInspector::AssetInspector(std::shared_ptr<GpuAssetCache> assetCache,
   m_prefabEdits->setCommitCallback([this] {
     m_prefabInspector->commitPendingEdit();
   });
+
+  m_prefabInspector->setModelShapeReader(modelShapeReader(m_assetCache));
 
   // No viewport highlight for a detached prefab body.
   m_prefabInspector->setShowHighlightToggle(false);

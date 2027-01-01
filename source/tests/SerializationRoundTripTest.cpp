@@ -191,6 +191,7 @@ namespace {
     rigidBody->setLockedMovement(axisLock::y);
     rigidBody->setLockedRotation(axisLock::y);
     rigidBody->setCenterOfMass({ 0.25f, -0.75f, 0.5f });
+    rigidBody->setKinematic(true);
     body->addComponent(rigidBody);
 
     const auto boxCollider = std::make_shared<BoxCollider>();
@@ -758,6 +759,7 @@ namespace {
     EXPECT_EQ(rigidBody->getLockedMovement(), axisLock::y);
     EXPECT_EQ(rigidBody->getLockedRotation(), axisLock::y);
     EXPECT_EQ(rigidBody->getCenterOfMass(), glm::vec3(0.25f, -0.75f, 0.5f));
+    EXPECT_TRUE(rigidBody->isKinematic());
     EXPECT_EQ(rigidBody->getAngularVelocity(), glm::vec3(0.5f, 0.0f, -0.5f));
 
     const auto lamp = findByName(project, "Lamp");

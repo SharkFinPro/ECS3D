@@ -68,6 +68,8 @@ namespace {
       return "Cylinder";
     case ComponentType::SubComponentType_convexMeshCollider:
       return "Convex Mesh";
+    case ComponentType::SubComponentType_staticMeshCollider:
+      return "Static Mesh";
     case ComponentType::SubComponentType_terrain:
       return "Terrain";
     default:
@@ -210,6 +212,11 @@ void ObjectInspector::setMultiEditCommittedCallback(MultiEditCommittedCallback c
 void ObjectInspector::setGestureEndedCallback(GestureEndedCallback callback)
 {
   m_gestureEndedCallback = std::move(callback);
+}
+
+void ObjectInspector::setModelShapeReader(ModelShapeReader reader)
+{
+  m_modelShapeReader = std::move(reader);
 }
 
 void ObjectInspector::setEditHeldCallback(std::function<void()> callback)
@@ -794,7 +801,7 @@ void ObjectInspector::displayAddComponent(const std::shared_ptr<Object>& object)
 
       if (gc::menuRow(entry.label, iconForAddable(entry), rowHeight) && m_sceneEditCallback)
       {
-        m_sceneEditCallback(replication::buildAddComponent(object->getUUID(), entry.key));
+        m_sceneEditCallback(buildAddComponentEdit(*object, entry.key, m_modelShapeReader));
         m_showComponentSelector = false;
       }
     }
