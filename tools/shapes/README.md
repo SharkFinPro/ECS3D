@@ -51,7 +51,8 @@ One character of 19 bones built from flat-shaded parts, one per bone, written as
 | `mannequin_parts.glb` | the rigid parts; no clips, no skin |
 | `mannequin_clips.glb` | the bones and `jump`; no meshes |
 
-- 1 unit is 1 meter: the character is 1.8 tall with its soles at y = 0. +Y is up, it faces +Z, and its left is +X.
+- Lengths are in meters, glTF's unit: the character is 1.8 tall with its soles at y = 0. The engine has 5 world units
+  to the meter, so an object scale of 5 makes it life-size. +Y is up, it faces +Z, and its left is +X.
 - The rest pose is an A-pose: the upper arms are rotated 35 degrees outward, so not every rest rotation is identity.
 - Clips are keyed at 30 per second. `walk` and `run` start with the left foot touching down. `idle`, `walk` and `run`
   loop; `wave` and `jump` start and end standing.
