@@ -608,8 +608,9 @@ whose reference point is in front of it or came through it in the tick's move. T
   body whose reference point came through the face is pushed back along the face's normal, however small the face.
 - **One push for one overlap.** A touch is dropped when another's push already keeps the body clear of its face, which
   keeps a body over a trench or past a table's side from being thrown out through the wall.
-- **Points.** The body's side toward the direction, clipped to the face. Contacts within 5 degrees of each other
-  become one of at most four spread points (a sphere keeps one). The deepest 8 are kept, then ordered by direction, so
+- **Points.** The body's side toward the direction, clipped to the face. A cylinder's or capsule's side that lies
+  square to the direction is a line, which also gives both ends of its stretch along an edge of the face: one end alone
+  turned a fast cylinder about it and threw it several units. Contacts within 5 degrees of each other become one of at most four spread points (a sphere keeps one). The deepest 8 are kept, then ordered by direction, so
   that warm starting follows a contact as depths trade places.
 
 **Cost.** A face is looked at once, and each touch is held against a bounded number of planes, so the work grows with
@@ -625,7 +626,8 @@ Limits, as [MeshOracleTest.cpp](../../source/tests/MeshOracleTest.cpp) measures 
 that rotation carries behind a face without its reference point crossing it is not pushed out; faces are met one at a
 time, so a few shallow poses in a hundred at a corner are pushed further than need be, most for a thin disc; a gap
 contact is a plane at one direction, so a fast body passing close by a rim, other than level with its face, can be
-slowed by it. A capsule moving 2 a tick is still thrown by lips of a hundredth or two, and hops at an edge of half a
+slowed by it. A fast cylinder meeting a step as high as its middle can be left leaning on the edge, which box
+colliders do not do. A capsule moving 2 a tick is still thrown by lips of a hundredth or two, and hops at an edge of half a
 unit. The depths and heights of a level body and of a low lip are lengths in world units: they do not shrink with a
 small mesh, whose steps of that size are crossed. One box in sixty left across a seam uneven by 0.005 to 0.02 can stay
 awake. A body on rough ground
