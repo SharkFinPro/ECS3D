@@ -150,6 +150,32 @@ TEST(AnimationCodec, RotationBytesArePinned)
   EXPECT_EQ(clipToJSON(clip)["tracks"][0]["rotations"], "zQxn5mYms3Y=");
 }
 
+TEST(AnimationCodec, WritesRotationsNearTheLengthToleranceSoThatTheyLoad)
+{
+  const std::vector<glm::quat> units = {{1.0f, 0.0f, 0.0f, 0.0f}, glm::angleAxis(2.0f, glm::vec3(0.48f, 0.6f, 0.64f))};
+  AnimationClip clip{.name = "", .duration = 0.0f, .sampleRate = 30.0f, .tracks = {}};
+
+  for (const glm::quat& unit : units)
+  {
+    for (const float length : {1.0049f, 0.9950f})
+    {
+      clip.tracks = {{.bone = "hip", .rotations = {unit * length}, .translations = {}, .scales = {}}};
+      ASSERT_FALSE(clipProblem(clip).has_value()) << length;
+
+      const json written = clipToJSON(clip);
+      std::string problem;
+      const auto read = clipFromJSON(written, &problem);
+      ASSERT_TRUE(read.has_value()) << length << " " << problem;
+
+      for (int c = 0; c < 4; ++c)
+      {
+        EXPECT_NEAR(read->tracks[0].rotations[0][c], unit[c], 1e-4f) << length << " " << c;
+      }
+      EXPECT_EQ(clipToJSON(*read), written) << length;
+    }
+  }
+}
+
 TEST(AnimationCodec, IgnoresUnknownKeys)
 {
   json skeleton = skeletonToJSON(sampleSkeleton());

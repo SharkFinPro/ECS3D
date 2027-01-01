@@ -22,6 +22,9 @@ namespace {
   constexpr int formatVersion = 1;
   constexpr float rotationSteps = 32767.0f;
 
+  // How far off 1 a squared length may be before the rotation is normalized to be written.
+  constexpr float writtenLengthTolerance = 1e-3f;
+
   // x, y, z, w
   using QuantizedRotation = std::array<int16_t, 4>;
   static_assert(sizeof(QuantizedRotation) == 4 * sizeof(int16_t));
@@ -37,6 +40,18 @@ namespace {
     return static_cast<int16_t>(std::lround(std::clamp(component, -1.0f, 1.0f) * rotationSteps));
   }
 
+  // Clamping and rounding could push a rotation near the length tolerance over it, and the reader would refuse it. A
+  // rotation that was read is closer to unit length than this, so it is written as the same text.
+  QuantizedRotation quantizeRotation(glm::quat rotation)
+  {
+    if (std::abs(glm::dot(rotation, rotation) - 1.0f) > writtenLengthTolerance)
+    {
+      rotation = glm::normalize(rotation);
+    }
+
+    return { quantize(rotation.x), quantize(rotation.y), quantize(rotation.z), quantize(rotation.w) };
+  }
+
   json trackToJSON(const BoneTrack& track)
   {
     json body = {{"bone", track.bone}};
@@ -47,7 +62,7 @@ namespace {
       rotations.reserve(track.rotations.size());
       for (const auto& rotation : track.rotations)
       {
-        rotations.push_back({ quantize(rotation.x), quantize(rotation.y), quantize(rotation.z), quantize(rotation.w) });
+        rotations.push_back(quantizeRotation(rotation));
       }
       body["rotations"] = samplesToText(rotations);
     }
