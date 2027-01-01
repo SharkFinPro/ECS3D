@@ -106,6 +106,9 @@ add_executable(${PROJECT_NAME}
   CameraSelectionTest.cpp
   FixedJointTest.cpp
   ParticleEffectTest.cpp
+  SkeletonTest.cpp
+  AnimationClipTest.cpp
+  BoneTransformTest.cpp
   HingeJointCartTest.cpp
   HingeJointFixtures.h
   KinematicFixtures.h
@@ -453,15 +456,20 @@ add_executable(${PROJECT_NAME}
   MeshCutTest.cpp
   MeshFacesTest.cpp
   MeshDropTest.cpp
+  MeshGapTest.cpp
   MeshFixtures.h
   MeshGeometry.h
   MeshPhysicsGroundTest.cpp
   MeshPhysicsLedgeTest.cpp
   MeshPhysicsTest.cpp
+  MeshSideContactTest.cpp
+  MeshSeamTest.cpp
+  MeshLipTest.cpp
+  MeshRimTest.cpp
+  MeshSmallBodyTest.cpp
   MeshOracleShapes.cpp
   MeshOracleShapes.h
   MeshOracleTest.cpp
-  MeshSideContactTest.cpp
   MeshBodyTest.cpp
   MeshThrowTest.cpp
   MeshTouchTest.cpp
@@ -624,6 +632,9 @@ add_executable(${PROJECT_NAME}
   MissingAssetFallbackTest.cpp
   RenderComponentsTest.cpp
   RenderSceneCacheTest.cpp
+  RetainedSubmissionsFixtures.h
+  RetainedSubmissionsRandomTest.cpp
+  RetainedSubmissionsTest.cpp
   LiveObjectTrackerTest.cpp
   SubmissionBatchTest.cpp
   TransformPushGateTest.cpp

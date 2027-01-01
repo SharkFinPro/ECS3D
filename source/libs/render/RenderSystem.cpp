@@ -356,6 +356,35 @@ void RenderSystem::gatherEntries(Visit&& visit)
   m_redo.settle(std::span{ std::as_const(m_preparedEntries) });
 }
 
+vke::BatchedSubmission ToBatchedSubmission::operator()(const vke::ObjectSubmission& submission) const
+{
+  return { .object = submission.object->shared_from_this(),
+           .pipelineType = submission.pipelineType,
+           .viewMask = submission.viewMask,
+           .pickable = submission.pickable };
+}
+
+void RenderSystem::submitModels(vke::Renderer3D& renderer3D)
+{
+  // The renderer borrows what renderObjects is given until render() returns. A scene that repeats a uuid may rebuild
+  // its render objects every frame, so none of them is worth keeping.
+  if (!m_renderScene.repeatedUuids().empty())
+  {
+    m_retained.reset();
+    renderer3D.renderObjects(m_batch.submissions());
+    return;
+  }
+
+  m_retained.sync(m_batch.submissions(), m_batch.takeChanges());
+
+  if (m_retained.batch()->size() > 0)
+  {
+    renderer3D.renderBatch(m_retained.batch());
+  }
+
+  renderer3D.renderObjects(m_retained.tail());
+}
+
 void RenderSystem::notePickOwners() const
 {
   if (m_pickOwners->requestsInFlight == 0)
@@ -705,8 +734,7 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
 
   gatherEntries(visit);
 
-  // The renderer borrows these until render() returns.
-  renderer3D->renderObjects(m_batch.submissions());
+  submitModels(*renderer3D);
   notePickOwners();
 
   assetCache.trimTerrainSurfaces(m_drawnTerrains);

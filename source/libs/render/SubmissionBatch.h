@@ -11,6 +11,7 @@
 #include <numeric>
 #include <optional>
 #include <span>
+#include <utility>
 #include <vector>
 
 // What the pass that runs on the renderer's workers found for one scene entry, for the pass that gathers the
@@ -43,6 +44,14 @@ template <typename RenderObject, typename ViewMask>
   return sceneRepeatsUuids || holdsColliderGizmo || prepared.resolvesModel || prepared.highlighted ||
          prepared.rendersCollider || components.lightRenderer || components.terrain;
 }
+
+// What a gather did to the submissions since the changes were last taken.
+struct SubmissionChanges {
+  // The array was built again, so its places need not hold what they did.
+  bool rebuilt = false;
+  // Where not rebuilt, the places that now hold another object or view mask. A place may be named twice.
+  std::span<const uint32_t> patched;
+};
 
 // The submissions of a scene's entries, in entry order, kept between frames. visit(index) is called for an entry that
 // needs it and returns what to submit, or null.
@@ -88,7 +97,7 @@ public:
       }
       else if (entry.object && !membershipChanged)
       {
-        m_submissions[slot] = submissionOf(entry);
+        patch(slot, submissionOf(entry));
       }
     }
 
@@ -100,6 +109,15 @@ public:
 
   [[nodiscard]] const std::vector<Submission>& submissions() const { return m_submissions; }
 
+  // The patched places are good until the next call.
+  [[nodiscard]] SubmissionChanges takeChanges()
+  {
+    m_taken.swap(m_patched);
+    m_patched.clear();
+
+    return { std::exchange(m_rebuilt, false), m_taken };
+  }
+
 private:
   static constexpr uint32_t noSlot = std::numeric_limits<uint32_t>::max();
 
@@ -108,8 +126,22 @@ private:
     return { .object = entry.object, .viewMask = *entry.views, .pickable = true };
   }
 
+  void patch(const uint32_t slot, const Submission& submission)
+  {
+    auto& current = m_submissions[slot];
+
+    if (current.object != submission.object || current.viewMask != submission.viewMask)
+    {
+      m_patched.push_back(slot);
+    }
+
+    current = submission;
+  }
+
   void rebuild(const std::span<const Entry> entries)
   {
+    m_rebuilt = true;
+    m_patched.clear();
     m_submissions.clear();
     m_slots.assign(entries.size(), noSlot);
 
@@ -126,6 +158,9 @@ private:
   std::vector<Submission> m_submissions;
   // By entry, its place in m_submissions.
   std::vector<uint32_t> m_slots;
+  std::vector<uint32_t> m_patched;
+  std::vector<uint32_t> m_taken;
+  bool m_rebuilt = false;
 };
 
 // Which entries to prepare and gather again each frame: those that changed, and those whose last result does not hold
