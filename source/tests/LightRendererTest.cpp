@@ -30,8 +30,8 @@ TEST(LightRenderer, DefaultsToALightThatActuallyLights)
   ASSERT_NE(light, nullptr);
 
   EXPECT_EQ(light->getColor(), glm::vec3(1, 1, 1));
-  EXPECT_GT(light->getDiffuse(), 0.0f);
-  EXPECT_GT(light->getSpecular(), 0.0f);
+  EXPECT_FLOAT_EQ(light->getDiffuse(), 1.0f);
+  EXPECT_FLOAT_EQ(light->getSpecular(), 0.75f);
 
   // Deliberately zero: ambient is an unattenuated flat fill, so lights that all carry it wash a scene out.
   EXPECT_FLOAT_EQ(light->getAmbient(), 0.0f);

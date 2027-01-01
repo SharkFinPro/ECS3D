@@ -158,7 +158,7 @@ void ModelPreview::submitLight()
   {
     // Moderate, since a scene's own light never adds to it and white should not clip.
     m_light = std::dynamic_pointer_cast<vke::DirectionalLight>(
-      lighting.createDirectionalLight(direction, glm::vec3(1.0f), 0.3f, 0.7f, 0.15f));
+      lighting.createDirectionalLight(direction, glm::vec3(1.0f), 0.07f, 0.87f, 0.15f));
     m_light->setCastsShadows(false);
   }
 

@@ -2,6 +2,7 @@
 #define ACCENTSLIDERLAYOUT_H
 
 #include <algorithm>
+#include <cmath>
 
 // Horizontal geometry of an inspector slider row: the track runs from `trackStart` to `trackEnd`, then a gap
 // holds the thumb's glow ring, then the value column ends at `valueRight`.
@@ -59,10 +60,29 @@ struct SliderRowPlan
   return { false, offset };
 }
 
+// Logarithmic gives the low end of the track most of its length, so small values can be set. It keeps both ends,
+// a zero minimum included.
+enum class SliderScale { linear, logarithmic };
+
+inline constexpr float sliderLogBase = 1000.0f;
+
+// Where `value` sits along the track, from 0 to 1.
+[[nodiscard]] inline float sliderFraction(const float value, const float min, const float max,
+                                          const SliderScale scale = SliderScale::linear)
+{
+  const float fraction = std::clamp((value - min) / (max - min), 0.0f, 1.0f);
+  if (scale == SliderScale::linear)
+  {
+    return fraction;
+  }
+
+  return std::log1p(fraction * (sliderLogBase - 1.0f)) / std::log(sliderLogBase);
+}
+
 // Maps a mouse x to a value in [min, max]. Positions beyond either end of the track clamp, so dragging over
 // the number keeps the maximum. A zero-length track yields min.
 [[nodiscard]] inline float sliderValueAt(const float mouseX, const SliderLayout& layout, const float min,
-                                         const float max)
+                                         const float max, const SliderScale scale = SliderScale::linear)
 {
   const float length = layout.trackLength();
   if (length <= 0.0f)
@@ -71,7 +91,10 @@ struct SliderRowPlan
   }
 
   const float t = std::clamp((mouseX - layout.trackStart) / length, 0.0f, 1.0f);
-  return min + (max - min) * t;
+  const float fraction = scale == SliderScale::linear
+    ? t
+    : std::expm1(t * std::log(sliderLogBase)) / (sliderLogBase - 1.0f);
+  return min + (max - min) * fraction;
 }
 
 #endif

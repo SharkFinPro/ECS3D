@@ -229,8 +229,9 @@ public class DayNightCycle : SceneScript
         bool sunBelowHorizon = type == LightType.Directional && height < 0.0f;
 
         light.setColor(colorAt(height));
-        light.setAmbient(ambient);
-        light.setDiffuse(sunBelowHorizon ? 0.0f : baseDiffuse * diffuseScale);
+        // Ambient and the scale are brightness as seen; a light takes linear factors, which baseDiffuse already is.
+        light.setAmbient(toLinear(ambient));
+        light.setDiffuse(sunBelowHorizon ? 0.0f : baseDiffuse * toLinear(diffuseScale));
 
         if (type != LightType.Point)
         {
@@ -241,6 +242,10 @@ public class DayNightCycle : SceneScript
             }
         }
     }
+
+    // The sRGB decode.
+    private static float toLinear(float level) =>
+        level <= 0.04045f ? level / 12.92f : MathF.Pow((level + 0.055f) / 1.055f, 2.4f);
 
     // False when the object has no fog to scale.
     private bool applySky(string uuid, float height, Vector3 position)
