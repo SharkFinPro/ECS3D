@@ -176,6 +176,32 @@ TEST(AnimationCodec, WritesRotationsNearTheLengthToleranceSoThatTheyLoad)
   }
 }
 
+TEST(AnimationCodec, RewritingAReadRotationGivesTheSameText)
+{
+  // Just inside 1e-3 off unit length as given, and just outside it once quantized.
+  std::vector<glm::quat> rotations = {{-0.24969342f, -0.87944359f, 0.40271503f, 0.05506221f}};   // w, x, y, z
+  for (const glm::quat& unit : {glm::angleAxis(2.0f, glm::vec3(0.48f, 0.6f, 0.64f)),
+                                glm::angleAxis(-0.9f, glm::vec3(0.36f, -0.8f, 0.48f))})
+  {
+    for (int i = 0; i < 200; ++i)
+    {
+      rotations.push_back(unit * (0.9950f + 0.0099f * static_cast<float>(i) / 199.0f));
+    }
+  }
+
+  AnimationClip clip{.name = "", .duration = 0.0f, .sampleRate = 30.0f, .tracks = {}};
+  for (std::size_t i = 0; i < rotations.size(); ++i)
+  {
+    clip.tracks = {{.bone = "hip", .rotations = {rotations[i]}, .translations = {}, .scales = {}}};
+    ASSERT_FALSE(clipProblem(clip).has_value()) << i;
+
+    const json written = clipToJSON(clip);
+    const auto read = clipFromJSON(written);
+    ASSERT_TRUE(read.has_value()) << i;
+    EXPECT_EQ(clipToJSON(*read), written) << i;
+  }
+}
+
 TEST(AnimationCodec, IgnoresUnknownKeys)
 {
   json skeleton = skeletonToJSON(sampleSkeleton());

@@ -48,7 +48,7 @@ Both bodies carry `"version": 1`:
 - Every key of a bone is required. A channel without samples is left out of its track.
 - A channel is one base64 string of a little-endian array, per sample: a rotation is four int16 (x, y, z, w; each
   component clamped to -1..1 and times 32767), a translation three float32 and a scale one float32.
-- A rotation more than 1e-3 off unit length is normalized before it is written, so that the reader does not refuse it.
+- A rotation that would be read more than 1e-3 off unit length is written normalized, so that the reader takes it.
 - **Rotations are not normalized on reading**, so that writing a clip that was read gives the same text. The sampler
   normalizes them anyway.
 - The readers return nothing, and say why, for a malformed body rather than throwing: another version, a missing key,

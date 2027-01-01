@@ -22,7 +22,7 @@ namespace {
   constexpr int formatVersion = 1;
   constexpr float rotationSteps = 32767.0f;
 
-  // How far off 1 a squared length may be before the rotation is normalized to be written.
+  // How far off 1 the squared length of a written rotation, as read, may be before it is normalized instead.
   constexpr float writtenLengthTolerance = 1e-3f;
 
   // x, y, z, w
@@ -40,16 +40,30 @@ namespace {
     return static_cast<int16_t>(std::lround(std::clamp(component, -1.0f, 1.0f) * rotationSteps));
   }
 
-  // Clamping and rounding could push a rotation near the length tolerance over it, and the reader would refuse it. A
-  // rotation that was read is closer to unit length than this, so it is written as the same text.
-  QuantizedRotation quantizeRotation(glm::quat rotation)
+  // Not normalized, so that writing a clip that was read gives the same text; the sampler normalizes.
+  glm::quat rotationFromSteps(const QuantizedRotation& steps)
   {
-    if (std::abs(glm::dot(rotation, rotation) - 1.0f) > writtenLengthTolerance)
+    const auto component = [&steps](const std::size_t i) { return static_cast<float>(steps[i]) / rotationSteps; };
+    return glm::quat(component(3), component(0), component(1), component(2));
+  }
+
+  QuantizedRotation quantizeSteps(const glm::quat& rotation)
+  {
+    return { quantize(rotation.x), quantize(rotation.y), quantize(rotation.z), quantize(rotation.w) };
+  }
+
+  // Clamping and rounding could push a rotation near the length tolerance over it, and the reader would refuse it. What
+  // will be read is what is tested, so that a rotation that was read is written as the same text.
+  QuantizedRotation quantizeRotation(const glm::quat& rotation)
+  {
+    const QuantizedRotation steps = quantizeSteps(rotation);
+    const glm::quat read = rotationFromSteps(steps);
+    if (std::abs(glm::dot(read, read) - 1.0f) <= writtenLengthTolerance)
     {
-      rotation = glm::normalize(rotation);
+      return steps;
     }
 
-    return { quantize(rotation.x), quantize(rotation.y), quantize(rotation.z), quantize(rotation.w) };
+    return quantizeSteps(glm::normalize(rotation));
   }
 
   json trackToJSON(const BoneTrack& track)
@@ -204,7 +218,6 @@ namespace {
     return true;
   }
 
-  // Not normalized, so that writing a clip that was read gives the same text; the sampler normalizes.
   bool dequantize(const std::vector<QuantizedRotation>& quantized, std::vector<glm::quat>& out)
   {
     out.reserve(quantized.size());
@@ -216,8 +229,7 @@ namespace {
         return false;
       }
 
-      const auto component = [&steps](const std::size_t i) { return static_cast<float>(steps[i]) / rotationSteps; };
-      out.emplace_back(glm::quat(component(3), component(0), component(1), component(2)));
+      out.push_back(rotationFromSteps(steps));
     }
 
     return true;
