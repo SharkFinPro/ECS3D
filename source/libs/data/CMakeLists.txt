@@ -76,6 +76,8 @@ add_library(${PROJECT_NAME}
   WorldUnits.h
   animation/AnimationClip.cpp
   animation/AnimationClip.h
+  animation/AnimationCodec.cpp
+  animation/AnimationCodec.h
   animation/BoneTransform.h
   animation/PoseMath.cpp
   animation/PoseMath.h

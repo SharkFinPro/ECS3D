@@ -13,6 +13,7 @@ vertices; the file's node hierarchy, skins and clips are discarded.
 |-------|------|------------|
 | `BoneTransform`, `Pose` | `BoneTransform.h` | a rotation, translation and uniform scale; a pose is one local transform per bone |
 | `Bone`, `Skeleton` | `Skeleton.{h,cpp}` | the named bones, their parents and their rest transforms |
+| `skeletonToJSON`, `clipFromJSON` and their kin | `AnimationCodec.{h,cpp}` | the JSON bodies of a skeleton and a clip |
 | `AnimationClip`, `BoneTrack`, `clipProblem` | `AnimationClip.{h,cpp}` | the samples over time, and the test of whether they can be used |
 | `ClipBinding`, `samplePose`, `blendPoses`, `resolveModelPose` | `PoseMath.{h,cpp}` | sampling, blending and placing bones in model space |
 
@@ -63,3 +64,22 @@ file with a skeleton or a clip:
 
 [tools/shapes/README.md](../../tools/shapes/README.md#rigged-test-models) describes the conventions and how to
 regenerate them. `source/tests/RiggedModelAssetsTest.cpp` checks the committed files.
+
+## File format
+
+Both bodies carry `"version": 1`:
+
+```
+{"version": 1, "bones": [{"name", "parent", "rotation": [x, y, z, w], "translation": [x, y, z], "scale"}]}
+{"version": 1, "name", "duration", "sampleRate", "tracks": [{"bone", "rotations", "translations", "scales"}]}
+```
+
+- Every key of a bone is required. A channel without samples is left out of its track.
+- A channel is one base64 string of a little-endian array, per sample: a rotation is four int16 (x, y, z, w; each
+  component clamped to -1..1 and times 32767), a translation three float32 and a scale one float32.
+- A rotation that would be read more than 1e-3 off unit length is written normalized, so that the reader takes it.
+- **Rotations are not normalized on reading**, so that writing a clip that was read gives the same text. The sampler
+  normalizes them anyway.
+- The readers return nothing, and say why, for a malformed body rather than throwing: another version, a missing key,
+  a wrong type, a number outside the float range, bad base64, a part of a sample, the int16 value -32768 (never
+  written), and whatever `Skeleton::create` or `clipProblem` refuses. Unknown keys are ignored.
