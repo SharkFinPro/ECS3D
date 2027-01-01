@@ -121,6 +121,78 @@ namespace collisions::detail {
     }
   }
 
+  namespace {
+    // What of a side that is a line lies over the face, each point as far from the face's plane along the normal.
+    void addLineOver(const Query& query, const Face& face, const Touch& touch, const std::vector<glm::vec3>& line)
+    {
+      const float facing = glm::dot(touch.normal, face.normal);
+      if (!(facing > 0.5f))
+      {
+        return;
+      }
+
+      auto& polygon = query.scratch.polygon;
+      polygon.assign(line.begin(), line.end());
+      for (size_t edge = 0; edge < face.corners.size() && !polygon.empty(); ++edge)
+      {
+        clipBy(query.scratch, face.corner(edge), -outwardOf(face, edge));
+      }
+
+      for (const auto& point : polygon)
+      {
+        addPoint(query, touch, point, glm::dot(face.corner(0) - point, face.normal) / facing);
+      }
+    }
+
+    // The ends of the stretch a line has beside the edge, where the edge is what it meets along the normal.
+    void addLineAlong(const Query& query, const Touch& touch, const std::vector<glm::vec3>& line,
+                      const glm::vec3& first, const glm::vec3& second)
+    {
+      const glm::vec3 along = line[1] - line[0];
+      const glm::vec3 run = second - first;
+      if (!(std::abs(glm::dot(along, run)) > sameDirectionCosine * glm::length(along) * glm::length(run)))
+      {
+        return;
+      }
+
+      const float from = glm::dot(first - line[0], along) / glm::dot(along, along);
+      const float to = glm::dot(second - line[0], along) / glm::dot(along, along);
+      if (std::max(from, to) < 0.0f || std::min(from, to) > 1.0f)
+      {
+        return;
+      }
+
+      for (const float t : { std::min(from, to), std::max(from, to) })
+      {
+        const glm::vec3 on = line[0] + along * std::clamp(t, 0.0f, 1.0f);
+        const glm::vec3 apart = closestPointOnSegment(on, first, second) - on;
+        const float depth = glm::dot(apart, touch.normal);
+        if (glm::length(apart - touch.normal * depth) < leanTolerance)
+        {
+          addPoint(query, touch, on, depth);
+        }
+      }
+    }
+
+    // A cylinder's or a capsule's side that faces the normal squarely meets a face along a stretch: one point of it
+    // would turn the body about it. A line leaning further is only its end that meets.
+    void addLinePoints(const Query& query, const Face& face, const Touch& touch, const std::vector<glm::vec3>& line)
+    {
+      // The sine of the angle whose cosine is sameDirectionCosine.
+      constexpr float squareSine = 0.0872f;
+      if (!(std::abs(glm::dot(line[1] - line[0], touch.normal)) < squareSine * glm::distance(line[0], line[1])))
+      {
+        return;
+      }
+
+      addLineOver(query, face, touch, line);
+      for (size_t edge = 0; edge < face.corners.size(); ++edge)
+      {
+        addLineAlong(query, touch, line, face.corner(edge), face.corner(edge + 1));
+      }
+    }
+  }
+
   // witness is a point of the body's surface to stand in when its sides give none, or lie less deep.
   [[nodiscard]] Touch touchOf(const Query& query, const Face& face, const glm::vec3& normal, const float depth,
                               const glm::vec3& witness)
@@ -130,6 +202,10 @@ namespace collisions::detail {
     if (normal == face.normal)
     {
       addFacePoints(query, face, touch);
+    }
+    else if (const auto& side = query.body.feature(normal); side.size() == 2)
+    {
+      addLinePoints(query, face, touch, side);
     }
     else
     {
