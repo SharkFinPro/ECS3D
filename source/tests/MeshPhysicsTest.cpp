@@ -1,10 +1,10 @@
 #include <gtest/gtest.h>
 
+#include "MeshWorld.h"
 #include "CollisionSystem.h"
 #include "PhysicsSystem.h"
 #include "PhysicsTestHelpers.h"
 #include "TestScene.h"
-#include "UnsweptMotion.h"
 #include "objects/Object.h"
 #include "objects/ObjectManager.h"
 #include "objects/components/RigidBody.h"
@@ -21,10 +21,8 @@
 #include <glm/vec3.hpp>
 #include <algorithm>
 #include <array>
-#include <chrono>
 #include <cmath>
 #include <cstdint>
-#include <cstdio>
 #include <memory>
 #include <random>
 #include <string>
@@ -32,76 +30,12 @@
 #include <vector>
 
 namespace {
+  using namespace meshWorld;
   using fixtures::addObject;
   using fixtures::transformOf;
   using physicsFixtures::addBody;
 
-  constexpr float tick = 1.0f / 50.0f;
   constexpr int ticksPerSecond = 50;
-
-  enum class Shape { sphere, box, capsule, cylinder, hull };
-  constexpr std::array<Shape, 5> allShapes{ Shape::sphere, Shape::box, Shape::capsule, Shape::cylinder, Shape::hull };
-
-  const char* nameOf(const Shape shape)
-  {
-    constexpr std::array<const char*, 5> names{ "sphere", "box", "capsule", "cylinder", "hull" };
-
-    return names[static_cast<size_t>(shape)];
-  }
-
-  struct Geometry {
-    std::vector<glm::vec3> positions;
-    std::vector<uint32_t> indices;
-
-    void quad(const glm::vec3& a, const glm::vec3& b, const glm::vec3& c, const glm::vec3& d)
-    {
-      const auto first = static_cast<uint32_t>(positions.size());
-      positions.insert(positions.end(), { a, b, c, d });
-      indices.insert(indices.end(), { first, first + 1, first + 2, first, first + 2, first + 3 });
-    }
-  };
-
-  void addGridTriangles(Geometry& geometry, const uint32_t cells)
-  {
-    for (uint32_t z = 0; z < cells; ++z)
-    {
-      for (uint32_t x = 0; x < cells; ++x)
-      {
-        const uint32_t i = z * (cells + 1) + x;
-        const uint32_t next = i + cells + 1;
-        geometry.indices.insert(geometry.indices.end(), { i, next, i + 1, i + 1, next, next + 1 });
-      }
-    }
-  }
-
-  // A floor of cells * cells unit quads centered on the origin, its inner vertices moved about in x and z, and in y
-  // by up to bump.
-  Geometry ground(const uint32_t cells, const float bump = 0.0f)
-  {
-    // std's distributions differ between standard libraries.
-    std::mt19937 engine(11);
-    const auto jitter = [&engine]
-    {
-      return -0.3f + 0.6f * static_cast<float>(engine() % 100000u) / 100000.0f;
-    };
-    const float half = static_cast<float>(cells) * 0.5f;
-
-    Geometry geometry;
-    for (uint32_t z = 0; z <= cells; ++z)
-    {
-      for (uint32_t x = 0; x <= cells; ++x)
-      {
-        const bool inner = x > 0 && x < cells && z > 0 && z < cells;
-        const float dx = inner ? jitter() : 0.0f;
-        const float dz = inner ? jitter() : 0.0f;
-        const float dy = inner ? jitter() * bump / 0.3f : 0.0f;
-        geometry.positions.emplace_back(static_cast<float>(x) - half + dx, dy, static_cast<float>(z) - half + dz);
-      }
-    }
-    addGridTriangles(geometry, cells);
-
-    return geometry;
-  }
 
   // The same ground with a small triangle one unit down, far off to one side.
   Geometry withPit(Geometry geometry)
@@ -112,84 +46,6 @@ namespace {
 
     return geometry;
   }
-
-  struct Body {
-    std::shared_ptr<Object> object;
-    std::shared_ptr<RigidBody> body;
-
-    [[nodiscard]] glm::vec3 position() const
-    {
-      return transformOf(object)->getPosition();
-    }
-  };
-
-  struct World {
-    fixtures::Scene scene = fixtures::makeScene();
-    CollisionSystem collisions;
-    std::shared_ptr<Object> floor;
-    std::shared_ptr<StaticMeshCollider> mesh;
-
-    World() = default;
-
-    explicit World(const Geometry& geometry)
-    {
-      floor = addObject(scene, "Ground");
-      mesh = std::make_shared<StaticMeshCollider>();
-      floor->addComponent(mesh);
-      EXPECT_TRUE(mesh->setMesh(geometry.positions, geometry.indices));
-    }
-
-    // The box floor the mesh floors are held to: its top is the plane y = 0.
-    static World onABox(const float halfWidth)
-    {
-      World world;
-      world.floor = addObject(world.scene, "Floor", { 0, -1, 0 }, { halfWidth, 1, halfWidth });
-      fixtures::addBoxCollider(world.floor);
-
-      return world;
-    }
-
-    // Every shape is one unit across and rests with its center at restingHeight above a flat floor.
-    Body add(const Shape shape, const glm::vec3& at)
-    {
-      const auto object = addObject(scene, nameOf(shape), at, glm::vec3(shape == Shape::box ||
-                                                                         shape == Shape::hull ? 0.5f : 1.0f));
-      switch (shape)
-      {
-        case Shape::sphere:
-          fixtures::addSphereCollider(object, 0.5f);
-          break;
-        case Shape::box:
-          fixtures::addBoxCollider(object);
-          break;
-        case Shape::capsule:
-          fixtures::addCapsuleCollider(object, 0.5f, 2.0f);
-          break;
-        case Shape::cylinder:
-          fixtures::addCylinderCollider(object, 0.5f, 1.0f);
-          break;
-        case Shape::hull:
-          object->addComponent(std::make_shared<ConvexMeshCollider>());
-          break;
-      }
-
-      return { object, addBody(object, true) };
-    }
-
-    void step()
-    {
-      PhysicsSystem::fixedUpdate(*scene.objectManager, tick);
-      collisions.fixedUpdate(*scene.objectManager, tick);
-    }
-
-    void run(const int ticks)
-    {
-      for (int i = 0; i < ticks; ++i)
-      {
-        step();
-      }
-    }
-  };
 
   float restingHeight(const Shape shape)
   {
@@ -527,4 +383,82 @@ TEST(MeshPhysics, AChangedMeshWakesWhatRestsOnIt)
     transformOf(world.floor)->setRotation({ 0, 90, 0 });
   }, "a turn");
   restedOn([](World& world) { world.mesh->setLayer(3); }, "a layer");
+}
+
+TEST(MeshPhysics, ATickIsTheSameOnOneThreadAsOnMany)
+{
+  const auto run = [](const bool serial)
+  {
+    World world(ground(16, 0.4f));
+    std::vector<Body> bodies;
+    for (int i = 0; i < 20; ++i)
+    {
+      bodies.push_back(world.add(allShapes[static_cast<size_t>(i) % allShapes.size()],
+                                 { -4.0f + 2.0f * static_cast<float>(i % 5), 2.0f + 0.3f * static_cast<float>(i),
+                                   -3.0f + 2.0f * static_cast<float>(i / 5) }));
+    }
+
+    if (serial)
+    {
+      // Inside a parallel region the engine's own are nested, which is off, so each runs on one thread.
+#pragma omp parallel num_threads(2) default(shared)
+      {
+#pragma omp single
+        world.run(2 * ticksPerSecond);
+      }
+    }
+    else
+    {
+      world.run(2 * ticksPerSecond);
+    }
+
+    std::vector<glm::vec3> ends;
+    for (const auto& body : bodies)
+    {
+      ends.push_back(body.position());
+    }
+
+    return ends;
+  };
+
+  const auto serial = run(true);
+  const auto parallel = run(false);
+
+  for (size_t i = 0; i < serial.size(); ++i)
+  {
+    EXPECT_EQ(serial[i], parallel[i]) << i;
+  }
+}
+
+TEST(MeshPhysics, AScriptHearsTheContactOnTheMesh)
+{
+  World world(ground(4));
+  const auto ball = world.add(Shape::sphere, { 0.2f, 1.2f, 0.3f });
+
+  for (int i = 0; i < ticksPerSecond && world.collisions.getCollisionEnters().empty(); ++i)
+  {
+    world.step();
+  }
+  ASSERT_EQ(world.collisions.getCollisionEnters().size(), 1u);
+  const auto pair = world.collisions.getCollisionEnters().front();
+  const auto contact = world.collisions.contactOf(pair);
+
+  ASSERT_TRUE(contact.has_value());
+  EXPECT_NEAR(std::abs(contact->normal.y), 1.0f, 1e-3f);
+  ASSERT_FALSE(contact->points.empty());
+  EXPECT_NEAR(contact->point.y, 0.0f, 0.02f);
+  EXPECT_GT(contact->relativeSpeed, 0.0f);
+}
+
+TEST(MeshPhysics, ATriggerOverAMeshRaisesAPairAndPushesNothing)
+{
+  World world(ground(4));
+  const auto ball = world.add(Shape::sphere, { 0, 0.3f, 0 });
+  ball.body->setDoGravity(false);
+  ball.collider->setIsTrigger(true);
+
+  world.step();
+
+  EXPECT_EQ(world.collisions.getCollisionEnters().size(), 1u);
+  EXPECT_EQ(ball.position(), glm::vec3(0, 0.3f, 0));
 }
