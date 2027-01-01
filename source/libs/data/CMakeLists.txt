@@ -83,6 +83,8 @@ add_library(${PROJECT_NAME}
   animation/PoseMath.h
   animation/Skeleton.cpp
   animation/Skeleton.h
+  animation/AnimationPlayback.cpp
+  animation/AnimationPlayback.h
   assets/AssetRecordValidation.cpp
   assets/AssetRecordValidation.h
   assets/AssetRegistry.cpp

@@ -11,11 +11,27 @@ vertices; the file's node hierarchy, skins and clips are discarded.
 
 | Piece | Home | What it is |
 |-------|------|------------|
+| `AnimationState`, `phaseAt`, `finishedAt`, `glidePhase` | `AnimationPlayback.{h,cpp}` | what an object plays, where in the clip that is, and its wire form |
 | `BoneTransform`, `Pose` | `BoneTransform.h` | a rotation, translation and uniform scale; a pose is one local transform per bone |
 | `Bone`, `Skeleton` | `Skeleton.{h,cpp}` | the named bones, their parents and their rest transforms |
 | `skeletonToJSON`, `clipFromJSON` and their kin | `AnimationCodec.{h,cpp}` | the JSON bodies of a skeleton and a clip |
 | `AnimationClip`, `BoneTrack`, `clipProblem` | `AnimationClip.{h,cpp}` | the samples over time, and the test of whether they can be used |
 | `ClipBinding`, `samplePose`, `blendPoses`, `resolveModelPose` | `PoseMath.{h,cpp}` | sampling, blending and placing bones in model space |
+
+## Playback state
+
+`AnimationState` is what an object plays: the clip (nil for the rest pose), the server tick and phase (0..1 of the
+clip) the state began at, a speed in clip seconds per second (negative plays backward) and whether it loops. The pose
+follows from the state and a tick, so every side computes the same one.
+
+- `sequence` is raised when a clip is played or stopped, so that playing the same clip again is seen.
+- `blendSeconds` is the cross-fade time when `sequence` is new, and otherwise the time to glide to the new phase.
+  `glidePhase` goes the shorter way round a looping clip, forward on a tie.
+- A tick before the start tick reads as the start tick. A looping phase is always below 1. **A clip that does not loop
+  holds the end it plays toward**: its last pose, or its first with a negative speed (1e-6 short of it counts).
+  `finishedAt` asks `phaseAt`, so that the two cannot disagree.
+- The packed form starts with a layer count, always 1, so that a later version can carry several layers.
+  `unpackAnimationState` throws `RefusedPayload` for another count or a value out of bounds.
 
 ## Transforms
 
