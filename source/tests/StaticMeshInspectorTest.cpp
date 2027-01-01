@@ -420,10 +420,11 @@ TEST_F(StaticMeshInspectorTest, AHeldDragIsSentAsItIsRecorded)
   EXPECT_EQ(meshColliderOf(room)->serialize(), m_committed.front().after);
 }
 
-TEST_F(StaticMeshInspectorTest, BouncinessOfAMeshIsSentOncePerGestureAndUndoneInOneStep)
+TEST_F(StaticMeshInspectorTest, BouncinessAndMaterialOfAMeshAreSentOncePerGestureAndUndoneInOneStep)
 {
+  const auto material = uuids::uuid::from_string("bbbbbbbb-0000-0000-0000-000000000003").value();
   m_editor->registerHandler("Static Mesh Collider",
-    [this](const std::shared_ptr<Component>& component, const MixedFields& mixed) {
+    [this, material](const std::shared_ptr<Component>& component, const MixedFields& mixed) {
       const auto collider = std::static_pointer_cast<StaticMeshCollider>(component);
       bool edited = false;
 
@@ -435,23 +436,43 @@ TEST_F(StaticMeshInspectorTest, BouncinessOfAMeshIsSentOncePerGestureAndUndoneIn
         edited = mixed.edited("bounciness");
       }
 
+      m_boxes[collider.get()] = ImGui::GetCursorScreenPos();
+      bool assigned = !collider->getMaterial().is_nil();
+      if (ImGui::Checkbox("Material", &assigned))
+      {
+        collider->setMaterial(assigned ? material : uuids::uuid{});
+        edited = mixed.edited("material");
+      }
+
       return edited;
     });
   const auto room = addCollider("Room", 2);
   show({ room });
-  const auto before = meshColliderOf(room)->serialize();
 
+  const auto expectOneStep = [&](const nlohmann::json& before)
+  {
+    const auto after = meshColliderOf(room)->serialize();
+    EXPECT_NE(after, before);
+    EXPECT_EQ(m_sends, 1);
+    ASSERT_EQ(m_committed.size(), 1u);
+    const auto command = edits::EditCommand::componentEdit(room->getUUID(), m_committed.front().before,
+                                                           m_committed.front().after);
+    replication::applyComponentEdit(*m_scene.objectManager, command.buildUndoMessage(*m_scene.objectManager));
+    EXPECT_EQ(meshColliderOf(room)->serialize(), before);
+    m_sends = 0;
+    m_committed.clear();
+    show({ room });
+  };
+
+  auto before = meshColliderOf(room)->serialize();
   const ImVec2 at = startDrag(20);
   EXPECT_EQ(m_sends, 0);
   release(at);
+  expectOneStep(before);
 
-  EXPECT_NE(meshColliderOf(room)->serialize(), before);
-  EXPECT_EQ(m_sends, 1);
-  ASSERT_EQ(m_committed.size(), 1u);
-  const auto command = edits::EditCommand::componentEdit(room->getUUID(), m_committed.front().before,
-                                                         m_committed.front().after);
-  replication::applyComponentEdit(*m_scene.objectManager, command.buildUndoMessage(*m_scene.objectManager));
-  EXPECT_EQ(meshColliderOf(room)->serialize(), before);
+  before = meshColliderOf(room)->serialize();
+  tickBox();
+  expectOneStep(before);
 }
 
 TEST_F(StaticMeshInspectorTest, DISABLED_DragBytes)

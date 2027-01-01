@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include "AddComponentOffer.h"
 #include "Replication.h"
 #include "TestScene.h"
 #include "components/StaticMeshRebuild.h"
@@ -198,4 +199,20 @@ TEST(StaticMeshRebuild, OnlyAStaticMeshOnAnObjectWithAModelCarriesData)
   EXPECT_TRUE(buildAddComponentEdit(*object, "StaticMesh", read).contains("data"));
   EXPECT_FALSE(buildAddComponentEdit(*object, "ConvexMesh", read).contains("data"));
   EXPECT_FALSE(buildAddComponentEdit(*bare, "StaticMesh", read).contains("data"));
+}
+
+TEST(StaticMeshRebuild, AddComponentOffersItUntilTheObjectHasACollider)
+{
+  const auto scene = fixtures::makeScene();
+  const auto object = objectWithModel(scene);
+  const auto entry = std::ranges::find(addComponentOffer::entries, std::string("StaticMesh"),
+                                       [](const addComponentOffer::Entry& e) { return std::string(e.key); });
+  ASSERT_NE(entry, addComponentOffer::entries.end());
+  EXPECT_STREQ(entry->label, "Static Mesh Collider");
+  EXPECT_TRUE(addComponentOffer::isOffered(*object, *entry));
+
+  ASSERT_EQ(replication::applySceneEdit(*scene.objectManager,
+                                        buildAddComponentEdit(*object, "StaticMesh", readerOf(quad(1.0f)))),
+            replication::SceneEditResult::applied);
+  EXPECT_FALSE(addComponentOffer::isOffered(*object, *entry));
 }
