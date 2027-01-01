@@ -175,10 +175,11 @@ terrain with a brush. Ctrl+click picking and the transform gizmo are off while i
 
 The strength a light gives a surface facing it head-on is Diffuse times a falloff. A white light at strength 1
 shows the surface's own color at full brightness, and with the default post processing anything higher starts to
-clip bright surfaces. A surface at an angle gets less. Light color, other lights, and Ambient and Specular (both
-added on top) count too.
+clip bright surfaces. Lighting is computed in linear space, so strength is not brightness as seen: 0.5 looks about
+three quarters as bright as 1, and 0.05 about a quarter. A surface at an angle gets less. Light color, other
+lights, and Ambient and Specular (both added on top) count too.
 
-- A directional light has no falloff: strength equals Diffuse everywhere, so values from 0 to 1 work.
+- A directional light has no falloff: strength equals Diffuse everywhere, so values around 1 work.
 - A point light's falloff is `(1 - (d/R)^4)^2 / (d^2 + 1)`, where `d` is the distance to the light and `R` is
   the Range. In words, it is divided by the distance squared plus one, then faded smoothly to nothing at the Range.
 - A spot light has the same falloff inside its cone and only its Ambient outside it. Cone Angle is in degrees,
@@ -198,8 +199,8 @@ Starting values, computed from the formula:
 | Street lamp | 3 m (15 units) | 40 | 100 | 0.43 |
 
 For another distance, pick Diffuse as the strength you want divided by the falloff. Specular at about half of
-Diffuse is a reasonable start. The Inspector's Diffuse and Specular sliders go to 100 on a point or spot light
-with a Range, and to 1 otherwise.
+Diffuse is a reasonable start. The Inspector's Diffuse and Specular sliders go to 150 on a point or spot light
+with a Range and to 4 otherwise. The Ambient slider goes to 1 and is logarithmic, since small values show a lot.
 
 Range is where the light ends: at that distance and beyond it adds nothing, Ambient included. It is not a
 brightness control. Raising it widens the lit area but barely changes the light close by, because the fade

@@ -25,9 +25,9 @@ json buildScene1()
 
   json objects = json::array({
     daySun(60.0f),
-    pointLight(cyanLightPosition, { 0.0f, 1.0f, 1.0f }, 8.0f, 4.0f, 20.0f),
-    pointLight(redLightPosition, { 1.0f, 0.0f, 0.0f }, 8.0f, 4.0f, 20.0f),
-    spotLight({ 0, 8, 0 }, { 0, -1, 0 }, 28.0f, { 1.0f, 0.8f, 0.5f }, 30.0f, 15.0f, 25.0f),
+    pointLight(cyanLightPosition, { 0.0f, 1.0f, 1.0f }, 10.5f, 4.0f, 20.0f),
+    pointLight(redLightPosition, { 1.0f, 0.0f, 0.0f }, 10.5f, 4.0f, 20.0f),
+    spotLight({ 0, 8, 0 }, { 0, -1, 0 }, 28.0f, { 1.0f, 0.8f, 0.5f }, 39.0f, 15.0f, 25.0f),
     rigidBlock({ 0, -10, 0 }, { 10, 1, 10 }),
     block({ 5, 5, 0 }),
     rigidBlock({ 15, -15, 0 }, { 10, 0.25f, 10 }, { 0, 0, 30 }),
@@ -51,8 +51,8 @@ json buildScene2()
 {
   json objects = json::array({
     daySun(60.0f),
-    pointLight({ -4, -6.5f, 3 }, { 0.0f, 1.0f, 1.0f }, 8.0f, 4.0f, 20.0f),
-    pointLight({ 4, -6.5f, 3 }, { 1.0f, 0.0f, 0.0f }, 8.0f, 4.0f, 20.0f),
+    pointLight({ -4, -6.5f, 3 }, { 0.0f, 1.0f, 1.0f }, 10.5f, 4.0f, 20.0f),
+    pointLight({ 4, -6.5f, 3 }, { 1.0f, 0.0f, 0.0f }, 10.5f, 4.0f, 20.0f),
     withContactEffect(rigidBlock({ 0, -10, 0 }, { 10, 1, 10 }), "Floor", kickedDustEffect),
     withContactEffect(rigidBlock({ 18, -5, 0 }, { 10, 1, 10 }, { 0, 0, 30 }), "Right Ramp", kickedDustEffect),
     withContactEffect(rigidBlock({ -18, -5, 0 }, { 10, 1, 10 }, { 0, 0, -30 }), "Left Ramp", kickedDustEffect),
@@ -114,8 +114,8 @@ json buildScene3()
 {
   json objects = json::array({
     daySun(LightRenderer::maxShadowDistance),
-    pointLight({ -25, 3.0f, 3 }, { 0.0f, 1.0f, 1.0f }, 40.0f, 20.0f, 40.0f),
-    pointLight({ 25, 3.0f, 3 }, { 1.0f, 0.0f, 0.0f }, 40.0f, 20.0f, 40.0f),
+    pointLight({ -25, 3.0f, 3 }, { 0.0f, 1.0f, 1.0f }, 52.0f, 20.0f, 40.0f),
+    pointLight({ 25, 3.0f, 3 }, { 1.0f, 0.0f, 0.0f }, 52.0f, 20.0f, 40.0f),
     withContactEffect(rigidBlock({ 0, -9, 0 }, { 100, 10, 100 }), "Floor", kickedDustEffect)
   });
 
@@ -133,8 +133,8 @@ json buildFallingBalls()
 
   json objects = json::array({
     daySun(100.0f),
-    pointLight({ -10, -9.5f, 3 }, { 0.0f, 1.0f, 1.0f }, 12.0f, 6.0f, 30.0f),
-    pointLight({ 10, -9.5f, 3 }, { 1.0f, 0.0f, 0.0f }, 12.0f, 6.0f, 30.0f),
+    pointLight({ -10, -9.5f, 3 }, { 0.0f, 1.0f, 1.0f }, 15.7f, 6.0f, 30.0f),
+    pointLight({ 10, -9.5f, 3 }, { 1.0f, 0.0f, 0.0f }, 15.7f, 6.0f, 30.0f),
     withContactEffect(rigidBlock({ 0, -15, 0 }, { 100, 3, 100 }), "Floor", kickedDustEffect)
   });
 
@@ -310,7 +310,7 @@ void addBasinEffects(json& objects)
   objects.push_back(emitterObject("Cave Campfire", { campX, 1.0f, z }, fireEffect));
   objects.push_back(emitterObject("Cave Campfire Smoke", { campX, 2.2f, z }, billowingSmokeEffect));
 
-  auto light = pointLight({ campX, 2.5f, z }, { 1.0f, 0.5f, 0.15f }, 6.0f, 3.0f, 20.0f);
+  auto light = pointLight({ campX, 2.5f, z }, { 1.0f, 0.5f, 0.15f }, 7.9f, 3.0f, 20.0f);
   light["name"] = "Cave Campfire Light";
   objects.push_back(std::move(light));
 }

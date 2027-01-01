@@ -426,7 +426,8 @@ one full cycle per period. The color blends from night to dusk to day with the l
 diffuse scale with it (so the scene is never fully dark), and a spot or directional light is pointed at the
 arc's center (for a directional sun, that is the way its light travels). A directional sun's diffuse follows
 its height alone, from a fifth at the horizon to full overhead, and is off below the horizon, so it never
-lights the scene from underneath. It
+lights the scene from underneath. Day Ambient, Night Ambient and these shares are brightness as a white surface
+shows it; the script converts them to the linear factors the light takes. It
 warns if the light has no `LightRenderer` (its position and sky still change) or has a `RigidBody` that is not kinematic. On stop it
 puts the light's diffuse back.
 

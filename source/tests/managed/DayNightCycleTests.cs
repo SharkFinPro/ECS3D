@@ -15,6 +15,10 @@ namespace ECS3DManagedTests;
 [Collection("BridgeInstances")]
 public class DayNightCycleTests : StarterWorldFixture
 {
+  // What the light is handed for a brightness: the sRGB decode.
+  private static float Linear(float level) =>
+    level <= 0.04045f ? level / 12.92f : MathF.Pow((level + 0.055f) / 1.055f, 2.4f);
+
   private DayNightCycle NewCycle(float startTime, bool spot = false, float diffuse = 0.8f, int lightType = -1)
   {
     _world.Add("sun", "Sun", new Vector3(1f, 2f, 3f));
@@ -73,7 +77,7 @@ public class DayNightCycleTests : StarterWorldFixture
 
     var color = ArgsOf("LightRenderer.setColor");
     AssertVec(new Vector3(1.0f, 0.96f, 0.88f), new Vector3(color[0], color[1], color[2]), 1e-4f);
-    Assert.Equal(0.3f, ArgsOf("LightRenderer.setAmbient")[0], 1e-4f);
+    Assert.Equal(0.073239f, ArgsOf("LightRenderer.setAmbient")[0], 1e-5f);
     Assert.Equal(0.8f, ArgsOf("LightRenderer.setDiffuse")[0], 1e-4f);
   }
 
@@ -87,8 +91,8 @@ public class DayNightCycleTests : StarterWorldFixture
     AssertVec(new Vector3(0f, -40f, 0f), _world.PositionOf("sun"));
     var color = ArgsOf("LightRenderer.setColor");
     AssertVec(new Vector3(0.1f, 0.15f, 0.4f), new Vector3(color[0], color[1], color[2]), 1e-4f);
-    Assert.Equal(0.06f, ArgsOf("LightRenderer.setAmbient")[0], 1e-4f);
-    Assert.Equal(0.16f, ArgsOf("LightRenderer.setDiffuse")[0], 1e-4f);
+    Assert.Equal(Linear(0.06f), ArgsOf("LightRenderer.setAmbient")[0], 1e-5f);
+    Assert.Equal(0.8f * Linear(0.2f), ArgsOf("LightRenderer.setDiffuse")[0], 1e-5f);
   }
 
   [Fact]
@@ -99,7 +103,7 @@ public class DayNightCycleTests : StarterWorldFixture
     cycle.fixedUpdate(0.0f);
 
     Assert.Equal(0.0f, ArgsOf("LightRenderer.setDiffuse")[0]);
-    Assert.Equal(0.06f, ArgsOf("LightRenderer.setAmbient")[0], 1e-4f);
+    Assert.Equal(Linear(0.06f), ArgsOf("LightRenderer.setAmbient")[0], 1e-5f);
   }
 
   [Fact]
@@ -122,7 +126,7 @@ public class DayNightCycleTests : StarterWorldFixture
 
     cycle.fixedUpdate(0.0f);
 
-    Assert.Equal(0.16f, ArgsOf("LightRenderer.setDiffuse")[0], 1e-4f);
+    Assert.Equal(0.8f * Linear(0.2f), ArgsOf("LightRenderer.setDiffuse")[0], 1e-5f);
   }
 
   [Fact]
@@ -134,7 +138,7 @@ public class DayNightCycleTests : StarterWorldFixture
 
     var color = ArgsOf("LightRenderer.setColor");
     AssertVec(new Vector3(1.0f, 0.5f, 0.2f), new Vector3(color[0], color[1], color[2]));
-    Assert.Equal(0.06f, ArgsOf("LightRenderer.setAmbient")[0], 1e-4f);
+    Assert.Equal(Linear(0.06f), ArgsOf("LightRenderer.setAmbient")[0], 1e-5f);
   }
 
   [Fact]
@@ -149,7 +153,7 @@ public class DayNightCycleTests : StarterWorldFixture
     var color = ArgsOf("LightRenderer.setColor");
     var expected = Vector3.Lerp(new Vector3(1.0f, 0.5f, 0.2f), new Vector3(1.0f, 0.96f, 0.88f), 0.5f);
     AssertVec(expected, new Vector3(color[0], color[1], color[2]));
-    Assert.Equal(0.06f + (0.3f - 0.06f) * 0.15f, ArgsOf("LightRenderer.setAmbient")[0], 1e-3f);
+    Assert.Equal(Linear(0.06f + (0.3f - 0.06f) * 0.15f), ArgsOf("LightRenderer.setAmbient")[0], 1e-4f);
   }
 
   [Fact]
@@ -164,7 +168,7 @@ public class DayNightCycleTests : StarterWorldFixture
     var color = ArgsOf("LightRenderer.setColor");
     var expected = Vector3.Lerp(new Vector3(0.1f, 0.15f, 0.4f), new Vector3(1.0f, 0.5f, 0.2f), 0.5f);
     AssertVec(expected, new Vector3(color[0], color[1], color[2]));
-    Assert.Equal(0.06f, ArgsOf("LightRenderer.setAmbient")[0], 1e-4f);
+    Assert.Equal(Linear(0.06f), ArgsOf("LightRenderer.setAmbient")[0], 1e-5f);
   }
 
   [Fact]
@@ -235,7 +239,7 @@ public class DayNightCycleTests : StarterWorldFixture
     var color = ArgsOf("LightRenderer.setColor");
     var expected = Vector3.Lerp(new Vector3(1.0f, 0.5f, 0.2f), new Vector3(1.0f, 0.96f, 0.88f), 0.5f);
     AssertVec(expected, new Vector3(color[0], color[1], color[2]));
-    Assert.Equal(0.06f + (0.3f - 0.06f) * 0.15f, ArgsOf("LightRenderer.setAmbient")[0], 1e-3f);
+    Assert.Equal(Linear(0.06f + (0.3f - 0.06f) * 0.15f), ArgsOf("LightRenderer.setAmbient")[0], 1e-4f);
   }
 
   [Fact]
@@ -277,7 +281,7 @@ public class DayNightCycleTests : StarterWorldFixture
   {
     var cycle = NewCycle(0.75f);
     cycle.fixedUpdate(0.0f);
-    Assert.Equal(0.16f, LastDiffuseSetOn("sun"), 1e-4f);
+    Assert.Equal(0.8f * Linear(0.2f), LastDiffuseSetOn("sun"), 1e-5f);
 
     FakeNatives.Set("LightRenderer.getDiffuse", 0.16f);
     cycle.fixedUpdate(60.0f);
@@ -292,13 +296,13 @@ public class DayNightCycleTests : StarterWorldFixture
     var cycle = NewCycle(0.75f);
     _world.Add("moon", "Moon", Vector3.Zero);
     cycle.fixedUpdate(0.0f);
-    Assert.Equal(0.16f, LastDiffuseSetOn("sun"), 1e-4f);
+    Assert.Equal(0.8f * Linear(0.2f), LastDiffuseSetOn("sun"), 1e-5f);
 
     SetField(cycle, "m_light", "Moon");
     cycle.fixedUpdate(0.0f);
 
     Assert.Equal(0.8f, LastDiffuseSetOn("sun"), 1e-4f);
-    Assert.Equal(0.16f, LastDiffuseSetOn("moon"), 1e-4f);
+    Assert.Equal(0.8f * Linear(0.2f), LastDiffuseSetOn("moon"), 1e-5f);
   }
 
   [Fact]
@@ -306,7 +310,7 @@ public class DayNightCycleTests : StarterWorldFixture
   {
     var cycle = NewCycle(0.75f);
     cycle.fixedUpdate(0.0f);
-    Assert.Equal(0.16f, LastDiffuseSetOn("sun"), 1e-4f);
+    Assert.Equal(0.8f * Linear(0.2f), LastDiffuseSetOn("sun"), 1e-5f);
 
     cycle.stop();
 

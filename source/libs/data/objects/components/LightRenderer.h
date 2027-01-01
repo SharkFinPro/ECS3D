@@ -83,7 +83,7 @@ private:
   // stays 0 on purpose: it is an unattenuated flat fill, so only one light in a scene should carry it.
   glm::vec3 m_color = glm::vec3(1.0f);
   float m_ambient = 0.0f;
-  float m_diffuse = 0.75f;
+  float m_diffuse = 1.0f;
   float m_specular = 0.75f;
 
   // Read by spot and directional lights, where a zero direction points nowhere and a zero cone

@@ -19,6 +19,9 @@ TEST(GraphicsQualityConversion, TheDefaultsAreTheRenderersOwn)
   vke::EngineConfig::Rendering set;
   setGraphicsQuality(set, {});
 
+  // The shipped projects are authored for linear light.
+  EXPECT_EQ(set.lightingSpace, vke::LightingSpace::linear);
+
   EXPECT_EQ(set.multisampling, renderer.multisampling);
   EXPECT_EQ(set.sortParticles, renderer.sortParticles);
   EXPECT_EQ(set.lightingDetail, renderer.lightingDetail);
@@ -49,6 +52,7 @@ TEST(GraphicsQualityConversion, LowReachesEveryControl)
   EXPECT_EQ(set.shadowMapLimits.spotLights, 0u);
   EXPECT_EQ(set.shadowMapLimits.directionalLights, 4u);
   EXPECT_EQ(set.shadowQuality.directionalMapSize, 1024u);
+  EXPECT_EQ(set.lightingSpace, vke::LightingSpace::linear);
   EXPECT_EQ(set.shadowQuality.maxCascades, 2u);
   EXPECT_EQ(set.shadowQuality.filterSamples, 1u);
   EXPECT_FLOAT_EQ(set.shadowQuality.minCasterTexels, 4.0f);

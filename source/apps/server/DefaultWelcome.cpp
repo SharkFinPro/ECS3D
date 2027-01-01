@@ -253,8 +253,8 @@ namespace {
 
   json accentLight(const std::string& name, const glm::vec3& position, const glm::vec3& color)
   {
-    // The accents bob 5.5 to 8.5 above the ground they light, where this brightness attenuates to about 0.8.
-    return named(pointLight(position, color, 40.0f, 20.0f, 30.0f), name);
+    // The accents bob 5.5 to 8.5 above the ground they light, where this brightness attenuates to about 1.
+    return named(pointLight(position, color, 52.0f, 20.0f, 30.0f), name);
   }
 
   void append(json& objects, const json& more)
@@ -343,11 +343,11 @@ namespace {
 
     // Its icon sits at the arc point, which is 40 units from the arc center, so aiming at the center puts it there.
     json objects = json::array({
-      sun(glm::normalize(-sunPosition), { 1.0f, 0.97f, 0.9f }, 0.25f, 0.8f, 0.5f, 100.0f)
+      sun(glm::normalize(-sunPosition), { 1.0f, 0.97f, 0.9f }, 0.05f, 0.98f, 0.5f, 100.0f)
     });
 
     // DayNightCycle blends the sky held here (the defaults are a clear day) and scales this light haze.
-    objects.front().at("components").push_back({ { "type", "Environment" }, { "fogDensity", 0.0003f } });
+    objects.front().at("components").push_back({ { "type", "Environment" }, { "fogDensity", 0.0002f } });
 
     struct Accent
     {
