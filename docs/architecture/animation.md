@@ -83,7 +83,8 @@ A skeleton and a clip are body-carrying assets (`AssetType::Skeleton`, `AssetTyp
   from an editor and the project checker all ask it. A skeleton whose model has no record is fine.
 - So a clip must be registered after its skeleton: a project load and a snapshot take skeletons first.
 - **The registry keeps what it parsed** (`AssetRegistry::skeleton` and `animationClip`), so reading one parses nothing.
-- Removing a skeleton leaves its clips registered. They are refused, and so dropped, on the next load.
+- Removing a skeleton leaves its clips registered. They are refused, and so dropped, on the next load and by a view that
+  takes a snapshot meanwhile.
 
 ## Rigged test models
 

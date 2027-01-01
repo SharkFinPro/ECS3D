@@ -96,7 +96,7 @@ namespace {
   }
 
   struct Case {
-    const char* what;
+    const char* reason;
     AssetType type;
     std::function<void(AssetRecord&)> breakIt;
   };
@@ -113,20 +113,20 @@ namespace {
     const auto clip = AssetType::AnimationClip;
 
     return {
-      { "no json", skeleton, [](AssetRecord& record) { record.body = "nope"; } },
-      { "bad skeleton", skeleton, inBody([](json& b) { b["bones"] = 3; }) },
-      { "no model", skeleton, inBody([](json& b) { b.erase("model"); }) },
-      { "model not a uuid", skeleton, inBody([](json& b) { b["model"] = "x"; }) },
-      { "nil model", skeleton, inBody([nil](json& b) { b["model"] = nil; }) },
-      { "skeleton uuid", skeleton, [](AssetRecord& record) { record.uuid = anotherUUID(); } },
-      { "skeleton key", skeleton, [](AssetRecord& record) { record.path = "Rig"; } },
-      { "bad clip", clip, inBody([](json& b) { b["duration"] = -1; }) },
-      { "no name", clip, inBody([](json& b) { b["name"] = ""; }) },
-      { "no skeleton", clip, inBody([](json& b) { b.erase("skeleton"); }) },
-      { "nil skeleton", clip, inBody([nil](json& b) { b["skeleton"] = nil; }) },
-      { "unknown skeleton", clip, inBody([](json& b) { b["skeleton"] = uuidString(someOtherUUID()); }) },
-      { "clip uuid", clip, [](AssetRecord& record) { record.uuid = anotherUUID(); } },
-      { "clip key", clip, [](AssetRecord& record) { record.path = "walk"; } }
+      { "does not parse", skeleton, [](AssetRecord& record) { record.body = "nope"; } },
+      { "not a version 1 skeleton", skeleton, inBody([](json& b) { b["bones"] = 3; }) },
+      { "names no model", skeleton, inBody([](json& b) { b.erase("model"); }) },
+      { "names no model", skeleton, inBody([](json& b) { b["model"] = "x"; }) },
+      { "names no model", skeleton, inBody([nil](json& b) { b["model"] = nil; }) },
+      { "not the one derived", skeleton, [](AssetRecord& record) { record.uuid = anotherUUID(); } },
+      { "not the key", skeleton, [](AssetRecord& record) { record.path = "Rig"; } },
+      { "the duration is not a time", clip, inBody([](json& b) { b["duration"] = -1; }) },
+      { "has no name", clip, [](AssetRecord& record) { record = makeClipRecord(model(), clipNamed("")); } },
+      { "names no skeleton", clip, inBody([](json& b) { b.erase("skeleton"); }) },
+      { "names no skeleton", clip, inBody([nil](json& b) { b["skeleton"] = nil; }) },
+      { "there is no skeleton", clip, inBody([](json& b) { b["skeleton"] = uuidString(someOtherUUID()); }) },
+      { "not the one derived", clip, [](AssetRecord& record) { record.uuid = anotherUUID(); } },
+      { "not the key", clip, [](AssetRecord& record) { record.path = "walk"; } }
     };
   }
 
@@ -200,9 +200,9 @@ TEST(AnimationAssets, UnpackingSeveralRigsKeepsEveryClip)
 
 TEST(AnimationAssets, AnUnusableRecordIsRefusedWithItsReason)
 {
-  for (const auto& [what, type, breakIt] : unusableCases())
+  for (const auto& [reason, type, breakIt] : unusableCases())
   {
-    SCOPED_TRACE(what);
+    SCOPED_TRACE(reason);
     const bool isSkeleton = type == AssetType::Skeleton;
     AssetRegistry registry;
     if (!isSkeleton)
@@ -215,7 +215,7 @@ TEST(AnimationAssets, AnUnusableRecordIsRefusedWithItsReason)
     breakIt(bad);
     const auto before = registry.getAssets().size();
 
-    EXPECT_TRUE(animationRecordProblem(registry, bad).has_value());
+    EXPECT_NE(animationRecordProblem(registry, bad).value_or("").find(reason), std::string::npos);
     registry.registerAsset(bad);
     EXPECT_EQ(registry.getAssets().size(), before);
 
