@@ -19,10 +19,11 @@ struct ProjectAssetList {
 };
 
 // The lists under "assets" that hold records; "scenes" is checked apart.
-inline constexpr std::array<ProjectAssetList, 8> projectAssetLists{{
+inline constexpr std::array<ProjectAssetList, 10> projectAssetLists{{
   { "models", AssetType::Model }, { "textures", AssetType::Texture }, { "audio", AssetType::Audio },
   { "terrains", AssetType::Terrain }, { "scripts", AssetType::Script }, { "prefabs", AssetType::Prefab },
-  { "particleEffects", AssetType::ParticleEffect }, { "physicsMaterials", AssetType::PhysicsMaterial }
+  { "particleEffects", AssetType::ParticleEffect }, { "physicsMaterials", AssetType::PhysicsMaterial },
+  { "skeletons", AssetType::Skeleton }, { "animationClips", AssetType::AnimationClip }
 }};
 
 // The loader keeps one script record per class. True for a record it drops because an earlier one has the class.
@@ -43,6 +44,7 @@ private:
   std::unordered_set<uuids::uuid> m_ids;
   std::set<std::string> m_names;
   std::set<std::string> m_scriptClasses;
+  AssetRegistry m_skeletons;   // the sound skeleton records seen so far, which a clip needs
 
   void error(const std::string& path, const std::string& message);
 
@@ -55,6 +57,8 @@ private:
   void checkUuid(const std::string& list, const nlohmann::json& record, const std::string& path);
 
   void checkName(const std::string& list, const nlohmann::json& record, const std::string& path);
+
+  void checkAnimationRecord(const std::string& list, const nlohmann::json& record, const std::string& path);
 
   void checkBody(const std::string& list, const nlohmann::json& body, const std::string& path);
 

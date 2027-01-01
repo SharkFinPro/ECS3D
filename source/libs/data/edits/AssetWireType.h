@@ -22,6 +22,8 @@ namespace edits {
     case AssetType::ParticleEffect: return "particleEffect";
     case AssetType::Audio: return "audio";
     case AssetType::PhysicsMaterial: return "physicsMaterial";
+    case AssetType::Skeleton: return "skeleton";
+    case AssetType::AnimationClip: return "animationClip";
     default: return "";
   }
 }
@@ -71,6 +73,16 @@ namespace edits {
   if (type == "physicsMaterial")
   {
     return AssetType::PhysicsMaterial;
+  }
+
+  if (type == "skeleton")
+  {
+    return AssetType::Skeleton;
+  }
+
+  if (type == "animationClip")
+  {
+    return AssetType::AnimationClip;
   }
 
   return AssetType::Unknown;

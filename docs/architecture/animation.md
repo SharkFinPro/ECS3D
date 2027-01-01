@@ -5,7 +5,8 @@ rigged test models, and update it in the same change when that behavior moves.
 
 ## What exists
 
-Skeletal animation is so far data and math in `source/libs/data/animation/`, headless.
+Skeletal animation is so far data and math in `source/libs/data/animation/`, headless, and the
+[asset records](#asset-records) that hold skeletons and clips. Only code makes these records yet.
 **Nothing in the engine plays a clip yet.** A model imports as one mesh with its node transforms baked into the
 vertices; the file's node hierarchy, skins and clips are discarded.
 
@@ -64,6 +65,24 @@ interpolated as it is. `inverse` needs a non-zero scale.
   nlerp, the shorter way round.
 - **No allocation per sample:** `samplePose`, `blendPoses` and `resolveModelPose` write into a vector the caller keeps,
   which allocates only when it has to grow.
+
+## Asset records
+
+A skeleton and a clip are body-carrying assets (`AssetType::Skeleton`, `AssetType::AnimationClip`), with their code in
+`source/libs/data/assets/AnimationAssets.{h,cpp}`.
+
+- **Ids are derived:** a name-based (version 5) uuid with the model's uuid as namespace and the name `skeleton` or
+  `clip:<clip name>`, so the same model and clip name always give the same record.
+- **The registry key** (`AssetRecord::path`, `name` in a project) is `<model uuid>/skeleton` or
+  `<skeleton uuid>/<clip name>`. A clip name may hold `/`.
+- **Bodies** are the codec's JSON ([File format](#file-format)) plus `"model"` for a skeleton and `"skeleton"` for a
+  clip.
+- **A record is refused** (`animationRecordProblem`) when its body or codec fails, the owner uuid is missing or nil, a
+  clip has no name or its skeleton is not registered, or its uuid or key is not the derived one. The registry, the add
+  from an editor and the project checker all ask it. A skeleton whose model has no record is fine.
+- So a clip must be registered after its skeleton: a project load and a snapshot take skeletons first.
+- **The registry keeps what it parsed** (`AssetRegistry::skeleton` and `animationClip`), so reading one parses nothing.
+- Removing a skeleton leaves its clips registered. They are refused, and so dropped, on the next load.
 
 ## Rigged test models
 

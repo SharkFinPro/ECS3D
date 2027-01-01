@@ -243,8 +243,9 @@ separate history for the play session, and Stop returns you to your authored his
 
 ## The Assets panel
 
-The "Assets" panel shows models, textures, sounds, scripts, prefabs, scenes and physics materials. It has a search
-box, a sort combo and type filter chips. A texture's tile shows the image and a model's shows its shape; a .glb or .gltf model over 64 MiB
+The "Assets" panel shows models, textures, sounds, scripts, prefabs, scenes, physics materials, skeletons and
+animation clips. It has a search box, a sort combo and type filter chips. A texture's tile shows the image and a model's
+shows its shape; a .glb or .gltf model over 64 MiB
 (counting the files it names) or an .obj or .fbx model over 32 MiB keeps the model icon.
 
 - The plus button, the right-click menu on empty space, and the Assets menu in the title bar create assets: New Scene,

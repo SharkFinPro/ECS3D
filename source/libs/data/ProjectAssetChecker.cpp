@@ -31,12 +31,34 @@ namespace {
     return ParticleEffect{ { layer } }.serialize();
   }
 
+  // A skeleton or clip record with every optional part set.
+  [[nodiscard]] AssetRecord animationSample(const AssetType type, const uuids::uuid& model)
+  {
+    if (type == AssetType::Skeleton)
+    {
+      return makeSkeletonRecord(model, Skeleton::create({ Bone{ .name = "Sample" } }).value());
+    }
+
+    const BoneTrack track{ "Sample", { glm::quat(1.0f, 0.0f, 0.0f, 0.0f) }, { glm::vec3(0.0f) }, { 1.0f } };
+
+    return makeClipRecord(model, { .name = "Sample", .duration = 1.0f, .tracks = { track } });
+  }
+
   // One record of every asset list, as the registry writes it.
   [[nodiscard]] json sampleRecords()
   {
     AssetRegistry registry;
+    const auto model = newUuid();
     for (const auto& [key, type] : projectAssetLists)
     {
+      if (isAnimationAsset(type))
+      {
+        AssetRecord record = animationSample(type, model);
+        record.displayName = "Sample";
+        registry.registerAsset(record);
+        continue;
+      }
+
       const auto uuid = newUuid();
       AssetRecord record{ .uuid = uuid, .type = type, .path = key, .displayName = "Sample" };
       // A terrain record is refused unless its path is the canonical one and it has no class name or body.
@@ -51,22 +73,37 @@ namespace {
     return registry.serialize();
   }
 
+  [[nodiscard]] const json& samples()
+  {
+    static const json records = sampleRecords();
+
+    return records;
+  }
+
   // A key is required when the registry cannot load a record without it. A record with no body loads as nothing.
   [[nodiscard]] std::vector<std::string> requiredRecordKeys(const std::string& list, const json& sample)
   {
     std::vector<std::string> required;
     for (const auto& key : projectSchema::keysOf(sample))
     {
+      // The loader reads an absent body as null and does not throw.
+      if (key == "body")
+      {
+        required.push_back(key);
+        continue;
+      }
+
       json record = sample;
       record.erase(key);
       try
       {
         AssetRegistry registry;
-        registry.loadFromJSON({ { list, json::array({ record }) } });
-        if (key == "body")
+        json assets = { { list, json::array({ record }) } };
+        if (list == "animationClips")
         {
-          required.push_back(key);
+          assets["skeletons"] = samples().at("skeletons");
         }
+        registry.loadFromJSON(assets);
       }
       catch (const std::exception&)
       {
@@ -203,8 +240,7 @@ void ProjectAssetChecker::checkSceneNames(const json& assets)
 
 void ProjectAssetChecker::checkRecord(const std::string& list, const json& record, const std::string& path)
 {
-  static const json samples = sampleRecords();
-  json sample = samples.at(list).at(0);
+  json sample = samples().at(list).at(0);
   if (!record.is_object())
   {
     error(path, "expected an object");
@@ -236,6 +272,40 @@ void ProjectAssetChecker::checkRecord(const std::string& list, const json& recor
   if (record.contains("body"))
   {
     checkBody(list, record.at("body"), childPath(path, "body"));
+  }
+
+  if (list == "skeletons" || list == "animationClips")
+  {
+    checkAnimationRecord(list, record, path);
+  }
+}
+
+// Says what the registry would refuse, in its words.
+void ProjectAssetChecker::checkAnimationRecord(const std::string& list, const json& record, const std::string& path)
+{
+  if (!record.contains("body"))
+  {
+    return;
+  }
+
+  projectSchema::checkKeys(record.at("body"), samples().at(list).at(0).at("body"), childPath(path, "body"), m_problems);
+
+  const auto uuid = record.contains("uuid") ? uuidOf(record.at("uuid")) : std::nullopt;
+  if (!uuid || !record.contains("name") || !record.at("name").is_string())
+  {
+    return;
+  }
+
+  const AssetRecord loaded{ .uuid = *uuid,
+                            .type = list == "skeletons" ? AssetType::Skeleton : AssetType::AnimationClip,
+                            .path = record.at("name"), .body = record.at("body").dump() };
+  if (const auto problem = animationRecordProblem(m_skeletons, loaded))
+  {
+    error(path, *problem);
+  }
+  else if (loaded.type == AssetType::Skeleton)
+  {
+    m_skeletons.registerAsset(loaded);
   }
 }
 

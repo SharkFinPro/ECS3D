@@ -34,7 +34,7 @@
 #include <string>
 
 namespace {
-  constexpr std::array<std::pair<AssetType, const char*>, 9> kAssetTypeLabels {{
+  constexpr std::array<std::pair<AssetType, const char*>, 11> kAssetTypeLabels {{
     { AssetType::Model,   "Model"   },
     { AssetType::Texture, "Texture" },
     { AssetType::Audio,   "Audio"   },
@@ -44,6 +44,8 @@ namespace {
     { AssetType::Terrain, "Terrain" },
     { AssetType::ParticleEffect, "Particle Effect" },
     { AssetType::PhysicsMaterial, "Physics Material" },
+    { AssetType::Skeleton, "Skeleton" },
+    { AssetType::AnimationClip, "Animation Clip" },
   }};
 
   // Pick a single existing file through the OS dialog. filters = { { label, "ext1,ext2" }, ... }.

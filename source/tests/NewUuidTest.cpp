@@ -19,7 +19,8 @@ namespace {
 
   constexpr const char* helperFile = "source/libs/data/NewUuid.cpp";
   // These derive stable ids from names, so they are not sources of new ids.
-  const std::set<std::string> nameIdFiles{ "source/libs/data/assets/ScriptClassAssets.cpp",
+  const std::set<std::string> nameIdFiles{ "source/libs/data/assets/AnimationAssets.cpp",
+                                           "source/libs/data/assets/ScriptClassAssets.cpp",
                                            "source/libs/data/objects/ObjectManager.cpp" };
 
   bool isCppSource(const std::filesystem::path& path)

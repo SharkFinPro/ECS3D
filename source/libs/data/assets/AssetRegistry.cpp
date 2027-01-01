@@ -5,6 +5,7 @@
 #include <Log.h>
 #include <Protocol.h>
 #include <RefusalLog.h>
+#include <algorithm>
 #include <atomic>
 #include <utility>
 #include <vector>
@@ -32,6 +33,17 @@ namespace {
   {
     return !record.uuid.is_nil() && record.path == terrainAssetPath(record.uuid) && record.className.empty()
            && record.body.empty();
+  }
+
+  const char* bodyListName(const AssetType type)
+  {
+    switch (type)
+    {
+      case AssetType::ParticleEffect: return "particleEffects";
+      case AssetType::PhysicsMaterial: return "physicsMaterials";
+      case AssetType::Skeleton: return "skeletons";
+      default: return "animationClips";
+    }
   }
 }
 
@@ -71,6 +83,17 @@ void AssetRegistry::registerAsset(const AssetRecord& record, RefusalLog* refusal
     return;
   }
 
+  ParsedAnimationAsset parsed;
+  if (const auto problem = isAnimationAsset(record.type) ? animationRecordProblem(*this, record, &parsed)
+                                                         : std::nullopt)
+  {
+    const std::string kind = record.type == AssetType::Skeleton ? "skeleton" : "animation clip";
+    refuseOrWarn(refusals, LogCategory::assets,
+                 "Refused " + kind + " '" + printableText(record.path) + "': " + printableText(*problem) + ".");
+
+    return;
+  }
+
   if (const auto pathIt = m_loadedPaths.find(record.path);
       !record.path.empty() && pathIt != m_loadedPaths.end())
   {
@@ -82,6 +105,7 @@ void AssetRegistry::registerAsset(const AssetRecord& record, RefusalLog* refusal
         carriesBody(record.type) && existing != m_assets.end() && existing->second.type == record.type)
     {
       existing->second.body = record.body;
+      keepParsed(existing->first, std::move(parsed));
       m_version = nextVersion();
     }
 
@@ -126,6 +150,7 @@ void AssetRegistry::registerAsset(const AssetRecord& record, RefusalLog* refusal
   }
 
   m_assets.emplace(record.uuid, record);
+  keepParsed(record.uuid, std::move(parsed));
 
   if (!record.path.empty())
   {
@@ -133,6 +158,14 @@ void AssetRegistry::registerAsset(const AssetRecord& record, RefusalLog* refusal
   }
 
   m_version = nextVersion();
+}
+
+void AssetRegistry::keepParsed(const uuids::uuid& uuid, ParsedAnimationAsset parsed)
+{
+  if (parsed.skeleton || parsed.clip)
+  {
+    m_animations.insert_or_assign(uuid, std::move(parsed));
+  }
 }
 
 void AssetRegistry::renameAsset(const uuids::uuid& uuid, const std::string& displayName)
@@ -183,6 +216,7 @@ void AssetRegistry::removeAsset(const uuids::uuid& uuid)
   }
 
   m_effectCache.erase(uuid);
+  m_animations.erase(uuid);
   m_assets.erase(it);
   m_version = nextVersion();
 }
@@ -192,6 +226,7 @@ void AssetRegistry::clear()
   m_assets.clear();
   m_loadedPaths.clear();
   m_effectCache.clear();
+  m_animations.clear();
   m_version = nextVersion();
 }
 
@@ -283,6 +318,20 @@ std::shared_ptr<const ParticleEffect> AssetRegistry::particleEffect(const uuids:
   return effect;
 }
 
+std::shared_ptr<const SkeletonAsset> AssetRegistry::skeleton(const uuids::uuid& uuid) const
+{
+  const auto it = m_animations.find(uuid);
+
+  return it != m_animations.end() ? it->second.skeleton : nullptr;
+}
+
+std::shared_ptr<const AnimationClipAsset> AssetRegistry::animationClip(const uuids::uuid& uuid) const
+{
+  const auto it = m_animations.find(uuid);
+
+  return it != m_animations.end() ? it->second.clip : nullptr;
+}
+
 nlohmann::json AssetRegistry::serialize() const
 {
   // Scenes are NOT serialized here - they carry their object tree and belong to the SceneManager.
@@ -294,6 +343,8 @@ nlohmann::json AssetRegistry::serialize() const
     { "prefabs", nlohmann::json::array() },
     { "particleEffects", nlohmann::json::array() },
     { "physicsMaterials", nlohmann::json::array() },
+    { "skeletons", nlohmann::json::array() },
+    { "animationClips", nlohmann::json::array() },
     { "terrains", nlohmann::json::array() },
     { "audio", nlohmann::json::array() }
   };
@@ -345,11 +396,12 @@ nlohmann::json AssetRegistry::serialize() const
       }
       case AssetType::ParticleEffect:
       case AssetType::PhysicsMaterial:
+      case AssetType::Skeleton:
+      case AssetType::AnimationClip:
       {
         auto body = nlohmann::json::parse(record.body, nullptr, false);
-        const char* list = record.type == AssetType::ParticleEffect ? "particleEffects" : "physicsMaterials";
 
-        data[list].push_back(withDisplayName({
+        data[bodyListName(record.type)].push_back(withDisplayName({
           { "name", record.path },
           { "uuid", uuidString },
           { "body", body.is_discarded() ? nlohmann::json(nullptr) : std::move(body) }
@@ -455,9 +507,11 @@ void AssetRegistry::loadFromJSON(const nlohmann::json& assetsData)
     }
   }
 
-  for (const auto& [list, type] : { std::pair{ "particleEffects", AssetType::ParticleEffect },
-                                    std::pair{ "physicsMaterials", AssetType::PhysicsMaterial } })
+  // Skeletons before clips, which need theirs.
+  for (const auto type : { AssetType::ParticleEffect, AssetType::PhysicsMaterial, AssetType::Skeleton,
+                           AssetType::AnimationClip })
   {
+    const char* list = bodyListName(type);
     if (!assetsData.contains(list))
     {
       continue;
@@ -487,11 +541,14 @@ void AssetRegistry::pack(net::Message& message) const
     if (record.type == AssetType::Model || record.type == AssetType::Texture
         || record.type == AssetType::Script || record.type == AssetType::Prefab
         || record.type == AssetType::ParticleEffect || record.type == AssetType::Terrain
-        || record.type == AssetType::Audio || record.type == AssetType::PhysicsMaterial)
+        || record.type == AssetType::Audio || record.type == AssetType::PhysicsMaterial
+        || isAnimationAsset(record.type))
     {
       records.push_back(&record);
     }
   }
+
+  std::ranges::partition(records, [](const AssetRecord* record) { return record->type != AssetType::AnimationClip; });
 
   message.write(static_cast<uint32_t>(records.size()));
   for (const auto* record : records)

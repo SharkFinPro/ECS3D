@@ -392,7 +392,8 @@ body that does not parse or load adds nothing, and so does a scene add for a uui
 already holds. A scene add whose name another scene or any registry path key (a prefab, say) already holds is
 renamed with a " (N)" suffix, and so is a scene loaded from a snapshot or file. Any other add (prefab, model,
 texture, audio, script) whose key belongs to a record of a different type is refused instead, with a warning
-(`applyAddAsset` returns false and the server logs the refusal); a same-type prefab, particle effect or physics material updates its body.
+(`applyAddAsset` returns false and the server logs the refusal); a same-type prefab, particle effect, physics material, skeleton or clip
+updates its body.
 A reason is logged by `applyAddAsset` itself, or handed to the caller's `RefusalLog` when it passes one, as the server
 does ([apps.md](apps.md#bad-client-messages)). `applyAddAsset` also refuses, with a reason, a record `refuseAddedAssetReason` rejects: a nil uuid; a
 `name` or `displayName` over `maxAssetNameLength` (256) bytes; a model, texture, audio, script or terrain whose path
@@ -411,12 +412,15 @@ The Assets panel also creates scenes, scripts and empty prefabs.
 It offers them from a "+" button and an empty-space context menu, not only the menu bar.
 Each prefills a unique default name (`AssetNaming.h`).
 The panel refuses a taken script name, and a taken scene or prefab name.
-Scenes, prefabs, particle effects and physics materials share one name space, because the registry keys them by path.
+Scenes, prefabs, particle effects, physics materials, skeletons and clips share one name space, because the registry
+keys them by path.
 A sound is a file-backed record like a texture: a uuid and a project-relative path, with the wire type `audio` and an
 `audio` array in the project file, which an older project may lack. Nothing decodes it.
 A particle effect is a name-keyed record like a prefab, with its JSON body inline and the wire type `particleEffect`; `AssetRegistry::particleEffect(uuid)` returns the parsed effect, cached against the body string. Projects save effects in a `particleEffects` array beside `prefabs`, and the snapshot carries them with the other flat assets. A project record whose effect body no longer loads is refused on load and so dropped on the next save, the same as a prefab.
 A physics material is carried the same way, with the wire type `physicsMaterial` and a `physicsMaterials` array, and
 its body is refused rather than clamped when a value is out of range.
+Skeletons and animation clips are carried the same way (wire types `skeleton` and `animationClip`), a snapshot writing
+every skeleton before any clip; their ids and refusals are in [animation.md](animation.md#asset-records).
 
 ## Project identity
 
