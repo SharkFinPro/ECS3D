@@ -50,12 +50,16 @@ TEST(MeshMotion, AKinematicBodyAndAStaticMeshDoNotMeet)
     drive(part, { 0, -2, 0 });
   }
 
-  world.run(26);
+  // Enters are the last tick's only, so each tick is read.
+  for (int i = 0; i < 26; ++i)
+  {
+    world.step();
+    ASSERT_TRUE(world.collisions.getCollisionEnters().empty()) << "tick " << i;
+  }
 
   expectNear(box.position(), { 0, -0.7f, 0 }, 1e-3f);
   expectNear(ball.position(), { 3, 0, 0 }, 1e-3f);
   EXPECT_EQ(transformOf(mesh)->getPosition(), glm::vec3(0));
-  EXPECT_TRUE(world.collisions.getCollisionEnters().empty());
 }
 
 TEST(MeshMotion, APlatformCarriesABoxUntilAMeshWallStopsIt)
