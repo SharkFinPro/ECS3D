@@ -22,6 +22,7 @@ namespace collisions::detail {
     std::size_t cornerCount;
     bool leans; // off its face's normal
     bool dropped = false;
+    bool lifts = false; // onto a low lip: it drops the pushes of what lies under the lip
   };
 
   // A push a touch already makes, which keeps off the body whatever lies behind it.

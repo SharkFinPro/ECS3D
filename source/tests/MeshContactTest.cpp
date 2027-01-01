@@ -281,3 +281,21 @@ TEST(MeshContact, ARoundFloorCutIntoAFanOfFacesIsOneFloor)
     expectOneContact(f.contacts(*f.sphere(at)), up, 0.1f, std::to_string(at.x) + " " + std::to_string(at.z));
   }
 }
+
+// Level with a floor's face a body slides onto it past the rim; lower, or falling past, it still meets the rim.
+TEST(MeshContact, ARimIsNoWallOnlyToABodySlidingLevelWithItsFace)
+{
+  const Fixture f({ { 0, 0, -4 }, { 0, 0, 4 }, { 8, 0, -4 }, { 8, 0, 4 } }, { 0, 1, 2, 2, 1, 3 });
+
+  const auto sliding = f.contacts(*f.sphere({ -0.16f, 0.9995f, 0 }), { 0.3f, -0.006f, 0 });
+  ASSERT_EQ(sliding.size(), 1u);
+  expectNear("sliding", sliding[0].normal(), up, tolerance);
+
+  const auto lower = f.contacts(*f.sphere({ -0.8f, 0.7f, 0 }), { 0.3f, 0, 0 });
+  ASSERT_EQ(lower.size(), 1u);
+  EXPECT_LT(lower[0].normal().x, -0.3f);
+
+  const auto falling = f.contacts(*f.sphere({ -0.6f, 1.1f, 0 }), { 0.4f, -1.0f, 0 });
+  ASSERT_EQ(falling.size(), 1u);
+  EXPECT_LT(falling[0].normal().x, -0.3f);
+}
