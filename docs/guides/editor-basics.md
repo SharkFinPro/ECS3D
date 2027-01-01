@@ -55,10 +55,12 @@ The "Inspector" shows the selected object: a Name field, its components, and its
 - Rename an object in the Name field. The rename applies when you press Enter or click away, as one undo step,
   and selecting another object first applies a name you were still typing.
 - Add Component lists Rigid Body, Hinge Joint, Model Renderer, Light Renderer, Environment, Post Processing, Particle Emitter, Audio Source, Audio
-  Listener, Box Collider, Sphere Collider, Capsule Collider, Cylinder Collider, Convex Mesh Collider, Player Controller,
-  Camera and Constant Motion. A type the object already has is hidden.
+  Listener, Box Collider, Sphere Collider, Capsule Collider, Cylinder Collider, Convex Mesh Collider, Static Mesh
+  Collider, Player Controller, Camera and Constant Motion. A type the object already has is hidden.
   An object has at most one collider, so once it has one, the other collider kinds are hidden too.
-  A terrain takes neither a Rigid Body nor a Hinge Joint. A Hinge Joint's Connected field picks another object
+  A Static Mesh Collider takes the triangles of the object's model, for scenery that never moves; its Source Model
+  slot and Rebuild mesh button change them, and it is outlined while its object is highlighted.
+  A terrain or static mesh takes neither a Rigid Body nor a Hinge Joint. A Hinge Joint's Connected field picks another object
   (or World) to hinge to, by name with its parent path. It shows (missing) if no object has the saved id and
   (self) if the id is the joint's own object. With several objects selected, the list leaves out all of them.
   Tick Limits to keep the hinge between a Lower and an Upper Limit, in degrees from the pose it first runs in.

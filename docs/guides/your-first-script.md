@@ -74,7 +74,7 @@ Every `ScriptBase` has these members:
 - `transform`: position, rotation and scale, each in two spaces, and `move(x, y, z)`. See
   [World and local values](#world-and-local-values).
 - `rigidBody`: `getVelocity()`, `setVelocity(...)`, `applyForce(force, position, ForceMode)`, `isFalling()`,
-  `getWorldCenterOfMass()` (a force applied there does not turn the body)
+  `getWorldCenterOfMass()` (a force applied there does not turn the body), `setKinematic(bool)`
   and more. Velocities are in meters per second, and the `ForceMode`s say their units: `Force` is newtons,
   `Acceleration` is meters per second squared, `Impulse` is newton-seconds and `VelocityChange` is meters per
   second. A meter is 5 world units. A script written for the older per-tick velocity API (including a project-local

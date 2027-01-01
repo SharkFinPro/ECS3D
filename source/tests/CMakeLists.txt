@@ -210,10 +210,11 @@ add_executable(${PROJECT_NAME}
   StaticMeshColliderTest.cpp
   StaticMeshInspectorTest.cpp
   StaticMeshQueryTest.cpp
+  StaticMeshQueryTestHelpers.h
+  StaticMeshRebuildTest.cpp
   StaticMeshSphereQueryTest.cpp
   StaticMeshShapeQueryTest.cpp
   StaticMeshShapeRandomTest.cpp
-  StaticMeshQueryTestHelpers.h
   StoredComponentTest.cpp
   TriangleMeshTest.cpp
   TransformHierarchyTest.cpp
@@ -239,6 +240,7 @@ add_executable(${PROJECT_NAME}
   RigidBodyAxisLockTest.cpp
   RigidBodyCenterOfMassTest.cpp
   RigidBodyDampingTest.cpp
+  RigidBodyKinematicSleepTest.cpp
   RigidBodyKinematicTest.cpp
   ObjectHandlesTest.cpp
   LightRendererTest.cpp

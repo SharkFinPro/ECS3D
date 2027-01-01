@@ -3,6 +3,7 @@
 #include "GuiComponents.h"
 #include "ObjectInspector.h"
 #include "Selection.h"
+#include "components/ModelShapeFromCache.h"
 #include <assets/AssetRegistry.h>
 #include <objects/Object.h>
 #include <objects/ObjectManager.h>
@@ -19,9 +20,11 @@ InspectorPanel::InspectorPanel(std::shared_ptr<ComponentEditor> componentEditor,
   // editable prefab body). m_objectInspector is initialised first (declaration order), so it takes a copy
   // and the asset inspector moves the last reference.
   : m_objectInspector(std::make_unique<ObjectInspector>(componentEditor)),
-    m_assetInspector(std::make_unique<AssetInspector>(std::move(assetCache), std::move(componentRegistry),
+    m_assetInspector(std::make_unique<AssetInspector>(assetCache, std::move(componentRegistry),
                                                       std::move(componentEditor)))
-{}
+{
+  m_objectInspector->setModelShapeReader(modelShapeReader(std::move(assetCache)));
+}
 
 // Defined here (not defaulted in the header) so the inspector unique_ptrs see their complete types.
 InspectorPanel::~InspectorPanel() = default;

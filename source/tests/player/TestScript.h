@@ -19,7 +19,11 @@ enum class CommandKind {
   expectMoved,
   expectNear,
   expectSound,
-  log
+  log,
+  // For a player that joined as an editor.
+  play,
+  pause,
+  shift
 };
 
 struct Command {
@@ -28,6 +32,7 @@ struct Command {
   int key = 0;
   // An object name, or what `log` prints.
   std::string text;
+  // Where `near` expects the object, or how far `shift` moves it.
   glm::vec3 position{0.0f};
   // The distance `moved` needs, or the tolerance of `near`.
   float distance = 0.0f;
