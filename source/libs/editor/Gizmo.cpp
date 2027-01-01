@@ -1,4 +1,5 @@
 #include "Gizmo.h"
+#include <objects/components/RotationConvention.h>
 #include <glm/gtc/constants.hpp>
 #include <algorithm>
 #include <cmath>
@@ -668,7 +669,7 @@ namespace {
     const glm::quat deltaQuat = glm::angleAxis(glm::radians(total), normal);
     const glm::quat newWorldQuat = deltaQuat * startWorldQuat;
 
-    glm::vec3 newWorldEuler = glm::degrees(glm::eulerAngles(newWorldQuat));
+    glm::vec3 newWorldEuler = quatToEulerDegrees(newWorldQuat);
     newWorldEuler = gizmo::nearestEquivalentEuler(newWorldEuler, state.dragStartWorld.rotation);
 
     if (isIdentity(state.dragParent))
@@ -685,7 +686,7 @@ namespace {
     }
 
     const glm::quat newLocalQuat = glm::inverse(state.dragParent.orientation) * newWorldQuat;
-    const glm::vec3 newLocalEuler = glm::degrees(glm::eulerAngles(newLocalQuat));
+    const glm::vec3 newLocalEuler = quatToEulerDegrees(newLocalQuat);
     local.rotation = gizmo::nearestEquivalentEuler(newLocalEuler, state.dragStartLocal.rotation);
     return local;
   }
