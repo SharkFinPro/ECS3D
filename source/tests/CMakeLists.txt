@@ -451,11 +451,15 @@ add_executable(${PROJECT_NAME}
   MeshContactTest.cpp
   MeshCutTest.cpp
   MeshFacesTest.cpp
+  MeshDropTest.cpp
   MeshFixtures.h
   MeshGeometry.h
   MeshPhysicsGroundTest.cpp
   MeshPhysicsLedgeTest.cpp
   MeshPhysicsTest.cpp
+  MeshOracleShapes.cpp
+  MeshOracleShapes.h
+  MeshOracleTest.cpp
   MeshSideContactTest.cpp
   MeshBodyTest.cpp
   MeshThrowTest.cpp

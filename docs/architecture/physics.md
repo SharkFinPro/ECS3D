@@ -621,19 +621,20 @@ large body, the inside of a bowl crossed at speed) has as many faces to look at.
 
 A fast body stops at a wall one triangle thick. The throws in
 [MeshThrowTest.cpp](../../source/tests/MeshThrowTest.cpp) hold bodies on a mesh inside the same places as on box
-colliders.
+colliders, and [MeshDropTest.cpp](../../source/tests/MeshDropTest.cpp) drops every shape against slabs.
 
-Limits against convex colliders: a body that rotation carries behind a face without its reference point crossing it is
-not pushed out; faces are met one at a time, so a few shallow poses in a hundred at a corner are pushed further than
-need be, most for a thin disc; a gap contact is a plane at one direction, so a fast body passing close by a rim, other
-than level with its face, can be slowed by it. A fast cylinder meeting a step as high as its middle can be left
-leaning on the edge, which box colliders do not do. A capsule moving 2 a tick is still thrown by lips of a hundredth
-or two, and hops at an edge of half a unit. The depths and heights of a level body and of a low lip are lengths in
-world units: they do not shrink with a small mesh, whose steps of that size are crossed. One box in sixty left across
-a seam uneven by 0.005 to 0.02 can stay awake. A body on rough ground takes one contact per differing face direction,
-each of which the solver pays for. Past a fixed budget of work, which only meshes piled on themselves reach, edges
-stay outer and triangles stay apart. Coordinates are floats: thousands of units from a mesh's own origin, T-junctions
-are matched to within rounding there.
+Limits, as [MeshOracleTest.cpp](../../source/tests/MeshOracleTest.cpp) measures them against convex colliders: a body
+that rotation carries behind a face without its reference point crossing it is not pushed out; faces are met one at a
+time, so a few shallow poses in a hundred at a corner are pushed further than need be, most for a thin disc; a gap
+contact is a plane at one direction, so a fast body passing close by a rim, other than level with its face, can be
+slowed by it. A fast cylinder meeting a step as high as its middle can be left leaning on the edge, which box
+colliders do not do. A capsule moving 2 a tick is still thrown by lips of a hundredth or two, and hops at an edge of
+half a unit. The depths and heights of a level body and of a low lip are lengths in world units: they do not shrink
+with a small mesh, whose steps of that size are crossed. One box in sixty left across a seam uneven by 0.005 to 0.02
+can stay awake. A body on rough ground takes one contact per differing face direction, each of which the solver pays
+for. Past a fixed budget of work, which only meshes piled on themselves reach, edges stay outer and triangles stay
+apart. Coordinates are floats: thousands of units from a mesh's own origin, T-junctions are matched to within rounding
+there.
 
 [MeshPhysicsLedgeTest.cpp](../../source/tests/MeshPhysicsLedgeTest.cpp) has a disabled benchmark: 200 mixed bodies on 100,000
 triangles, beside the same on a box floor.
