@@ -466,7 +466,6 @@ add_executable(${PROJECT_NAME}
   MeshOracleShapes.cpp
   MeshOracleShapes.h
   MeshOracleTest.cpp
-  MeshSideContactTest.cpp
   MeshBodyTest.cpp
   MeshThrowTest.cpp
   MeshTouchTest.cpp

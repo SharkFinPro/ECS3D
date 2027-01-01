@@ -609,9 +609,10 @@ whose reference point is in front of it or came through it in the tick's move. T
 - **One push for one overlap.** A touch is dropped when another's push already keeps the body clear of its face, which
   keeps a body over a trench or past a table's side from being thrown out through the wall.
 - **Points.** The body's side toward the direction, clipped to the face. A cylinder's or capsule's side that lies
-  square to the direction is a line, which also gives both ends of its stretch along an edge of the face: one end alone
-  turned a fast cylinder about it and threw it several units. Contacts within 5 degrees of each other become one of at most four spread points (a sphere keeps one). The deepest 8 are kept, then ordered by direction, so
-  that warm starting follows a contact as depths trade places.
+  square to the direction is a line, which also gives both ends of its stretch along an edge of the face: one end
+  alone turned a fast cylinder about it and threw it several units. Contacts within 5 degrees of each other become one
+  of at most four spread points (a sphere keeps one). The deepest 8 are kept, then ordered by direction, so that warm
+  starting follows a contact as depths trade places.
 
 **Cost.** A face is looked at once, and each touch is held against a bounded number of planes, so the work grows with
 the faces in reach. A body moving fast looks first at what is near, then at the rest of its reach, leaving out the
