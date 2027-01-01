@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include "AssetBroadcast.h"
 #include "AssetRemovalNote.h"
 #include "RecordEditsFixtures.h"
 #include "Replication.h"
@@ -10,9 +11,11 @@
 #include "objects/ObjectManager.h"
 #include "scenes/SceneManager.h"
 
+#include <Log.h>
 #include <Protocol.h>
 #include <nlohmann/json.hpp>
 #include <map>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -101,20 +104,28 @@ namespace {
       }
     }
 
+    // The server applies the message, and both views apply what it broadcasts back.
     void receive(const net::Message& message)
     {
       const auto& components = scene.componentRegistry;
-      for (auto* registry : { &scene.assetRegistry, &server, &view })
+      std::optional<net::Message> broadcast;
+      if (message.getType() == net::MessageType::removeAsset)
       {
-        if (message.getType() == net::MessageType::removeAsset)
-        {
-          EXPECT_TRUE(replication::applyRemoveAsset(*registry, scenes, replication::unpackRemoveAsset(message)));
-        }
-        else
-        {
-          EXPECT_TRUE(replication::applyAddAsset(*registry, scenes, components,
-                                                 replication::unpackAddAsset(message)));
-        }
+        const auto op = replication::unpackRemoveAsset(message);
+        broadcast = replication::removeAssetBroadcast(server, op);
+        EXPECT_TRUE(replication::applyRemoveAsset(server, scenes, op));
+      }
+      else
+      {
+        const auto asset = replication::unpackAddAsset(message);
+        EXPECT_TRUE(replication::applyAddAsset(server, scenes, components, asset));
+        broadcast = replication::addAssetBroadcast(server, scenes, asset);
+      }
+
+      ASSERT_TRUE(broadcast.has_value());
+      for (auto* registry : { &scene.assetRegistry, &view })
+      {
+        EXPECT_TRUE(replication::applyAssetBroadcast(*registry, scenes, components, *broadcast, LogCategory::editor));
       }
     }
 
