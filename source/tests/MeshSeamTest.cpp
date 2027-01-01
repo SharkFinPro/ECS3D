@@ -229,9 +229,19 @@ TEST(MeshSeam, ARaisedEdgeOfATwentiethIsClimbedAsOnBoxColliders)
     World meshes(strip(-40, 0));
     addMesh(meshes, slab);
 
-    const auto crossing = crossX(meshes, shape, speed);
+    const auto body = meshes.add(shape, { -12, shape == Shape::capsule ? 1.0f : 0.5f, 0.3f });
+    body.body->setVelocity({ speed, 0, 0 });
+    meshes.run(120);
 
-    // A body too slow to reach it stops short.
-    EXPECT_EQ(crossing.rise > 0.045f, crossing.end.x > 0.0f) << crossing.end.x << " rose " << crossing.rise;
+    // A body past the edge lies on top of the slab, however it has turned; one too slow stops short of it.
+    const auto bounds = body.collider->getBoundingBox();
+    if (body.position().x > 1.0f)
+    {
+      EXPECT_NEAR(bounds.minY, 0.05f, 0.01f);
+    }
+    else
+    {
+      EXPECT_LT(bounds.maxX, 0.01f);
+    }
   });
 }
