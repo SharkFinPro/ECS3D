@@ -45,6 +45,9 @@ public:
 
   [[nodiscard]] const std::set<int>& heldKeys() const { return m_held; }
 
+  // The editor commands since the last take, oldest first.
+  [[nodiscard]] std::vector<Command> takeEditorCommands();
+
   // The presses and releases since the last take, oldest first.
   [[nodiscard]] std::vector<KeyEvent> takeKeyEvents();
 
@@ -56,6 +59,7 @@ private:
   std::string m_failure;
   std::set<int> m_held;
   std::vector<KeyEvent> m_events;
+  std::vector<Command> m_editorCommands;
   int m_soundsExpected = 0;
   // Where each object `expect moved` names was when first seen.
   std::unordered_map<uuids::uuid, glm::vec3> m_firstPositions;

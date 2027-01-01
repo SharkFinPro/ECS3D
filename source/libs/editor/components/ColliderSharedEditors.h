@@ -27,7 +27,7 @@ bool colliderSurfaceEditor(const std::shared_ptr<Collider>& collider, const Slot
 // The "Render Collider" checkbox.
 bool colliderRenderGizmoEditor(const std::shared_ptr<Collider>& collider, const MixedFields& mixed);
 
-// The offset position, rotation and scale of a collider shaped by a model.
+// The offset position, rotation and scale of a collider shaped by a model: a convex or a static mesh.
 template <typename Shape>
 bool meshOffsetEditor(Shape& collider, const char* idLabel, const MixedFields& mixed);
 
