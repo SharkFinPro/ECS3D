@@ -12,6 +12,26 @@
 #include <utility>
 
 namespace {
+  bool displayKinematic(RigidBody& rigidBody, const MixedFields& mixed)
+  {
+    bool edited = false;
+    bool kinematic = rigidBody.isKinematic();
+
+    if (gc::accentCheckbox("Kinematic", &kinematic, mixed.contains("kinematic")))
+    {
+      rigidBody.setKinematic(kinematic);
+      edited = mixed.edited("kinematic");
+    }
+
+    if (ImGui::IsItemHovered())
+    {
+      ImGui::SetTooltip("Moved only by its velocities or by a script, never by forces or contacts. It pushes and\n"
+                        "carries other bodies as if infinitely heavy, as for a moving platform or a door.");
+    }
+
+    return edited;
+  }
+
   bool displayGravity(RigidBody& rigidBody, const MixedFields& mixed)
   {
     bool edited = false;
@@ -211,12 +231,17 @@ void registerRigidBodyEditor(ComponentEditor& componentEditor, const AssetRegist
 
     if (ComponentEditor::displayHeader(component))
     {
-      edited = displayGravity(*rigidBody, mixed);
+      edited = displayKinematic(*rigidBody, mixed);
       edited = displayFriction(*rigidBody, mixed, assetRegistry) || edited;
+
+      // The rest mean nothing to a kinematic body.
+      ImGui::BeginDisabled(rigidBody->isKinematic() && !mixed.contains("kinematic"));
+      edited = displayGravity(*rigidBody, mixed) || edited;
       edited = displayDamping(*rigidBody, mixed) || edited;
       edited = displayLocks(*rigidBody, mixed) || edited;
       edited = displayCenterOfMass(*rigidBody, mixed) || edited;
       edited = displayMass(*rigidBody, mixed) || edited;
+      ImGui::EndDisabled();
     }
 
     return edited;

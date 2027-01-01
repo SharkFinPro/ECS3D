@@ -117,7 +117,7 @@ meters-per-second velocity fields of the body scripts.
 
 Object script. Moves between its start position and start plus an offset (both in the parent's frame),
 pausing at each end with a timer, and can carry bodies standing on top of it. Warns on an object with a
-`RigidBody`: use it on a kinematic object.
+`RigidBody`: use it on an object without a `RigidBody`.
 
 | Label | Type | Default |
 |-------|------|---------|

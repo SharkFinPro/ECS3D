@@ -14,6 +14,7 @@ namespace {
     case ComponentType::SubComponentType_terrain:
       return gc::SecIcon::collider;
     case ComponentType::SubComponentType_convexMeshCollider:
+    case ComponentType::SubComponentType_staticMeshCollider:
       return gc::SecIcon::model;
     default:
       return hasRigidBody ? gc::SecIcon::rigidblock : gc::SecIcon::block;
