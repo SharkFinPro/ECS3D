@@ -2,6 +2,7 @@
 #include "AssetSlot.h"
 #include "ColliderSharedEditors.h"
 #include "ConvexHullFromModel.h"
+#include "StaticMeshColliderEditor.h"
 #include "../AssetDragDrop.h"
 #include "../ComponentEditor.h"
 #include "../GuiComponents.h"
@@ -303,6 +304,7 @@ void registerColliderEditors(ComponentEditor& componentEditor, std::shared_ptr<G
 {
   const SlotSources sources{ assetCache, assetRegistry };
   registerConvexMeshEditor(componentEditor, assetCache, assetRegistry);
+  registerStaticMeshColliderEditor(componentEditor, assetCache, assetRegistry);
   registerTerrainEditor(componentEditor, std::move(assetCache), terrainStore, std::move(drawSculpt),
                         std::move(drawMaterials));
 

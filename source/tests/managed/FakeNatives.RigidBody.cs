@@ -145,6 +145,17 @@ internal static unsafe class FakeRigidBodyNatives
   }
 
   [UnmanagedCallersOnly]
+  private static byte RigidBodyGetKinematic(IntPtr u)
+  {
+    Rec("RigidBody.getKinematic", u);
+    return Get<bool>("RigidBody.getKinematic") ? (byte)1 : (byte)0;
+  }
+
+  [UnmanagedCallersOnly]
+  private static void RigidBodySetKinematic(IntPtr u, byte kinematic) =>
+    Rec("RigidBody.setKinematic", u, kinematic);
+
+  [UnmanagedCallersOnly]
   private static void RigidBodySetCenterOfMass(IntPtr u, float x, float y, float z) =>
     Rec("RigidBody.setCenterOfMass", u, x, y, z);
 
@@ -177,6 +188,10 @@ internal static unsafe class FakeRigidBodyNatives
     setLockedRotation = &RigidBodySetLockedRotation,
     getCenterOfMass = &RigidBodyGetCenterOfMass,
     setCenterOfMass = &RigidBodySetCenterOfMass,
-    getWorldCenterOfMass = &RigidBodyGetWorldCenterOfMass
+    getWorldCenterOfMass = &RigidBodyGetWorldCenterOfMass,
+    getKinematic =
+      (delegate* unmanaged<IntPtr, bool>)(void*)(delegate* unmanaged<IntPtr, byte>)&RigidBodyGetKinematic,
+    setKinematic =
+      (delegate* unmanaged<IntPtr, bool, void>)(void*)(delegate* unmanaged<IntPtr, byte, void>)&RigidBodySetKinematic
   };
 }
