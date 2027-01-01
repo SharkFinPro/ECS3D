@@ -56,6 +56,24 @@ TriangleTree::TriangleTree(const std::span<const glm::vec3> positions, const std
     m_leafTriangles.push_back(t);
   }
 
+  build(boxes);
+}
+
+TriangleTree::TriangleTree(const std::span<const TriangleBox> boxes)
+{
+  for (uint32_t i = 0; i < boxes.size(); ++i)
+  {
+    if (boxes[i].min.x <= boxes[i].max.x)
+    {
+      m_leafTriangles.push_back(i);
+    }
+  }
+
+  build(boxes);
+}
+
+void TriangleTree::build(const std::span<const TriangleBox> boxes)
+{
   if (m_leafTriangles.empty())
   {
     return;
