@@ -51,7 +51,7 @@ Relative to the parent object.
 
 | Field | Type | Unit | Default | Notes |
 |-------|------|------|---------|-------|
-| `velocity` | 3 numbers | world units per tick | `[0, 0, 0]` | A tick is 1/50 s. |
+| `velocity` | 3 numbers | world units per tick | `[0, 0, 0]` | Of the center of mass. A tick is 1/50 s. |
 | `angularVelocity` | 3 numbers | degrees per second | `[0, 0, 0]` | About the world axes. |
 | `mass` | number | kg | `10` | |
 | `friction` | number | coefficient | `0.5` | |
@@ -61,6 +61,7 @@ Relative to the parent object.
 | `angularDamping` | number | per second | `0.5` | The same for spin. |
 | `lockedMovement` | [bool, bool, bool] | x, y, z | all `false` | World axes physics does not move the body along. |
 | `lockedRotation` | [bool, bool, bool] | x, y, z | all `false` | World axes physics does not turn the body about. |
+| `centerOfMass` | 3 numbers | object space | `[0, 0, 0]` | Where the weight acts and what the body turns about. Turns and scales with the object, like a collider's `position`. |
 
 ### ConstantMotion
 
@@ -207,8 +208,8 @@ index limits makes the project fail to load.
 ### StaticMesh
 
 The triangles of a model, for objects that never move: a rigid body on the same object is ignored. Bodies
-collide with the front of each triangle. Raycasts and sphere overlaps find it; box and capsule overlaps and shape casts
-do not.
+collide with the front of each triangle. Raycasts and shape casts meet the front of its triangles; overlaps find it
+from either side.
 
 | Field | Type | Unit | Default | Notes |
 |-------|------|------|---------|-------|

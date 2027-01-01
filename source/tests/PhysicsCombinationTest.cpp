@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include "CenterOfMass.h"
 #include "HingeJointFixtures.h"
 #include "PhysicsSystem.h"
 #include "PhysicsTestHelpers.h"
@@ -29,7 +30,7 @@ namespace {
     return part.object->getComponent<Collider>(ComponentType::collider);
   }
 
-  // Kinetic and height energy per unit mass.
+  // Kinetic and height energy per unit mass, about the center of mass.
   float energyOf(const Part& part)
   {
     const auto transform = transformOf(part.object);
@@ -49,7 +50,7 @@ namespace {
     }
 
     return 0.5f * glm::dot(velocity, velocity) + rotational +
-           9.81f * PhysicsSystem::unitsPerMeter * transform->getPosition().y;
+           9.81f * PhysicsSystem::unitsPerMeter * centerOfMass::worldOf(*part.body, *transform).y;
   }
 
   struct Tumble {
@@ -110,6 +111,22 @@ TEST(PhysicsCombination, ATumblingBouncyCubeGainsNoEnergyWithAnyAxisLocked)
       });
 
       // The tick's gravity not yet moved by shows as a few percent.
+      EXPECT_LT(gain, 0.08f);
+    }
+  }
+}
+
+TEST(PhysicsCombination, ABouncyBodyWithItsCenterOfMassOffItsMiddleGainsNoEnergy)
+{
+  for (const glm::vec3 offset : { glm::vec3(0.6f, 0, 0), glm::vec3(0, 0.8f, 0), glm::vec3(-0.5f, -0.5f, 0.5f) })
+  {
+    for (const auto& tumble : tumbles)
+    {
+      SCOPED_TRACE(testing::Message() << offset.x << ' ' << offset.y << ' ' << offset.z << ' ' << tumble.tilt << ' '
+                                      << tumble.roll << ' ' << tumble.height << ' ' << tumble.spin);
+      const float gain =
+        mostEnergyGained(tumble, [&offset](const Part& box) { box.body->setCenterOfMass(offset); });
+
       EXPECT_LT(gain, 0.08f);
     }
   }

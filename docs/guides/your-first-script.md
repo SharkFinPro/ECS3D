@@ -73,7 +73,8 @@ Every `ScriptBase` has these members:
 
 - `transform`: position, rotation and scale, each in two spaces, and `move(x, y, z)`. See
   [World and local values](#world-and-local-values).
-- `rigidBody`: `getVelocity()`, `setVelocity(...)`, `applyForce(force, position, ForceMode)`, `isFalling()`
+- `rigidBody`: `getVelocity()`, `setVelocity(...)`, `applyForce(force, position, ForceMode)`, `isFalling()`,
+  `getWorldCenterOfMass()` (a force applied there does not turn the body)
   and more. Velocities are in meters per second, and the `ForceMode`s say their units: `Force` is newtons,
   `Acceleration` is meters per second squared, `Impulse` is newton-seconds and `VelocityChange` is meters per
   second. A meter is 5 world units. A script written for the older per-tick velocity API (including a project-local
@@ -172,8 +173,8 @@ To reach other objects, use `World`:
   radius and full height, and rotations are in degrees.
 - All of these queries ignore trigger colliders unless you pass `includeTriggers: true`, and take a `layerMask`.
   Inside a script, the plain names (`raycast`, `sphereCast`, `overlapBox` and the rest) also skip your own object.
-- A Static Mesh Collider is met by rays (from the front of its triangles only) and by `overlapSphere`. Shape casts
-  and box and capsule overlaps do not find it yet.
+- A Static Mesh Collider is met by rays and shape casts from the front of its triangles only, and found by overlaps
+  from either side.
 - `World.tryGetPostProcessing(uuid, out PostProcessing post)` reaches an object's Post Processing component, with a
   get and set for each of its settings, such as `post.setExposureEv(-2f)` or `post.setToneMap(ToneMap.AcesFitted)`.
   Numbers are kept inside their ranges. Each tick that changes a value, such as an exposure fade, sends one component

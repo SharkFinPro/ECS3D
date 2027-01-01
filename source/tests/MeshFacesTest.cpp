@@ -58,7 +58,8 @@ namespace {
     if (depth > 0 && engine() % 4 == 0)
     {
       const float middle = side / 2;
-      for (const auto& offset : { glm::vec3(0), glm::vec3(middle, 0, 0), glm::vec3(0, 0, middle), glm::vec3(middle, 0, middle) })
+      for (const auto& offset : { glm::vec3(0), glm::vec3(middle, 0, 0), glm::vec3(0, 0, middle),
+                                  glm::vec3(middle, 0, middle) })
       {
         cutCell(g, engine, low + offset, middle, depth - 1);
       }

@@ -98,8 +98,8 @@ namespace meshContactFixtures {
              { 0, 1, 2, 2, 1, 3, 1, 0, 4, 1, 4, 5 } };
   }
 
-  inline void expectOneContact(const std::vector<collisions::Contact>& contacts, const glm::vec3& normal, const float overlap,
-                        const std::string& what)
+  inline void expectOneContact(const std::vector<collisions::Contact>& contacts, const glm::vec3& normal,
+                               const float overlap, const std::string& what)
   {
     ASSERT_EQ(contacts.size(), 1u) << what;
     fixtures::expectNear("normal", contacts[0].normal(), normal, tolerance);
