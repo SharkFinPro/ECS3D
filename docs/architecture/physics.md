@@ -593,6 +593,9 @@ whose reference point is in front of it or came through it in the tick's move. T
   nothing catches on a floor.
 - **Apart.** The direction to the nearest point. For a fast body it is the one of the separating directions that the
   move closes last, where the two will meet, so a body is not held off a ledge it goes past.
+- **Level with a rim.** A mesh knows nothing of what lies beside it. A body sliding at a face from beside it, its
+  lowest point no more than 0.02 under the face's plane (and 5 degrees more of slope further out) and coming down on it
+  no steeper than that, is held by the face and not by its rim, so flush or nearly flush meshes are crossed as one.
 - **Overlapping.** The shortest way off the face that its edges allow. The depth is measured along that direction. A
   body whose reference point came through the face is pushed back along the face's normal, however small the face.
 - **One push for one overlap.** A touch is dropped when another's push already keeps the body clear of its face, which
@@ -611,7 +614,8 @@ A fast body stops at a wall one triangle thick.
 Limits against convex colliders: a body
 that rotation carries behind a face without its reference point crossing it is not pushed out; faces are met one at a
 time, so a few shallow poses in a hundred at a corner are pushed further than need be, most for a thin disc; a gap
-contact is a plane at one direction, so a fast body passing close by a rim can be slowed by it. A body on rough ground
+contact is a plane at one direction, so a fast body passing close by a rim, other than level with its face, can be
+slowed by it. A body on rough ground
 takes one contact per differing face direction, each of which the solver pays for. Past a fixed budget of work, which
 only meshes piled on themselves reach, edges stay outer and triangles stay apart. Coordinates are floats: thousands of
 units from a mesh's own origin, T-junctions are matched to within rounding there.
