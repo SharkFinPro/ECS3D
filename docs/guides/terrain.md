@@ -109,6 +109,9 @@ swatches under the tool buttons pick it too. Smooth and Subtract do not use it.
 
 - Each material is a Color or a Texture. For Color, click the swatch to pick a color. For Texture, drag a texture
   from the Assets panel onto the Albedo slot. Either kind has a Specular slot that takes a specular map.
+- Drag a physics material onto the Material slot to give that ground its own friction and bounciness. Without one, the
+  ground has no friction of its own, so the other side's applies. Terrain has no bounciness setting either, so only the
+  other side bounces. See [Editor Basics](editor-basics.md#physics-materials).
 - Add material appends one (named "Material N") and selects it. A terrain holds at most 16 materials. Type in the
   name field to rename the selected one.
 - Move up and Move down reorder the selected material. Painted ground keeps its look when the order changes.
