@@ -31,7 +31,8 @@ the world axes, so `ProjectSerializer` converts them as it loads, in scenes and 
 A file below version 2 holds light values for display-space lighting, and the renderer lights in linear space, so
 `LightingMigration` rewrites light strengths, fog density, exposure and the bloom threshold the same way, to values
 fitted so a scene looks as it did. A prefab's ranged lights take the largest sun ambient of any scene. Negative or
-non-finite values are kept, except a negative exposure, which converts. The file changes on the next save.
+non-finite values are kept, except a negative exposure, which converts. The file changes on the next save. Values a
+project's own scripts set are not converted, nor are a user's own exposure and bloom preferences.
 A newer version is not refused. The wire snapshot and undo data are never converted.
 
 `ECS3DServer --check-project` (`ProjectChecker` in `ECS3DData`, `ProjectCheckCommand` in the server) reports

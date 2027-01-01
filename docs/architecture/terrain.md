@@ -57,7 +57,7 @@ The record never carries data.
 
 **[TerrainStore](../../source/libs/data/terrain/TerrainStore.h)** holds each terrain's volume and
 `TerrainDescription`: voxel size, material palette (`TerrainMaterial`: name, albedo texture uuid, specular texture
-uuid, a linear RGB `color` drawn when the albedo is nil and a physics material uuid,
+uuid, an sRGB `color` drawn when the albedo is nil and a physics material uuid,
 [physics.md](physics.md#physics-materials)) and the `chunkCount` a snapshot announced. The palette
 holds at most `maxPaletteSize` (16, the renderer's limit) entries, names at most `maxMaterialNameLength` (256) bytes.
 

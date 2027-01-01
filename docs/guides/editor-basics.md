@@ -199,9 +199,8 @@ Starting values, computed from the formula:
 | Street lamp | 3 m (15 units) | 40 | 100 | 0.43 |
 
 For another distance, pick Diffuse as the strength you want divided by the falloff. Specular at about half of
-Diffuse is a reasonable start. The Inspector's Diffuse and Specular sliders go to 100 on a point or spot light
-with a Range, to 4 on a directional light, and to 1 otherwise. The Ambient slider goes to 1 and is logarithmic,
-since small values show a lot.
+Diffuse is a reasonable start. The Inspector's Diffuse and Specular sliders go to 150 on a point or spot light
+with a Range and to 4 otherwise. The Ambient slider goes to 1 and is logarithmic, since small values show a lot.
 
 Range is where the light ends: at that distance and beyond it adds nothing, Ambient included. It is not a
 brightness control. Raising it widens the lit area but barely changes the light close by, because the fade
