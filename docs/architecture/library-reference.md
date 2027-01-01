@@ -250,11 +250,17 @@ viewer. Every entry is redone when the cache was rebuilt, a journal overflowed o
 repeats, or the asset cache's reset count, the scene preview, the viewer, the scene view mask or the highlighted objects
 changed. The first pass, on the renderer's job pool (`vke::parallelRanges`), works out an entry's views and gives a
 render object that needs no resolving its transform and surface. The second, on the calling thread, brings the array of
-model submissions, in entry order (`SubmissionBatch.h`), up to date; the whole array goes to
-`Renderer3D::renderObjects` in one call on each frame it runs. The second pass does more than submit only for an entry that
+model submissions, in entry order (`SubmissionBatch.h`), up to date. The second pass does more than submit only for an entry that
 repeats a uuid, has a model to resolve, a light or a terrain, a collider gizmo to draw or release, or is selected.
 Entries that repeat another's uuid, and so share its render object, are prepared after the workers and take the render
 object only in the second pass, as an entry before them may rebuild it.
+
+`RetainedSubmissions.h` splits those submissions between a `vke::ObjectBatch`, which the renderer keeps and visits at
+no cost while its objects hold still, and a tail given to `Renderer3D::renderObjects` on each frame. An edit of the
+batch has the renderer build its kept lists again, so a submission with a new object or view mask joins the tail, and
+the whole tail moves to the batch in one `add` once nothing has joined it for 30 frames, or at once when it holds more
+than 256 and a quarter of the batch. Moving or restyling an object is no edit, as `RenderObject`'s setters tell the
+renderer. While the scene repeats a uuid the batch is empty and every submission goes to `renderObjects`.
 
 A scene's models and textures load over several frames. Before resolving, `GpuAssetCache::advanceLoads` has the job
 pool read the files of new models (`ModelPreload.h` picks them, `BackgroundReads.h` holds them; a job never touches

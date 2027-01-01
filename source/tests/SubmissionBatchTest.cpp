@@ -185,6 +185,44 @@ TEST(SubmissionBatchTest, AGatherOfSomeEntriesPatchesAndRebuilds)
   EXPECT_EQ(gathered.visits, std::vector<std::size_t>{ 2 });
 }
 
+TEST(SubmissionBatchTest, ReportsARebuildOrThePlacesThatHoldSomethingElse)
+{
+  std::vector<FakeRenderObject> objects(3);
+
+  Gathered gathered;
+  gathered.gatherAll({ ordinary(objects[0], 1u), ordinary(objects[1], 1u) }, {});
+
+  const auto built = gathered.batch.takeChanges();
+  EXPECT_TRUE(built.rebuilt);
+  EXPECT_TRUE(built.patched.empty());
+
+  const auto gather = [&gathered](const std::vector<uint32_t>& indices) {
+    gathered.batch.gather(std::span{ gathered.entries }, indices, gathered.visit({}));
+    return gathered.batch.takeChanges();
+  };
+
+  const auto equal = gather({ 0, 1 });
+  EXPECT_FALSE(equal.rebuilt);
+  EXPECT_TRUE(equal.patched.empty());
+
+  gathered.entries[1] = ordinary(objects[2], 1u);
+  const auto replaced = gather({ 0, 1 });
+  EXPECT_FALSE(replaced.rebuilt);
+  EXPECT_EQ(std::vector<uint32_t>(replaced.patched.begin(), replaced.patched.end()), std::vector<uint32_t>{ 1 });
+
+  gathered.entries[0] = ordinary(objects[0], 2u);
+  const auto masked = gather({ 0 });
+  EXPECT_FALSE(masked.rebuilt);
+  EXPECT_EQ(std::vector<uint32_t>(masked.patched.begin(), masked.patched.end()), std::vector<uint32_t>{ 0 });
+
+  gathered.entries[0] = Entry{};
+  EXPECT_TRUE(gather({ 0 }).rebuilt);
+
+  const auto quiet = gather({});
+  EXPECT_FALSE(quiet.rebuilt);
+  EXPECT_TRUE(quiet.patched.empty());
+}
+
 namespace {
   // Entries that change at random from frame to frame, kept in a batch the way RenderSystem keeps one.
   class ChangingScene {
