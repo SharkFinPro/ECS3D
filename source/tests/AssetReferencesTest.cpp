@@ -9,8 +9,10 @@
 #include <objects/components/ModelRenderer.h>
 #include <objects/components/Script.h>
 #include <objects/components/collisions/ConvexMeshCollider.h>
+#include <objects/components/collisions/Terrain.h>
 #include <scenes/SceneAsset.h>
 #include <scenes/SceneManager.h>
+#include <terrain/TerrainStore.h>
 
 #include <nlohmann/json.hpp>
 
@@ -294,4 +296,28 @@ TEST_F(AssetReferencesTest, CountsEachSceneScriptHoldingTheAsset)
   EXPECT_EQ(count(modelUUID), 2);
   EXPECT_EQ(count(textureUUID), 1);
   EXPECT_EQ(count(unusedUUID), 0);
+}
+
+TEST_F(AssetReferencesTest, CountsAnObjectWhoseTerrainPaletteNamesTheMaterial)
+{
+  const auto terrainUUID = uuidFrom("55555555-5555-5555-5555-555555555555");
+  const auto materialUUID = uuidFrom("66666666-6666-6666-6666-666666666666");
+
+  terrain::TerrainDescription description;
+  description.uuid = terrainUUID;
+  description.voxelSize = 1.0f;
+  description.palette = { { .name = "Plain" }, { .name = "Ice", .physicsMaterial = materialUUID } };
+  terrain::TerrainStore store;
+  ASSERT_NE(store.create(description), nullptr);
+
+  const auto scene = addScene("11111111-1111-1111-1111-111111111111", "Scene");
+  auto ground = std::make_shared<Object>("Ground");
+  auto component = std::make_shared<Terrain>();
+  component->setTerrainUUID(terrainUUID);
+  ground->addComponent(component);
+  scene->getObjectManager()->addObject(ground);
+
+  EXPECT_EQ(countAssetReferences(m_sceneManager, m_assetRegistry, materialUUID, &store), 1);
+  EXPECT_EQ(countAssetReferences(m_sceneManager, m_assetRegistry, unusedUUID, &store), 0);
+  EXPECT_EQ(countAssetReferences(m_sceneManager, m_assetRegistry, materialUUID), 0);
 }

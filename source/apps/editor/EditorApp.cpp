@@ -346,6 +346,7 @@ void EditorApp::setupInspectorPanel()
     onMultiEditCommitted(std::move(commands));
   });
   m_inspectorPanel->setGestureEndedCallback([this] { m_saveUI->endUncommittedEdit(); });
+  m_inspectorPanel->setEditHeldCallback([this] { m_saveUI->beginUncommittedEdit(); });
   m_inspectorPanel->setSceneEditCallback([this](const nlohmann::json& edit) { onSceneEdit(edit); });
   m_inspectorPanel->setLoadSceneCallback([this](const uuids::uuid& sceneUUID) { onLoadScene(sceneUUID); });
   m_inspectorPanel->setRenameAssetCallback([this](const uuids::uuid& assetUUID, const std::string& displayName) {
@@ -353,11 +354,15 @@ void EditorApp::setupInspectorPanel()
   });
   m_inspectorPanel->setRemoveAssetCallback([this](const uuids::uuid& assetUUID) { onRemoveAsset(assetUUID); });
   m_inspectorPanel->setAssetReferenceCountCallback([this](const uuids::uuid& assetUUID) {
-    return countAssetReferences(*m_sceneManager, *m_assetRegistry, assetUUID);
+    return countAssetReferences(*m_sceneManager, *m_assetRegistry, assetUUID, m_terrainStore.get());
   });
   m_inspectorPanel->setUpdatePrefabBodyCallback([this](const uuids::uuid& assetUUID, const std::string& name,
                                                        const std::string& body) {
     onUpdatePrefabBody(assetUUID, name, body);
+  });
+  m_inspectorPanel->setPhysicsMaterialCallback([this](const uuids::uuid& assetUUID, const std::string& name,
+                                                      const std::string& body) {
+    onUpdatePhysicsMaterial(assetUUID, name, body);
   });
   m_inspectorPanel->setParticleEffectCallbacks(
     [this](const uuids::uuid& assetUUID, const std::string& name, const std::string& body) {
@@ -737,7 +742,7 @@ void EditorApp::createRenderer()
 void EditorApp::registerEditors()
 {
   registerTransformEditor(*m_componentEditor);
-  registerRigidBodyEditor(*m_componentEditor);
+  registerRigidBodyEditor(*m_componentEditor, m_assetRegistry.get());
   registerModelRendererEditor(*m_componentEditor, m_assetCache, m_assetRegistry.get());
   registerLightRendererEditor(*m_componentEditor);
   registerColliderEditors(*m_componentEditor, m_assetCache, m_assetRegistry.get(), m_terrainStore.get(),

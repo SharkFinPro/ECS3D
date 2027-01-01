@@ -85,6 +85,20 @@ namespace {
     return std::filesystem::exists(file);
   }
 
+  // Windows shows a renamed file a moment before it lets another process read it.
+  [[nodiscard]] std::string contentsOnceReadable(const std::filesystem::path& file)
+  {
+    const auto deadline = std::chrono::steady_clock::now() + 30s;
+    std::string text = contentsOf(file);
+    while (text.empty() && std::chrono::steady_clock::now() < deadline)
+    {
+      std::this_thread::sleep_for(20ms);
+      text = contentsOf(file);
+    }
+
+    return text;
+  }
+
   void removeFile(const std::filesystem::path& file)
   {
     std::error_code ignored;
@@ -188,7 +202,7 @@ TEST(ServerProcess, StopLetsAChildFinishOnceItsInputEnds)
   process.stop(30s);
 
   ASSERT_TRUE(std::filesystem::exists(report));
-  const std::string text = contentsOf(report);
+  const std::string text = contentsOnceReadable(report);
   const auto newline = text.find('\n');
   EXPECT_EQ(text.substr(0, newline), "s3cret-token");
   const std::string commandLine = text.substr(newline + 1);
@@ -228,8 +242,9 @@ TEST(ServerProcess, StopEndsAChildThatIgnoresTheEndOfItsInput)
   net::ServerProcess process;
   ASSERT_TRUE(launchChild(process, "HoldsWhenAsked"));
   setVariable(holdVariable, "");
-  ASSERT_TRUE(appears(held));
-  const auto pid = std::stoul(contentsOf(held));
+  const std::string heldBy = contentsOnceReadable(held);
+  ASSERT_FALSE(heldBy.empty());
+  const auto pid = std::stoul(heldBy);
 #if defined(_WIN32)
   const HANDLE child = OpenProcess(SYNCHRONIZE, FALSE, static_cast<DWORD>(pid));
   ASSERT_NE(child, nullptr);

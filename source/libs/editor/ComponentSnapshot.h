@@ -26,4 +26,8 @@ private:
   bool m_holdsStaticMesh = false;
 };
 
+// Whether a gesture on the component is sent once, when it ends, rather than every frame: an edit carries the whole
+// component, which with a mesh can be megabytes.
+[[nodiscard]] bool isSentOnce(const Component& component);
+
 #endif //COMPONENTSNAPSHOT_H
