@@ -548,7 +548,8 @@ void AssetRegistry::pack(net::Message& message) const
     }
   }
 
-  std::ranges::partition(records, [](const AssetRecord* record) { return record->type != AssetType::AnimationClip; });
+  std::partition(records.begin(), records.end(),
+                 [](const AssetRecord* record) { return record->type != AssetType::AnimationClip; });
 
   message.write(static_cast<uint32_t>(records.size()));
   for (const auto* record : records)

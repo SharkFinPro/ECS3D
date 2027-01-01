@@ -1,4 +1,5 @@
 #include "AnimationAssets.h"
+#include "AssetRecordValidation.h"
 #include "AssetRegistry.h"
 #include "../animation/AnimationCodec.h"
 #include <nlohmann/json.hpp>
@@ -48,6 +49,12 @@ namespace {
     if (record.path != key)
     {
       return "its name is not the key of its body";
+    }
+
+    // An addAsset with a longer one is refused, so the record could be saved but not sent or restored by an undo.
+    if (key.size() > maxAssetNameLength)
+    {
+      return "its name is longer than " + std::to_string(maxAssetNameLength) + " bytes";
     }
 
     return std::nullopt;

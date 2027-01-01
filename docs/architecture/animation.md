@@ -78,7 +78,8 @@ A skeleton and a clip are body-carrying assets (`AssetType::Skeleton`, `AssetTyp
 - **Bodies** are the codec's JSON ([File format](#file-format)) plus `"model"` for a skeleton and `"skeleton"` for a
   clip.
 - **A record is refused** (`animationRecordProblem`) when its body or codec fails, the owner uuid is missing or nil, a
-  clip has no name or its skeleton is not registered, or its uuid or key is not the derived one. The registry, the add
+  clip has no name or its skeleton is not registered, or its uuid or key is not the derived one. So is a clip
+  name too long for an `addAsset` (the key is at most `maxAssetNameLength` bytes). The registry, the add
   from an editor and the project checker all ask it. A skeleton whose model has no record is fine.
 - So a clip must be registered after its skeleton: a project load and a snapshot take skeletons first.
 - **The registry keeps what it parsed** (`AssetRegistry::skeleton` and `animationClip`), so reading one parses nothing.

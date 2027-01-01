@@ -9,6 +9,7 @@
 #include "Replication.h"
 #include "animation/AnimationCodec.h"
 #include "assets/AnimationAssets.h"
+#include "assets/AssetRecordValidation.h"
 #include "assets/AssetRegistry.h"
 #include "edits/AssetWireType.h"
 #include "edits/EditHistory.h"
@@ -222,6 +223,16 @@ TEST(AnimationAssets, AnUnusableRecordIsRefusedWithItsReason)
     registry.registerAsset(good);
     EXPECT_EQ(registry.getAssets().size(), before + 1);
   }
+}
+
+TEST(AnimationAssets, AClipNameMayBeAsLongAsAnAddCanCarry)
+{
+  auto registry = rig();
+  const auto keyLength = makeClipRecord(model(), clipNamed("")).path.size();
+  const std::string longest(maxAssetNameLength - keyLength, 'a');
+
+  EXPECT_FALSE(animationRecordProblem(registry, makeClipRecord(model(), clipNamed(longest))).has_value());
+  EXPECT_TRUE(animationRecordProblem(registry, makeClipRecord(model(), clipNamed(longest + "a"))).has_value());
 }
 
 TEST(AnimationAssets, ABodyReplacedInPlaceUpdatesTheParsedClipAndARefusedOneDoesNot)
