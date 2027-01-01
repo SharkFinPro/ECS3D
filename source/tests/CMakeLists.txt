@@ -207,6 +207,7 @@ add_executable(${PROJECT_NAME}
   ShapeQueryTest.cpp
   ColliderWorldTransformTest.cpp
   StaticMeshColliderTest.cpp
+  StaticMeshInspectorTest.cpp
   StaticMeshQueryTest.cpp
   StaticMeshSphereQueryTest.cpp
   StaticMeshShapeQueryTest.cpp
@@ -521,6 +522,8 @@ add_executable(${PROJECT_NAME}
   PhysicsFrictionHoldTest.cpp
   PhysicsMaterialAssetTest.cpp
   PhysicsMaterialContactTest.cpp
+  PhysicsMaterialEditsTest.cpp
+  PhysicsMaterialUseTest.cpp
   DefaultParticlesTest.cpp
   DefaultProjectTest.cpp
   EmptyTemplateTest.cpp

@@ -112,6 +112,7 @@ add_library(${PROJECT_NAME}
   UndoRequestGate.h
   EditorConnectionState.h
   PlayControls.h
+  SceneControlRequest.h
   SceneStatusLayout.h
   EditorTitleBarLayout.h
   DockLayoutFit.h
@@ -150,6 +151,8 @@ add_library(${PROJECT_NAME}
   ScenePreviewControl.h
   AssetNaming.h
   AssetCreateFlow.h
+  PhysicsMaterialEdits.h
+  PhysicsMaterialUse.h
   ModelImportCheck.h
   ModelMeshWarnings.cpp
   ModelMeshWarnings.h
