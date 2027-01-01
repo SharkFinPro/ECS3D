@@ -446,6 +446,7 @@ add_executable(${PROJECT_NAME}
   TerrainContactTest.cpp
   MeshFacesTest.cpp
   MeshGeometry.h
+  MeshBodyTest.cpp
   TerrainCreateFlowTest.cpp
   TerrainCreateHeightmapTest.cpp
   TerrainCreateTestHelpers.h

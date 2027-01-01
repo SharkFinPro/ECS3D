@@ -59,13 +59,13 @@ namespace {
     return matches(text, std::regex(R"rx(mixed\.(?:edited|picked)\("(\w+)")rx"));
   }
 
-  // Whether naming one of `named` also carries `key`, as a hull's source model carries its vertices.
+  // Whether naming one of `named` also carries `key`, as a source model carries its hull or mesh.
   bool isCarried(const std::string& key, const std::set<std::string>& named)
   {
-    const nlohmann::json hull{ { "vertices", 0 }, { "indices", 0 }, { "sourceModel", 0 } };
+    const nlohmann::json geometry{ { "vertices", 0 }, { "indices", 0 }, { "mesh", 0 }, { "sourceModel", 0 } };
 
     return std::ranges::any_of(named, [&](const std::string& name) {
-      const auto linked = componentFieldDelta::withLinkedKeys({ name }, hull);
+      const auto linked = componentFieldDelta::withLinkedKeys({ name }, geometry);
       return std::ranges::find(linked, key) != linked.end();
     });
   }
@@ -112,7 +112,7 @@ TEST(MixedFieldNaming, EveryNamedKeyIsOneSomeComponentSerializes)
   for (const auto* type : { "Transform", "RigidBody", "ModelRenderer", "LightRenderer", "Box", "Sphere", "Capsule",
                             "Cylinder", "ConvexMesh", "Terrain", "PlayerController", "Camera", "HingeJoint",
                             "ParticleEmitter", "AudioSource", "AudioListener", "ConstantMotion", "Environment",
-                            "PostProcessing" })
+                            "PostProcessing", "StaticMesh" })
   {
     const auto component = scene.componentRegistry->create(type);
     ASSERT_NE(component, nullptr) << type;
