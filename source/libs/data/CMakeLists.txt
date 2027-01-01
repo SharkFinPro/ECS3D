@@ -74,6 +74,11 @@ add_library(${PROJECT_NAME}
   TransformWire.h
   WireTypes.h
   WorldUnits.h
+  animation/AnimationClip.cpp
+  animation/AnimationClip.h
+  animation/BoneTransform.h
+  animation/Skeleton.cpp
+  animation/Skeleton.h
   assets/AssetRecordValidation.cpp
   assets/AssetRecordValidation.h
   assets/AssetRegistry.cpp

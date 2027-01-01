@@ -106,6 +106,9 @@ add_executable(${PROJECT_NAME}
   CameraSelectionTest.cpp
   FixedJointTest.cpp
   ParticleEffectTest.cpp
+  SkeletonTest.cpp
+  AnimationClipTest.cpp
+  BoneTransformTest.cpp
   HingeJointCartTest.cpp
   HingeJointFixtures.h
   KinematicFixtures.h

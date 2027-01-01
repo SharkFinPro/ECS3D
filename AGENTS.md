@@ -131,6 +131,7 @@ Each design note is the single home for its topic. A folder's `AGENTS.md` loads 
 | Terrain | the terrain volume, its files, terrain messages, terrain collision or the terrain editing mode | [terrain.md](docs/architecture/terrain.md) |
 | Audio | `ECS3DAudio` | [audio.md](docs/architecture/audio.md) |
 | Particles | an effect body, the emitter component, playback, the render bridge or effect lifetime | [particles.md](docs/architecture/particles.md) |
+| Animation | a skeleton, a clip or a bone transform | [animation.md](docs/architecture/animation.md) |
 | Physics and collision | response, friction, resting, the narrow phase, inertia, hulls | [physics.md](docs/architecture/physics.md) |
 | Editor library | inspector, selection, asset panel, settings, save/load | [editor.md](docs/architecture/editor.md) |
 | Undo and redo | an edit kind, `EditHistory`, an editor mutation path | [undo-redo.md](docs/architecture/undo-redo.md) |
