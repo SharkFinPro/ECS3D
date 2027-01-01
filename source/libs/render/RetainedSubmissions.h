@@ -315,19 +315,11 @@ private:
     for (const auto index : m_newcomers)
     {
       const auto& submission = submissions[index];
-      const auto same = std::ranges::equal_range(m_leftovers, static_cast<const Object*>(submission.object),
-                                                 std::ranges::less{}, &Leftover::object);
-      survived = survived || !same.empty();
 
-      // Each is given out once, so an object submitted twice does not share an entry.
-      const auto found = std::ranges::find_if(same, [this, &submission](const Leftover& leftover) {
-        return !leftover.taken && holds(m_places[leftover.place], submission);
-      });
-
-      if (found != same.end())
+      if (auto* leftover = findLeftover(submission, survived))
       {
-        found->taken = true;
-        m_next[index] = m_places[found->place];
+        leftover->taken = true;
+        m_next[index] = m_places[leftover->place];
       }
       else
       {
@@ -346,6 +338,26 @@ private:
     }
 
     return survived;
+  }
+
+  // The leftover place to give to the submission, or null. Each is given out once, so an object submitted twice does
+  // not share an entry. Sets survived if its object is among the leftovers at all. m_leftovers is sorted by object.
+  [[nodiscard]] Leftover* findLeftover(const Submission& submission, bool& survived)
+  {
+    const Object* object = submission.object;
+
+    for (auto it = std::ranges::lower_bound(m_leftovers, object, std::ranges::less{}, &Leftover::object);
+         it != m_leftovers.end() && it->object == object; ++it)
+    {
+      survived = true;
+
+      if (!it->taken && holds(m_places[it->place], submission))
+      {
+        return &*it;
+      }
+    }
+
+    return nullptr;
   }
 
   void listTail(const std::span<const Submission> submissions)

@@ -623,6 +623,8 @@ add_executable(${PROJECT_NAME}
   MissingAssetFallbackTest.cpp
   RenderComponentsTest.cpp
   RenderSceneCacheTest.cpp
+  RetainedSubmissionsFixtures.h
+  RetainedSubmissionsRandomTest.cpp
   RetainedSubmissionsTest.cpp
   LiveObjectTrackerTest.cpp
   SubmissionBatchTest.cpp
