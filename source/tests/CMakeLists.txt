@@ -209,10 +209,11 @@ add_executable(${PROJECT_NAME}
   StaticMeshColliderTest.cpp
   StaticMeshInspectorTest.cpp
   StaticMeshQueryTest.cpp
+  StaticMeshQueryTestHelpers.h
+  StaticMeshRebuildTest.cpp
   StaticMeshSphereQueryTest.cpp
   StaticMeshShapeQueryTest.cpp
   StaticMeshShapeRandomTest.cpp
-  StaticMeshQueryTestHelpers.h
   StoredComponentTest.cpp
   TriangleMeshTest.cpp
   TransformHierarchyTest.cpp
@@ -443,6 +444,8 @@ add_executable(${PROJECT_NAME}
   TerrainCodecTest.cpp
   TerrainComponentTest.cpp
   TerrainContactTest.cpp
+  MeshFacesTest.cpp
+  MeshGeometry.h
   TerrainCreateFlowTest.cpp
   TerrainCreateHeightmapTest.cpp
   TerrainCreateTestHelpers.h
