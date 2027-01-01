@@ -3,6 +3,7 @@
 #include "RecordTerrainEdits.h"
 #include "AssetWireType.h"
 #include "Replication.h"
+#include "assets/AnimationAssets.h"
 #include "assets/AssetRecordValidation.h"
 #include "assets/AssetRegistry.h"
 #include "objects/Object.h"
@@ -753,6 +754,36 @@ std::optional<EditCommand> commandForRemoveAsset(const nlohmann::json& op, const
 
   return EditCommand::removeAsset(assetUUID.value(), record->type, record->path, record->className,
                                   record->body, record->displayName, std::nullopt, record->skeleton);
+}
+
+AssetRemoval assetRemoval(const uuids::uuid& asset, const AssetRegistry& view, const SceneManager& sceneManager,
+                          const terrain::TerrainStore* terrains)
+{
+  auto assets = assetsRemovedWith(view, asset);
+  assets.push_back(asset);
+
+  AssetRemoval removal;
+  bool recordable = true;
+  for (const auto& uuid : assets)
+  {
+    removal.ops.push_back(replication::buildRemoveAsset(uuid));
+
+    if (auto command = commandForRemoveAsset(removal.ops.back(), view, sceneManager, terrains))
+    {
+      removal.commands.push_back(std::move(*command));
+    }
+    else
+    {
+      recordable = false;
+    }
+  }
+
+  if (!recordable)
+  {
+    removal.commands.clear();
+  }
+
+  return removal;
 }
 
 }

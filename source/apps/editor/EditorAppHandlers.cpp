@@ -269,12 +269,10 @@ void EditorApp::onRenameAsset(const uuids::uuid& assetUUID, const std::string& d
   }
 }
 
-// Delete an asset: same local-apply-then-send shape. References dangle (lookups null-tolerate a missing
-// uuid). A scene the project cannot spare (the active or only one) is refused locally, so nothing is sent.
+// Delete an asset and what goes with it: same local-apply-then-send shape. References dangle (lookups null-tolerate
+// a missing uuid). A scene the project cannot spare (the active or only one) is refused locally, so nothing is sent.
 void EditorApp::onRemoveAsset(const uuids::uuid& assetUUID)
 {
-  const auto op = replication::buildRemoveAsset(assetUUID);
-
   // The editor's SceneManager does not track the run status, so the play gate is checked here; the server
   // enforces it through SceneManager::removeScene.
   const auto* record = m_assetRegistry->getByUUID(assetUUID);
@@ -284,19 +282,22 @@ void EditorApp::onRemoveAsset(const uuids::uuid& assetUUID)
     return;
   }
 
-  auto command = edits::commandForRemoveAsset(op, *m_assetRegistry, *m_sceneManager, m_terrainStore.get());
+  auto removal = edits::assetRemoval(assetUUID, *m_assetRegistry, *m_sceneManager, m_terrainStore.get());
 
-  if (!replication::applyRemoveAsset(*m_assetRegistry, *m_sceneManager, op))
+  for (const auto& op : removal.ops)
   {
-    logMessage("Info", "Can't delete that asset: it is unknown, or it is the active or only scene.");
-    return;
+    if (!replication::applyRemoveAsset(*m_assetRegistry, *m_sceneManager, op))
+    {
+      logMessage("Info", "Can't delete that asset: it is unknown, or it is the active or only scene.");
+      return;
+    }
+
+    m_netClient->send(replication::packRemoveAsset(op));
   }
 
-  m_netClient->send(replication::packRemoveAsset(op));
-
-  if (command)
+  if (!removal.commands.empty())
   {
-    m_playHistory.current().record(std::move(*command));
+    m_playHistory.current().recordBatch(std::move(removal.commands));
     noteRecordedEdit();
   }
   else

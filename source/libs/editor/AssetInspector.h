@@ -157,9 +157,10 @@ private:
   std::vector<std::pair<uuids::uuid, std::string>> m_queuedRenames;
 
   // The asset awaiting delete confirmation (set by the "Delete Asset" button). While set, the modal is
-  // shown; m_pendingRefCount is the object count computed once when the prompt opened.
+  // shown; m_pendingRefCount and m_pendingRemovalNote are computed once when the prompt opened.
   std::optional<uuids::uuid> m_assetPendingDeletion;
   int m_pendingRefCount = 0;
+  std::string m_pendingRemovalNote;
 
   // File metadata (size, image dimensions) for the currently-shown asset, recomputed only when the
   // selected asset changes so the panel isn't hitting disk every frame.

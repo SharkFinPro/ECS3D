@@ -52,4 +52,8 @@ struct ParsedAnimationAsset {
 // Sorted by clip name.
 [[nodiscard]] std::vector<uuids::uuid> clipsForSkeleton(const AssetRegistry& registry, const uuids::uuid& skeleton);
 
+// What is removed along with an asset, before it and in this order: a skeleton's clips, and each skeleton of a model
+// that no other model uses, after its clips.
+[[nodiscard]] std::vector<uuids::uuid> assetsRemovedWith(const AssetRegistry& registry, const uuids::uuid& asset);
+
 #endif //ANIMATIONASSETS_H

@@ -153,6 +153,7 @@ add_library(${PROJECT_NAME}
   ScenePreviewControl.h
   AssetNaming.h
   AssetCreateFlow.h
+  AssetRemovalNote.h
   PhysicsMaterialEdits.h
   PhysicsMaterialUse.h
   ModelImportCheck.h

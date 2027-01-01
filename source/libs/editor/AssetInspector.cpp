@@ -1,6 +1,7 @@
 #include "AssetInspector.h"
 #include "AssetDisplay.h"
 #include "AssetNaming.h"
+#include "AssetRemovalNote.h"
 #include "GuiComponents.h"
 #include "ModalPopups.h"
 #include "ModelPreview.h"
@@ -797,6 +798,7 @@ void AssetInspector::displayDeleteButton(const AssetRecord& record,
     // Arm the modal and compute the reference count once, now, rather than every frame.
     m_assetPendingDeletion = record.uuid;
     m_pendingRefCount = m_onReferenceCount && record.type != AssetType::Scene ? m_onReferenceCount(record.uuid) : 0;
+    m_pendingRemovalNote = m_assetRegistry ? assetRemovalNote(*m_assetRegistry, record.uuid) : std::string{};
   }
   ImGui::PopStyleColor(4);
 
@@ -836,6 +838,11 @@ void AssetInspector::displayDeleteConfirmationModal(const AssetRecord& record)
       ImGui::TextColored(theme::scriptAmber, "Referenced by %d object%s - the references stay and will point at a "
                          "missing asset.",
                          m_pendingRefCount, m_pendingRefCount == 1 ? "" : "s");
+    }
+
+    if (!m_pendingRemovalNote.empty())
+    {
+      ImGui::TextColored(theme::scriptAmber, "%s", m_pendingRemovalNote.c_str());
     }
 
     if (record.type != AssetType::Scene)

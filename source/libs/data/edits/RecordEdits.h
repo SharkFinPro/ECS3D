@@ -69,6 +69,17 @@ namespace edits {
                                                                const SceneManager& sceneManager,
                                                                const terrain::TerrainStore* terrains = nullptr);
 
+// What deleting an asset sends and records: one removeAsset for it and for each asset that goes with it
+// (assetsRemovedWith), the asset itself last. commands is empty when any of them cannot be recorded.
+struct AssetRemoval {
+  std::vector<nlohmann::json> ops;
+  std::vector<EditCommand> commands;
+};
+
+[[nodiscard]] AssetRemoval assetRemoval(const uuids::uuid& asset, const AssetRegistry& view,
+                                        const SceneManager& sceneManager,
+                                        const terrain::TerrainStore* terrains = nullptr);
+
 }
 
 #endif //RECORDEDITS_H

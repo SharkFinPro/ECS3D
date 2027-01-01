@@ -87,8 +87,11 @@ A skeleton and a clip are body-carrying assets (`AssetType::Skeleton`, `AssetTyp
   from an editor and the project checker all ask it. A skeleton whose model has no record is fine.
 - So a clip must be registered after its skeleton: a project load and a snapshot take skeletons first.
 - **The registry keeps what it parsed** (`AssetRegistry::skeleton` and `animationClip`), so reading one parses nothing.
-- Removing a skeleton leaves its clips registered. They are refused, and so dropped, on the next load and by a view that
-  takes a snapshot meanwhile.
+- **Deleting takes the rig along** (`assetsRemovedWith`): a skeleton takes its clips, and a model takes its named and
+  its derived skeleton, each with its clips, unless another model uses it. The editor sends one `removeAsset` per asset,
+  the picked one last, as one undo step ([undo-redo.md](undo-redo.md#grouped-entries)). The registry and the server
+  remove only the asset a message names. Clips left without their skeleton are refused, and so dropped, on the next
+  load and by a view that takes a snapshot meanwhile.
 
 ## Rigged test models
 
