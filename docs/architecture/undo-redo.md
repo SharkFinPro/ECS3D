@@ -29,7 +29,9 @@ recorded parent exists, and every recorded direct child is still living under th
 kind *is* reversible: `removeComponent` undoes through `addComponent`'s optional `"data"` field (the removed
 component's own `serialize()` blob, loaded onto the freshly created component in the same op that creates
 it, rather than the blank default a bare `addComponent` normally makes) and redoes through the ordinary
-`removeComponent` op; `duplicateObject`/`instantiatePrefab` undo through `removeSubtree` (named by the
+`removeComponent` op. `addComponent` records the `"data"` its edit carried, if any, and redo sends it again. A
+static mesh's `mesh` text in a component step is held once for all the steps with the same mesh
+(`edits::StoredComponent`); a subtree step keeps its own copy. `duplicateObject`/`instantiatePrefab` undo through `removeSubtree` (named by the
 created root's uuid alone - it deletes the whole subtree immediately, unlike `removeObject`, so it needs
 none of the descendants' uuids) and redo by re-sending the original creating op (`instantiatePrefab`'s
 command also carries the prefab asset's body as it was at record time, since `AssetRegistry` lets a

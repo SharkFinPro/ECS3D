@@ -79,6 +79,7 @@ add_executable(${PROJECT_NAME}
   ClipboardTextTest.cpp
   ComponentClipboardInspectorTest.cpp
   ComponentClipboardTest.cpp
+  ComponentSnapshotTest.cpp
   ColliderBoundsTest.cpp
   CapsuleColliderTest.cpp
   CoinRushSampleTest.cpp
@@ -107,6 +108,7 @@ add_executable(${PROJECT_NAME}
   ParticleEffectTest.cpp
   HingeJointCartTest.cpp
   HingeJointFixtures.h
+  KinematicFixtures.h
   HingeJointLimitsTest.cpp
   HingeJointRowsTest.cpp
   HingeJointSolverTest.cpp
@@ -165,6 +167,7 @@ add_executable(${PROJECT_NAME}
   ConvexMultiSelectEditTest.cpp
   HullGizmoMeshTest.cpp
   MeshGizmoCacheTest.cpp
+  MeshMotionTest.cpp
   HullVerificationTest.cpp
   NonFiniteValuesTest.cpp
   FiniteRendererValuesTest.cpp
@@ -207,7 +210,10 @@ add_executable(${PROJECT_NAME}
   StaticMeshColliderTest.cpp
   StaticMeshQueryTest.cpp
   StaticMeshSphereQueryTest.cpp
+  StaticMeshShapeQueryTest.cpp
+  StaticMeshShapeRandomTest.cpp
   StaticMeshQueryTestHelpers.h
+  StoredComponentTest.cpp
   TriangleMeshTest.cpp
   TransformHierarchyTest.cpp
   ColliderBindingsTest.cpp
@@ -230,7 +236,9 @@ add_executable(${PROJECT_NAME}
   PhysicsCombinationTest.cpp
   RigidBodyAxisLockDataTest.cpp
   RigidBodyAxisLockTest.cpp
+  RigidBodyCenterOfMassTest.cpp
   RigidBodyDampingTest.cpp
+  RigidBodyKinematicTest.cpp
   ObjectHandlesTest.cpp
   LightRendererTest.cpp
   ParticleEmitterTest.cpp
@@ -357,6 +365,7 @@ add_executable(${PROJECT_NAME}
   PrefabBodyEditsTest.cpp
   ObjectSpawnTest.cpp
   ObjectDestroyedTest.cpp
+  SeparationTurnTest.cpp
   SerializationRoundTripTest.cpp
   ProjectSerializerLogTest.cpp
   ObjectIdsTest.cpp
@@ -633,6 +642,7 @@ add_executable(${PROJECT_NAME}
   # A library holding these would have to link the imgui target, which brings Vulkan and glfw.
   ../libs/editor/ImGuiGizmoRenderer.cpp
   ../libs/editor/ObjectInspector.cpp
+  ../libs/editor/ObjectIcon.cpp
   ../libs/editor/ObjectGUIManager.cpp
   ../libs/editor/ViewportGizmo.cpp
   ${ECS3D_IMGUI_SOURCES}

@@ -1,8 +1,6 @@
 #include "ColliderBindings.h"
 #include "BindingContext.h"
-#include <objects/Object.h>
-#include <objects/ObjectManager.h>
-#include <objects/components/Component.h>
+#include "ColliderLookup.h"
 #include <objects/components/collisions/BoxCollider.h>
 #include <objects/components/collisions/CapsuleCollider.h>
 #include <objects/components/collisions/Collider.h>
@@ -10,39 +8,10 @@
 #include <objects/components/collisions/CylinderCollider.h>
 #include <objects/components/collisions/SphereCollider.h>
 #include <memory>
-#include <string>
 
 namespace {
-  // Also hands back the parsed object uuid, so a setter that needs to record a replicated edit doesn't
-  // have to re-parse the string it just resolved.
-  std::shared_ptr<Collider> find(const char* uuid, uuids::uuid* outObjectUUID = nullptr)
-  {
-    const auto objectManager = BindingContext::getObjectManager();
-    if (!objectManager || !uuid)
-    {
-      return nullptr;
-    }
-
-    const auto parsed = uuids::uuid::from_string(std::string(uuid));
-    if (!parsed.has_value())
-    {
-      return nullptr;
-    }
-
-    const auto object = objectManager->getObjectByUUID(parsed.value());
-    if (!object)
-    {
-      return nullptr;
-    }
-
-    const auto collider = object->getComponent<Collider>(ComponentType::collider);
-    if (collider && outObjectUUID)
-    {
-      *outObjectUUID = parsed.value();
-    }
-
-    return collider;
-  }
+  using colliderLookup::editShape;
+  using colliderLookup::find;
 
   // Narrows to the concrete shape, failing (nullptr) when the collider is some other shape - the fail-safe
   // half of the box/sphere-only accessors.
@@ -69,27 +38,6 @@ namespace {
   std::shared_ptr<ConvexMeshCollider> findConvexMesh(const char* uuid, uuids::uuid* outObjectUUID = nullptr)
   {
     return std::dynamic_pointer_cast<ConvexMeshCollider>(find(uuid, outObjectUUID));
-  }
-
-  // Applies a setter to a capsule or cylinder and replicates the edit only when the stored value changed: the
-  // setters drop non-finite input and clamp negatives, so the requested value says nothing about what was kept.
-  template <typename Shape, typename Getter, typename Setter>
-  bool editShape(const std::shared_ptr<Shape>& shape, const uuids::uuid& objectUUID, Getter getter, Setter setter)
-  {
-    if (!shape)
-    {
-      return false;
-    }
-
-    const auto before = getter(*shape);
-    setter(*shape);
-
-    if (getter(*shape) != before)
-    {
-      BindingContext::recordComponentEdit(objectUUID, shape);
-    }
-
-    return true;
   }
 
   template <typename Getter, typename Setter>
@@ -144,7 +92,12 @@ ColliderBindings ColliderBindingsProvider::getBindings()
     .getCylinderRadius = &bindGetCylinderRadius,
     .setCylinderRadius = &bindSetCylinderRadius,
     .getCylinderHeight = &bindGetCylinderHeight,
-    .setCylinderHeight = &bindSetCylinderHeight
+    .setCylinderHeight = &bindSetCylinderHeight,
+    .getMaterial = &bindGetMaterial,
+    .setMaterial = &bindSetMaterial,
+    .getStaticMeshOffset = &bindGetStaticMeshOffset,
+    .setStaticMeshOffset = &bindSetStaticMeshOffset,
+    .getStaticMeshVertexCount = &bindGetStaticMeshVertexCount
   };
 }
 
