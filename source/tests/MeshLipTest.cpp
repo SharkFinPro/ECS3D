@@ -22,14 +22,12 @@ namespace {
     bool slanted; // met at 45 degrees
   };
 
-  void addSlab(World& world, const float height)
+  void addMesh(World& world, const Geometry& geometry)
   {
-    Geometry slab;
-    slab.solid({ 0, -1, -600 }, { 600, height, 600 });
-    const auto object = fixtures::addObject(world.scene, "Slab");
+    const auto object = fixtures::addObject(world.scene, "Piece");
     const auto mesh = std::make_shared<StaticMeshCollider>();
     object->addComponent(mesh);
-    EXPECT_TRUE(mesh->setMesh(slab.positions, slab.indices));
+    EXPECT_TRUE(mesh->setMesh(geometry.positions, geometry.indices));
   }
 
   World meshScene(const float height)
@@ -37,7 +35,9 @@ namespace {
     Geometry floor;
     floor.quad({ -40, 0, -600 }, { 0, 0, -600 }, { 0, 0, 600 }, { -40, 0, 600 }, { 0, 1, 0 });
     World world(floor);
-    addSlab(world, height);
+    Geometry slab;
+    slab.solid({ 0, -1, -600 }, { 600, height, 600 });
+    addMesh(world, slab);
 
     return world;
   }
@@ -47,6 +47,22 @@ namespace {
     World world;
     world.block({ -20, -1, 0 }, { 20, 1, 600 });
     world.block({ 300, (height - 1) * 0.5f, 0 }, { 300, (height + 1) * 0.5f, 600 });
+
+    return world;
+  }
+
+  // A floor, and beside it a wall facing -z in z = 0 that stands out by height from x = 0 on.
+  World wallScene(const float height)
+  {
+    Geometry floor;
+    floor.floor(-80, 600, -40, 5);
+    World world(floor);
+    Geometry wall;
+    wall.quad({ -80, -1, 0 }, { 0, -1, 0 }, { 0, 6, 0 }, { -80, 6, 0 }, { 0, 0, -1 });
+    addMesh(world, wall);
+    Geometry jut;
+    jut.solid({ 0, -1, -height }, { 600, 6, 2 });
+    addMesh(world, jut);
 
     return world;
   }
@@ -115,6 +131,38 @@ TEST(MeshLip, ALowLipThrowsABodyNoHigherThanOnBoxColliders)
                                       << (c.slanted ? " slanted" : ""));
 
       EXPECT_LE(riseOf(meshScene(height), c), std::max(riseOf(boxScene(height), c), height) + marginOf(c));
+    }
+  });
+}
+
+// The same lip turned onto a wall, met by a body sliding along it. Its side pushes a body off, but does not throw it.
+TEST(MeshLip, ALowLipOnAWallDoesNotThrowABodyThatSlidesAlongIt)
+{
+  forEveryBody([](Case c)
+  {
+    if (c.slanted)
+    {
+      return;
+    }
+    for (const float height : { 0.05f, 0.1f, 0.2f, 0.5f })
+    {
+      SCOPED_TRACE(testing::Message() << nameOf(c.shape) << " at " << c.speed << " past " << height);
+      World world = wallScene(height);
+      const float rest = c.shape == Shape::capsule ? 1.0f : 0.5f;
+      const auto body = world.add(c.shape, { -12, rest, -0.4995f });
+      body.body->setVelocity({ c.speed, 0, 0.01f });
+
+      float rise = 0.0f;
+      float away = 0.0f;
+      for (int i = 0; i < 150; ++i)
+      {
+        world.step();
+        rise = std::max(rise, body.position().y - rest);
+        away = std::max(away, -body.body->getVelocity().z);
+      }
+
+      EXPECT_LT(rise, 0.1f);
+      EXPECT_LT(away, 0.4f * c.speed);
     }
   });
 }
