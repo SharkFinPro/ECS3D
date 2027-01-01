@@ -32,6 +32,11 @@ namespace {
   {
     return kind == CommandKind::press || kind == CommandKind::release || kind == CommandKind::tap;
   }
+
+  [[nodiscard]] bool isEditorCommand(const CommandKind kind)
+  {
+    return kind == CommandKind::play || kind == CommandKind::pause || kind == CommandKind::shift;
+  }
 }
 
 ScriptRunner::ScriptRunner(std::vector<Command> commands, Clock clock)
@@ -64,7 +69,7 @@ ScriptRunner::Status ScriptRunner::update(const View& view)
     m_startedAt.reset();
     ++m_next;
 
-    if (isKeyCommand(command.kind))
+    if (isKeyCommand(command.kind) || isEditorCommand(command.kind))
     {
       break;
     }
@@ -92,6 +97,12 @@ bool ScriptRunner::complete(const Command& command, const View& view, const doub
     return true;
   }
 
+  if (isEditorCommand(command.kind))
+  {
+    m_editorCommands.push_back(command);
+    return true;
+  }
+
   const std::string reason = unmet(command, view);
   if (!reason.empty() && waited >= command.seconds)
   {
@@ -100,6 +111,11 @@ bool ScriptRunner::complete(const Command& command, const View& view, const doub
   }
 
   return reason.empty();
+}
+
+std::vector<Command> ScriptRunner::takeEditorCommands()
+{
+  return std::exchange(m_editorCommands, {});
 }
 
 std::vector<KeyEvent> ScriptRunner::takeKeyEvents()

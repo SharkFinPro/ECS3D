@@ -1,6 +1,9 @@
 #include "KinematicFixtures.h"
 #include "KinematicMotion.h"
+#include "objects/components/collisions/Collider.h"
 #include "objects/components/collisions/StaticMeshCollider.h"
+#include "bindings/BindingContext.h"
+#include "bindings/RigidBodyBindings.h"
 
 #include <glm/gtc/constants.hpp>
 #include <gtest/gtest.h>
@@ -263,6 +266,23 @@ TEST(RigidBodyKinematic, ASlantedPressSqueezesARestingBallOutAside)
   EXPECT_GT(ball.position().y, 0.49f);
 }
 
+TEST(RigidBodyKinematic, AHingeToItFollows)
+{
+  World world(false);
+  const auto arm = platformIn(world, { 1, 0.2f, 0.2f });
+  const auto bob = cube(world, "Bob", { 0, -2, 0 });
+  hinge(bob, arm.object->getUUID(), { 0, 4, 0 }, { 0, 0, 1 });
+  world.run(100);
+  ASSERT_TRUE(bob.body->isAsleep());
+
+  drive(arm, { 2, 1, 0 });
+  world.run(200);
+
+  const auto pivot = bob.position() + bob.orientation() * (glm::vec3(0.5f) * glm::vec3(0, 4, 0));
+  expectNear(pivot - arm.position(), { 0, 0, 0 }, 0.02f);
+  EXPECT_FALSE(bob.body->isAsleep());
+}
+
 TEST(RigidBodyKinematic, TwoRunsOfTheSameSceneMatchBitForBit)
 {
   const auto run = []
@@ -341,6 +361,68 @@ TEST(RigidBodyKinematic, AgainstStaticGeometryItRaisesNoEvents)
   world.step();
 
   EXPECT_FALSE(world.collisions.getCollisionEnters().empty());
+}
+
+TEST(RigidBodyKinematic, JsonCarriesItAndAnAbsentKeyKeepsIt)
+{
+  RigidBody source;
+  source.setKinematic(true);
+  EXPECT_EQ(source.serialize().at("kinematic"), nlohmann::json(true));
+
+  RigidBody loaded;
+  auto data = source.serialize();
+  data.erase("kinematic");
+  loaded.loadFromJSON(data);
+  EXPECT_FALSE(loaded.isKinematic());
+  loaded.loadFromJSON(source.serialize());
+  EXPECT_TRUE(loaded.isKinematic());
+  loaded.loadFromJSON(data);
+  EXPECT_TRUE(loaded.isKinematic());
+}
+
+TEST(RigidBodyKinematic, ScriptsReadAndWriteItAndOnlyAChangeIsReplicated)
+{
+  World world(false);
+  const auto part = cube(world, "Scripted", { 1, 2, 3 });
+  part.body->setCenterOfMass({ 1, 0, 0 });
+  const auto uuid = uuids::to_string(part.object->getUUID());
+
+  BindingContext::setObjectManager(world.scene.objectManager.get());
+  static_cast<void>(BindingContext::takeComponentEdits());
+  const auto bindings = RigidBodyBindingsProvider::getBindings();
+
+  bindings.setKinematic(uuid.c_str(), false);
+  EXPECT_TRUE(BindingContext::takeComponentEdits().empty());
+  bindings.setKinematic(uuid.c_str(), true);
+  EXPECT_EQ(BindingContext::takeComponentEdits().size(), 1u);
+  EXPECT_TRUE(bindings.getKinematic(uuid.c_str()));
+
+  glm::vec3 center(0);
+  bindings.getWorldCenterOfMass(uuid.c_str(), &center.x, &center.y, &center.z);
+  expectNear(center, { 1, 2, 3 });
+
+  BindingContext::setObjectManager(nullptr);
+}
+
+TEST(RigidBodyKinematic, UnderADynamicBodyItIsCarriedAlongAndMovesByItsOwnVelocityToo)
+{
+  World world(false);
+  const auto root = cube(world, "Root", { 0, 0, 0 });
+  root.body->setDoGravity(false);
+  root.body->setLinearDamping(0.0f);
+  drive(root, { 1, 0, 0 });
+  // The root halves what is under it.
+  const auto child = world.box("Child", { 0, 6, 0 }, { 4, 0.5f, 4 }, 1.0f, root.object);
+  child.body->setKinematic(true);
+  drive(child, { 0, 0, 1 });
+  const auto rider = cube(world, "Rider", { 0, 4, 0 });
+
+  world.run(2 * ticksPerSecond);
+
+  EXPECT_NEAR(child.position().x, root.position().x, 0.05f);
+  EXPECT_NEAR(child.position().z, 2.0f, 0.1f);
+  EXPECT_NEAR(rider.position().x, child.position().x, 0.3f);
+  EXPECT_NEAR(rider.position().y, child.position().y + 0.75f, 0.02f);
 }
 
 TEST(RigidBodyKinematic, ReleasedInFrontOfAThinWallItDoesNotGoThrough)
@@ -441,6 +523,35 @@ TEST(RigidBodyKinematic, ASpinTooLargeToNameATurnLeavesWhatTouchesItFinite)
   EXPECT_NEAR(box.position().x, 2.0f, 0.1f);
   EXPECT_NEAR(box.position().y, 1.5f, 0.1f);
   EXPECT_FALSE(glm::any(glm::isnan(box.speed())));
+}
+
+TEST(RigidBodyKinematic, NestedUnderADynamicBodyItsContactsShareThatBodysIsland)
+{
+  for (const bool dynamicRoot : { true, false })
+  {
+    World world(false);
+    // A kinematic root, a dynamic child and a kinematic grandchild, or a dynamic root and a kinematic grandchild.
+    const auto root = world.box("Root", { 0, 0, 0 }, glm::vec3(1), 2.0f);
+    root.body->setKinematic(!dynamicRoot);
+    const auto child = world.box("Child", { 5, 0, 0 }, glm::vec3(1), 2.0f, root.object);
+    child.body->setKinematic(dynamicRoot);
+    const auto grandchild = world.box("Grandchild", { 5, 0, 0 }, glm::vec3(1), 2.0f, child.object);
+    grandchild.body->setKinematic(true);
+    const auto& dynamic = dynamicRoot ? root : child;
+    const auto onDynamic = cube(world, "OnDynamic", { dynamicRoot ? 0.0f : 5.0f, 1.45f, 0 });
+    const auto onGrandchild = cube(world, "OnGrandchild", { 10, 1.45f, 0 });
+
+    std::vector<std::vector<const Collider*>> islands;
+    world.collisions.observeIslands([&islands](const auto& reported) { islands = reported; });
+    world.step();
+
+    ASSERT_EQ(islands.size(), 1u) << dynamicRoot;
+    for (const auto* part : { &dynamic, &onDynamic, &grandchild, &onGrandchild })
+    {
+      const auto collider = part->object->getComponent<Collider>(ComponentType::collider);
+      EXPECT_NE(std::ranges::find(islands.front(), collider.get()), islands.front().end()) << dynamicRoot;
+    }
+  }
 }
 
 TEST(RigidBodyKinematic, AMoveForgottenUnderAChildWithoutABodyCarriesNothing)

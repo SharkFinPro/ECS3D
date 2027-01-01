@@ -156,7 +156,7 @@ TEST(ComponentClipboard, EveryRigidBodyValueArrives)
                         { "friction", 0.25 }, { "doGravity", false }, { "gravity", -3.5 }, { "mass", 12.0 },
                         { "linearDamping", 0.75 }, { "angularDamping", 1.5 },
                         { "lockedMovement", { false, false, true } }, { "lockedRotation", { true, false, false } },
-                        { "centerOfMass", { 0.5, -1.0, 0.25 } } });
+                        { "centerOfMass", { 0.5, -1.0, 0.25 } }, { "kinematic", true } });
   const auto defaults = target.serialize();
   const auto state = source.serialize();
   for (const auto& [key, value] : state.items())
