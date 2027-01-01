@@ -51,7 +51,7 @@ public class Follower : ScriptBase
         bool arrived = distance <= m_stopDistance || distance < 1e-4f;
         Vector3 heading = arrived ? Vector3.Zero : delta / distance;
 
-        if (World.tryGetRigidBody(EntityId, out _))
+        if (StarterUtils.hasDynamicBody(EntityId))
         {
             steer(heading, distance - m_stopDistance, dt);
             return;
