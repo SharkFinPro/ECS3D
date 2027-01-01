@@ -251,6 +251,20 @@ internal static unsafe class FakeColliderNatives
     return Flag("Collider.setCylinderHeight");
   }
 
+  [UnmanagedCallersOnly]
+  private static IntPtr ColliderGetMaterial(IntPtr u)
+  {
+    Rec("Collider.getMaterial", u);
+    return Get<IntPtr>("Collider.getMaterial");
+  }
+
+  [UnmanagedCallersOnly]
+  private static byte ColliderSetMaterial(IntPtr u, IntPtr asset)
+  {
+    Rec("Collider.setMaterial", u, asset);
+    return Flag("Collider.setMaterial");
+  }
+
   internal static ColliderBindings Make() => new()
   {
     getShape = &ColliderGetShape,
@@ -312,6 +326,9 @@ internal static unsafe class FakeColliderNatives
     getCylinderHeight = (delegate* unmanaged<IntPtr, float*, bool>)(void*)
       (delegate* unmanaged<IntPtr, float*, byte>)&ColliderGetCylinderHeight,
     setCylinderHeight = (delegate* unmanaged<IntPtr, float, bool>)(void*)
-      (delegate* unmanaged<IntPtr, float, byte>)&ColliderSetCylinderHeight
+      (delegate* unmanaged<IntPtr, float, byte>)&ColliderSetCylinderHeight,
+    getMaterial = &ColliderGetMaterial,
+    setMaterial = (delegate* unmanaged<IntPtr, IntPtr, bool>)(void*)
+      (delegate* unmanaged<IntPtr, IntPtr, byte>)&ColliderSetMaterial
   };
 }

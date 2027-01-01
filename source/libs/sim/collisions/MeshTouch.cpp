@@ -384,8 +384,8 @@ namespace collisions::detail {
         return;
       }
 
-      touch.depth = std::ranges::max_element(points.begin() + static_cast<std::ptrdiff_t>(touch.first), points.end(), {},
-                                             &Candidate::depth)->depth;
+      const auto added = points.begin() + static_cast<std::ptrdiff_t>(touch.first);
+      touch.depth = std::ranges::max_element(added, points.end(), {}, &Candidate::depth)->depth;
       query.scratch.touches.push_back(touch);
     }
 

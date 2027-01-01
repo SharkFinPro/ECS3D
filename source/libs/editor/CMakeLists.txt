@@ -8,6 +8,8 @@ add_library(ECS3DEditorCore
   ClipboardText.h
   ComponentClipboard.cpp
   ComponentClipboard.h
+  ComponentSnapshot.cpp
+  ComponentSnapshot.h
   Gizmo.cpp
   Gizmo.h
   GizmoEditSending.cpp
@@ -54,6 +56,8 @@ add_library(${PROJECT_NAME}
   MixedFields.h
   ObjectGUIManager.cpp
   ObjectGUIManager.h
+  ObjectIcon.cpp
+  ObjectIcon.h
   ObjectTreeMove.h
   ObjectTreeOrder.h
   ObjectTreeSearch.h
@@ -177,6 +181,8 @@ add_library(${PROJECT_NAME}
   components/LightRendererEditor.h
   components/ColliderEditor.cpp
   components/ColliderEditor.h
+  components/ColliderSharedEditors.cpp
+  components/ColliderSharedEditors.h
   components/ScriptEditor.cpp
   components/ScriptEditor.h
   components/ScriptFieldAsset.h
