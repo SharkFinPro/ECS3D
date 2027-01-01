@@ -258,15 +258,14 @@ object only in the second pass, as an entry before them may rebuild it.
 `RetainedSubmissions.h` splits those submissions between a `vke::ObjectBatch` and a tail given to
 `Renderer3D::renderObjects` on each frame. The renderer keeps the batch, so objects holding still there cost it next to
 nothing (choosing levels of detail still walks them), but an edit of it has the renderer build its kept lists again. A
-submission with a new object or view mask joins the tail. Those that have been in the tail for 300 frames move into
-the batch in one `add`, at most once every 300 frames. A removal is an edit as well: a frame in which a batched entry
-leaves adds 8 to a pressure count, any other frame takes 1 off, and past 64 the batch is cleared and everything stays
-in the tail for 300 frames. Until that first happens, a tail that holds more than 256 plus a quarter of the batch also
-moves whole, at once; afterwards only what held still goes back, so that what keeps changing stays out. That lasts until a gather keeps none
-of the objects submitted before (a scene switch or a project load, not a play or stop, which keeps the render objects)
-or the scene repeats a uuid. Moving or
-restyling an object is no edit, as `RenderObject`'s setters tell the renderer. While the scene repeats a uuid the batch
-is empty and every submission goes to `renderObjects`.
+submission with a new object or view mask joins the tail. Those that have been in the tail for 300 frames move into the
+batch in one `add`, at most once every 300 frames. A removal is an edit as well: a frame in which a batched entry leaves
+adds 8 to a pressure count, any other frame takes 1 off, and past 64 the batch is cleared and everything stays in the
+tail for 300 frames. Until that first happens, a tail that holds more than 256 plus a quarter of the batch also moves
+whole, at once; afterwards only what held still goes back, so that what keeps changing stays out. That lasts until a
+gather keeps none of the objects submitted before (a scene switch or a project load, not a play or stop, which keeps the
+render objects) or the scene repeats a uuid. Moving or restyling an object is no edit, as `RenderObject`'s setters tell
+the renderer. While the scene repeats a uuid the batch is empty and every submission goes to `renderObjects`.
 
 A scene's models and textures load over several frames. Before resolving, `GpuAssetCache::advanceLoads` has the job
 pool read the files of new models (`ModelPreload.h` picks them, `BackgroundReads.h` holds them; a job never touches
