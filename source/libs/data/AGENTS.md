@@ -22,6 +22,8 @@ Related design notes: [replication.md](../../../docs/architecture/replication.md
 - A component that refuses a payload throws `RefusedPayload` (`Component.h`) before it assigns anything.
 - `Transform`'s world getters compose `parentWorld * local`, with the Euler mapping in `RotationConvention.h` that every
   system shares. Collider caches key on `Transform::getWorldUpdateID`.
+  Turn a quaternion into angles with `quatToEulerDegrees`, never `glm::eulerAngles`, which can give another
+  orientation back near yaw +/-90.
 - A change to `ObjectManager`'s object list, to an object's collider slot, scripts or `ConstantMotion`, or to a
   script's class name or an object's uuid calls `ObjectManager::noteStructureChange()`, or `TerrainBinder` and
   `ConstantMotionRunner` (which holds raw object pointers) keep a stale cache and `ScriptSystem` misses a removed
