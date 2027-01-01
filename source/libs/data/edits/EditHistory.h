@@ -149,12 +149,12 @@ public:
   // the rest, leaves the redo stack alone and reports which uuid conflicted.
   //
   // A grouped entry (recordBatch) is validated and reversed as one unit. A group of component edits or of asset
-  // commands validates every command against the live state before any message is built. For a structural group, a scratch copy of objectManager
-  // simulates the group's commands in reverse order (each one's validateForUndo, then its buildUndoJSON
-  // applied to the scratch so the next command's validation sees what the one before it would have
-  // undone), and the payload sent is one replication::buildBatch of the collected per-command undo ops -
-  // so one Ctrl+Z reverses the whole group in one sceneEdit. A single-command entry skips the scratch copy
-  // and batch wrapping entirely, so its payload is unchanged from before grouping existed.
+  // commands validates every command against the live state before any message is built. For a structural group, a
+  // scratch copy of objectManager simulates the group's commands in reverse order (each one's validateForUndo, then its
+  // buildUndoJSON applied to the scratch so the next command's validation sees what the one before it would have
+  // undone), and the payload sent is one replication::buildBatch of the collected per-command undo ops - so one Ctrl+Z
+  // reverses the whole group in one sceneEdit. A single-command entry skips the scratch copy and batch wrapping
+  // entirely, so its payload is unchanged from before grouping existed.
   //
   // scene is read only to validate the scene script kinds (EditCommand::validateForUndo); one on top of the
   // stack with no scene passed is refused as targetMissing, like any other refusal. terrains

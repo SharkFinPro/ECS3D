@@ -196,7 +196,8 @@ list changes, since a duplicate would record a duplicate undo entry.
 A history entry can also group several commands (`EditHistory::recordBatch`), sent and undone/redone as
 one unit. The editor's multi-object delete, duplicate and Inspector change (see [editor.md](editor.md)) each
 record one of these instead of one entry per object. A group is all structural commands, all component
-edits or all asset commands (`addAsset` or `removeAsset`, none with a terrain); a mixed group is refused. It counts as one entry against the depth limit.
+edits or all asset commands (`addAsset` or `removeAsset`, none with a terrain); a mixed group is refused. It
+counts as one entry against the depth limit.
 
 The editor does not apply a structural edit to its own replicated view before sending it (see above), so that
 view is still pre-batch when `undo()`/`redo()` reverse a structural group. Each simulates the reverse on a
