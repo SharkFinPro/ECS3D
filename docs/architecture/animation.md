@@ -7,8 +7,8 @@ rigged test models, and update it in the same change when that behavior moves.
 
 Skeletal animation is so far data and math in `source/libs/data/animation/`, headless, the
 [asset records](#asset-records) that hold skeletons and clips, and the [`Animator`](#animator) component. Only code
-makes these records yet. **Nothing in the engine plays a clip yet.** A model imports as one mesh with its node transforms baked into the
-vertices; the file's node hierarchy, skins and clips are discarded.
+makes these records yet. **Nothing in the engine plays a clip yet.** A model imports as one mesh with its node
+transforms baked into the vertices; the file's node hierarchy, skins and clips are discarded.
 
 | Piece | Home | What it is |
 |-------|------|------------|

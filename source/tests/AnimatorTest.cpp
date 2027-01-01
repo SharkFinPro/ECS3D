@@ -300,14 +300,17 @@ TEST(Animator, SetSpeedKeepsTheSequenceAndThePhase)
     EXPECT_EQ(after.blendSeconds, 0.0f) << c.what;
     EXPECT_EQ(animator.getSpeed(), c.speed) << c.what;
   }
+}
 
+TEST(Animator, SetSpeedClampsAndIgnoresNonFiniteInput)
+{
   Animator animator;
-  animator.setSpeed(99.0f, 5, tickSeconds, duration);
+  animator.setSpeed(99.0f, 5, 0.25f, 2.0f);
   EXPECT_EQ(animator.getState().speed, Animator::maxSpeed);
 
   const auto before = animator.getState();
-  animator.setSpeed(notANumber, 9, tickSeconds, duration);
-  animator.setSpeed(-infinity, 9, tickSeconds, duration);
+  animator.setSpeed(notANumber, 9, 0.25f, 2.0f);
+  animator.setSpeed(-infinity, 9, 0.25f, 2.0f);
   EXPECT_EQ(animator.getState(), before);
 }
 

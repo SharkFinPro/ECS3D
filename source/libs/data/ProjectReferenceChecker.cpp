@@ -114,14 +114,21 @@ namespace {
     }
   }
 
+  // Null for a field that names no asset.
+  [[nodiscard]] const Reference* assetReferenceFor(const json& component, const std::string& key)
+  {
+    const json& type = member(component, "type");
+    const auto it = std::ranges::find_if(assetReferences, [&key, &type](const Reference& entry) {
+      return key == entry.key && (entry.component == nullptr || type == entry.component);
+    });
+    return it != assetReferences.end() ? &*it : nullptr;
+  }
+
   void checkField(Project& project, const Ids& objects, const json& component, const std::string& key,
                   const json& value, const std::string& path)
   {
-    const json& type = member(component, "type");
-    const auto reference = std::ranges::find_if(assetReferences, [&key, &type](const Reference& entry) {
-      return key == entry.key && (entry.component == nullptr || type == entry.component);
-    });
-    const bool toObject = reference == assetReferences.end();
+    const Reference* reference = assetReferenceFor(component, key);
+    const bool toObject = reference == nullptr;
     if ((toObject && key != "connectedObject") || !value.is_string() || value == "")
     {
       return;
