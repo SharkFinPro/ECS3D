@@ -106,9 +106,9 @@ add_executable(${PROJECT_NAME}
   CameraSelectionTest.cpp
   FixedJointTest.cpp
   ParticleEffectTest.cpp
+  AnimationPlaybackTest.cpp
   SkeletonTest.cpp
   AnimationClipTest.cpp
-  AnimationPlaybackTest.cpp
   BoneTransformTest.cpp
   HingeJointCartTest.cpp
   HingeJointFixtures.h
@@ -241,6 +241,7 @@ add_executable(${PROJECT_NAME}
   ModelSurfaceTest.cpp
   TransformRigidBodyBindingsTest.cpp
   PhysicsCombinationTest.cpp
+  RiggedModelAssetsTest.cpp
   RigidBodyAxisLockDataTest.cpp
   RigidBodyAxisLockTest.cpp
   RigidBodyCenterOfMassTest.cpp

@@ -76,11 +76,11 @@ add_library(${PROJECT_NAME}
   WorldUnits.h
   animation/AnimationClip.cpp
   animation/AnimationClip.h
-  animation/AnimationPlayback.cpp
-  animation/AnimationPlayback.h
   animation/BoneTransform.h
   animation/Skeleton.cpp
   animation/Skeleton.h
+  animation/AnimationPlayback.cpp
+  animation/AnimationPlayback.h
   assets/AssetRecordValidation.cpp
   assets/AssetRecordValidation.h
   assets/AssetRegistry.cpp

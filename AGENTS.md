@@ -67,7 +67,7 @@
 | `source/apps/launcher/` | The standalone C# Avalonia launcher. **Has its own `AGENTS.md`** - treat it as an independent project. |
 | `source/templates/` | Shipped project templates and samples; see its `README.md`. |
 | `source/tests/` | `ECS3DTests`, `integration/` `ECS3DIntegrationTests` (GoogleTest) and `managed/` (xUnit), all CTest. |
-| `tools/shapes/` | Generator for the default models and textures; see its `README.md`. |
+| `tools/shapes/` | Generator for the default models, textures and rigged test models; see its `README.md`. |
 | `docs/guides/` | User-facing guides. Keep their claims true to the code when editor or scripting behavior changes. |
 | `docs/architecture/` | Design notes, one topic per file; see the [documentation map](#documentation-map). |
 | `.github/workflows/` | CI; see [build.md](docs/architecture/build.md#continuous-integration). |
@@ -131,7 +131,7 @@ Each design note is the single home for its topic. A folder's `AGENTS.md` loads 
 | Terrain | the terrain volume, its files, terrain messages, terrain collision or the terrain editing mode | [terrain.md](docs/architecture/terrain.md) |
 | Audio | `ECS3DAudio` | [audio.md](docs/architecture/audio.md) |
 | Particles | an effect body, the emitter component, playback, the render bridge or effect lifetime | [particles.md](docs/architecture/particles.md) |
-| Animation | a skeleton, a clip, a bone transform or the playback state | [animation.md](docs/architecture/animation.md) |
+| Animation | anything in `data/animation/` or the rigged test models | [animation.md](docs/architecture/animation.md) |
 | Physics and collision | response, friction, resting, the narrow phase, inertia, hulls | [physics.md](docs/architecture/physics.md) |
 | Editor library | inspector, selection, asset panel, settings, save/load | [editor.md](docs/architecture/editor.md) |
 | Undo and redo | an edit kind, `EditHistory`, an editor mutation path | [undo-redo.md](docs/architecture/undo-redo.md) |
