@@ -599,10 +599,10 @@ whose reference point is in front of it or came through it in the tick's move. T
   and not by its rim, so flush or nearly flush meshes are crossed as one. Only a rim crossed sideways counts, not one
   crossed up or down along the world's y: over the top of a ledge's side a body is not beside it, and that side's push
   alone would let it through a gap it should rest across.
-- **Low lips.** A body sliding in the same sense that would move past an open rim, or a ridge turned 45 degrees or more, no more than
-  0.205 above its lowest point is lifted onto the face instead, and the wall below pushes nothing. Speed gained from
-  stopping at a sill threw bodies several units up. This lets a fast body climb a 0.1 or 0.2 lip that box colliders
-  can stop it at.
+- **Low lips.** A body sliding in the same sense that would move past an open rim, or a ridge turned 45 degrees or
+  more, no more than 0.205 above its lowest point is lifted onto the face instead, and the wall below pushes nothing.
+  Speed gained from stopping at a sill threw bodies several units up. This lets a fast body climb a 0.1 or 0.2 lip
+  that box colliders can stop it at.
 - **Overlapping.** The shortest way off the face that its edges allow. The depth is measured along that direction. A
   body whose reference point came through the face is pushed back along the face's normal, however small the face.
 - **One push for one overlap.** A touch is dropped when another's push already keeps the body clear of its face, which
