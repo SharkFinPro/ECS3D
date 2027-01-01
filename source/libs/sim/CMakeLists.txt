@@ -44,6 +44,8 @@ add_library(${PROJECT_NAME}
   collisions/MeshManifold.h
   collisions/MeshTouch.cpp
   collisions/MeshTouch.h
+  collisions/MeshTouchPoints.cpp
+  collisions/MeshTouchPoints.h
   collisions/PlanarHull.cpp
   collisions/PlanarHull.h
   collisions/Support.cpp
