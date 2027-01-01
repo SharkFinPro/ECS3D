@@ -1779,6 +1779,12 @@ namespace {
     const auto versionBefore = assetRegistry.getVersion();
     assetRegistry.registerAsset(record, refusals);
 
+    // An older record under the key or uuid must not pass for this one, whose body may have been refused.
+    if (isAnimationAsset(record.type))
+    {
+      return assetRegistry.getVersion() != versionBefore;
+    }
+
     return assetRegistry.getVersion() != versionBefore ||
            (!record.path.empty() && assetRegistry.getByPath(record.path) != nullptr) ||
            assetRegistry.getByUUID(record.uuid) != nullptr;
@@ -1848,7 +1854,7 @@ bool applyAddAsset(AssetRegistry& assetRegistry,
       .body = asset.value("body", std::string{}), .displayName = displayName }, refusals);
   }
 
-  if (type == "particleEffect" || type == "physicsMaterial")
+  if (type == "particleEffect" || type == "physicsMaterial" || type == "skeleton" || type == "animationClip")
   {
     // Name-keyed like a prefab: an existing name updates that record's body in place, keeping its uuid.
     const AssetType assetType = edits::assetTypeFromWireString(type);

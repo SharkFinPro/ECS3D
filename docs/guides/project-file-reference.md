@@ -23,6 +23,8 @@ lists:
 | `prefabs` | `uuid`, `name`, `body` (an object in the shape described below), `displayName` |
 | `particleEffects` | `uuid`, `name`, `body` (see [Particles](particles.md)), `displayName` |
 | `physicsMaterials` | `uuid`, `name`, `body` (`{ "friction", "bounciness" }`: friction 0 to 1000, bounciness 0 to 1), `displayName` |
+| `skeletons` | `uuid` (derived from the model), `name` (`<model uuid>/skeleton`), `body` (the model's uuid and its bones), `displayName` |
+| `animationClips` | `uuid` (derived from the model and clip name), `name` (`<skeleton uuid>/<clip name>`), `body` (the skeleton's uuid and the samples), `displayName` |
 
 The schema of an effect `body` is not listed here. The easiest way to get one is to create the effect in the
 editor, save, and copy its `body`.

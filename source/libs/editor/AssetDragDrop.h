@@ -32,7 +32,9 @@ namespace assetDragDrop {
       case AssetType::ParticleEffect: return particleEffect;
       case AssetType::Audio: return audio;
       case AssetType::PhysicsMaterial: return physicsMaterial;
-      case AssetType::Terrain: return nullptr;
+      case AssetType::Terrain:
+      case AssetType::Skeleton:
+      case AssetType::AnimationClip: return nullptr;
       default: return nullptr;
     }
   }

@@ -578,6 +578,12 @@ std::optional<EditCommand> commandForAddAsset(const nlohmann::json& asset, const
 
   const bool bodyOwned = carriesBody(type);
 
+  if (isAnimationAsset(type) &&
+      animationRecordProblem(view, { .uuid = assetUUID.value(), .type = type, .path = path, .body = body }))
+  {
+    return std::nullopt;
+  }
+
   // A new scene is registered under the unique name the server gives it (Replication's addSceneAsset), so a
   // name another asset holds still creates one - record that name, not the requested one.
   if (type == AssetType::Scene && !view.getByUUID(assetUUID.value()))

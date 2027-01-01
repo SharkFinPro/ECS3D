@@ -27,6 +27,8 @@ namespace assetDisplay {
       case AssetType::ParticleEffect: return "Particle Effect";
       case AssetType::Audio:   return "Audio";
       case AssetType::PhysicsMaterial: return "Physics Material";
+      case AssetType::Skeleton: return "Skeleton";
+      case AssetType::AnimationClip: return "Animation Clip";
       default:                 return "Unknown";
     }
   }
@@ -47,6 +49,8 @@ namespace assetDisplay {
       case AssetType::Prefab:
       case AssetType::ParticleEffect:
       case AssetType::PhysicsMaterial: return record.path;
+      case AssetType::Skeleton:
+      case AssetType::AnimationClip: return animationAssetLabel(record.type, record.path);
       case AssetType::Script: return record.className;
       case AssetType::Terrain: return "Terrain " + std::filesystem::path(record.path).filename().string().substr(0, 8);
       default:                return std::filesystem::path(record.path).filename().string();
@@ -66,6 +70,8 @@ namespace assetDisplay {
       case AssetType::ParticleEffect: return gc::SecIcon::block;
       case AssetType::Audio:   return gc::SecIcon::speaker;
       case AssetType::PhysicsMaterial: return gc::SecIcon::sphere;
+      case AssetType::Skeleton:
+      case AssetType::AnimationClip: return gc::SecIcon::block;
       default:                 return gc::SecIcon::none;
     }
   }
@@ -82,6 +88,8 @@ namespace assetDisplay {
       case AssetType::ParticleEffect: return theme::prefabBlue;
       case AssetType::Audio: return theme::audioPink;
       case AssetType::PhysicsMaterial: return theme::sceneGreen;
+      case AssetType::Skeleton:
+      case AssetType::AnimationClip: return theme::modelPurple;
       case AssetType::Texture:
       default:                return theme::accent;
     }

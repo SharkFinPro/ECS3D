@@ -8,7 +8,8 @@
 namespace {
   constexpr std::array knownTypes{
     AssetType::Model, AssetType::Texture, AssetType::Script, AssetType::Prefab, AssetType::Scene,
-    AssetType::Terrain, AssetType::Audio
+    AssetType::Terrain, AssetType::Audio,
+    AssetType::ParticleEffect, AssetType::PhysicsMaterial, AssetType::Skeleton, AssetType::AnimationClip
   };
 }
 
@@ -32,6 +33,8 @@ TEST(AssetWireType, WireStringsArePinnedToTheDocumentedNames)
   EXPECT_EQ(edits::assetTypeToWireString(AssetType::Scene), "scene");
   EXPECT_EQ(edits::assetTypeToWireString(AssetType::Terrain), "terrain");
   EXPECT_EQ(edits::assetTypeToWireString(AssetType::Audio), "audio");
+  EXPECT_EQ(edits::assetTypeToWireString(AssetType::Skeleton), "skeleton");
+  EXPECT_EQ(edits::assetTypeToWireString(AssetType::AnimationClip), "animationClip");
 }
 
 TEST(AssetWireType, UnknownTypeHasNoWireStringAndAnUnrecognizedStringIsUnknown)

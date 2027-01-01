@@ -1,6 +1,7 @@
 #ifndef ASSETREGISTRY_H
 #define ASSETREGISTRY_H
 
+#include "AnimationAssets.h"
 #include <nlohmann/json_fwd.hpp>
 #include <cstdint>
 #include <memory>
@@ -28,14 +29,23 @@ enum class AssetType {
   Terrain,
   ParticleEffect,
   Audio,
-  PhysicsMaterial
+  PhysicsMaterial,
+  Skeleton,
+  AnimationClip
 };
+
+// A type whose record has a derived uuid and is checked by animationRecordProblem.
+[[nodiscard]] constexpr bool isAnimationAsset(const AssetType type)
+{
+  return type == AssetType::Skeleton || type == AssetType::AnimationClip;
+}
 
 // A type whose record is keyed by its name and carries its content as a JSON body, which saving under that name
 // again updates in place.
 [[nodiscard]] constexpr bool carriesBody(const AssetType type)
 {
-  return type == AssetType::Prefab || type == AssetType::ParticleEffect || type == AssetType::PhysicsMaterial;
+  return type == AssetType::Prefab || type == AssetType::ParticleEffect || type == AssetType::PhysicsMaterial
+         || isAnimationAsset(type);
 }
 
 // Which host a Script record's class can attach to. Packed raw over the wire, so only ever APPEND.
@@ -56,7 +66,7 @@ struct AssetRecord {
                            // terrains terrainAssetPath
   std::string className;   // scripts only
   std::string body;        // the body-carrying types only: a serialized Object blob
-                           // (Object::serialize().dump()), the effect JSON or the material JSON
+                           // (Object::serialize().dump()) or the JSON of an effect, material, skeleton or clip
   std::string displayName; // optional rename override: when non-empty it replaces the derived display
                            // name (see assetDisplay::name). The file on disk and `path` (the registry
                            // key) never change - a rename is display-only.
@@ -71,13 +81,13 @@ struct AssetRecord {
 // A Prefab is the exception that carries its payload: the body travels inline (in the project file and
 // the snapshot) rather than as a file on disk, because the authoritative server needs it to instantiate
 // and may share no filesystem with the editor that made it. It is an opaque JSON blob threaded straight
-// through serialize/pack, exactly like Script::m_fields. A ParticleEffect or PhysicsMaterial record works the same
-// way, with that JSON as its body.
+// through serialize/pack, exactly like Script::m_fields. A ParticleEffect, PhysicsMaterial, Skeleton or AnimationClip
+// record works the same way, with that JSON as its body.
 class AssetRegistry {
 public:
   // First-wins: re-registering an existing path or an existing uuid keeps the original record. The one
   // exception is a type that carries a body, which is updated in place (keeping its uuid). A ParticleEffect or
-  // PhysicsMaterial whose body does not load is refused.
+  // PhysicsMaterial whose body does not load is refused, as is a record animationRecordProblem names.
   // A refused record is logged, or added to `refusals` when one is given.
   void registerAsset(const AssetRecord& record, RefusalLog* refusals = nullptr);
 
@@ -120,18 +130,23 @@ public:
   // cache is mutated here, so this const method is not thread-safe, like the rest of the registry.
   [[nodiscard]] std::shared_ptr<const ParticleEffect> particleEffect(const uuids::uuid& uuid) const;
 
+  // What the record's body parsed to; null for an unknown uuid or a record of another type.
+  [[nodiscard]] std::shared_ptr<const SkeletonAsset> skeleton(const uuids::uuid& uuid) const;
+
+  [[nodiscard]] std::shared_ptr<const AnimationClipAsset> animationClip(const uuids::uuid& uuid) const;
+
   // Rises with every change and is never shared by two registries, so it stays a valid cache key when one
   // registry is moved into another.
   [[nodiscard]] size_t getVersion() const;
 
   [[nodiscard]] nlohmann::json serialize() const;
 
-  // A prefab or particle effect whose body no longer loads is refused here, so it is dropped on the next save.
+  // A record whose body no longer loads is refused here, so it is dropped on the next save.
   void loadFromJSON(const nlohmann::json& assetsData);
 
   // Binary equivalents of serialize()/loadFromJSON for the network snapshot. Like serialize(), pack()
-  // only writes the flat file assets (Model/Texture/Script/Prefab/ParticleEffect/Terrain/Audio); Scene records belong to the
-  // SceneManager.
+  // writes every record but the Scene ones, which belong to the SceneManager. Skeletons go before clips, which unpack
+  // can only take once their skeleton is there.
   void pack(net::Message& message) const;
 
   void unpack(net::MessageReader& messageReader);
@@ -146,9 +161,13 @@ private:
 
   mutable std::unordered_map<uuids::uuid, ParsedEffect> m_effectCache;
 
+  std::unordered_map<uuids::uuid, ParsedAnimationAsset> m_animations;
+
   std::unordered_map<std::string, uuids::uuid> m_loadedPaths;
 
   size_t m_version = 0;
+
+  void keepParsed(const uuids::uuid& uuid, ParsedAnimationAsset parsed);
 };
 
 
