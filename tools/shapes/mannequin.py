@@ -178,7 +178,7 @@ def _hips_at(pose, height):
 # Angles in degrees, the flight height in units.
 WALK = {"swing": 26, "bias": -2, "knee": 55, "knee_base": 6, "arm": 22, "elbow": 14, "elbow_swing": 10,
         "lean": 3, "hip_twist": 5, "chest_twist": 5, "flight": 0.0}
-RUN = {"swing": 42, "bias": -10, "knee": 95, "knee_base": 18, "arm": 42, "elbow": 85, "elbow_swing": 15,
+RUN = {"swing": 42, "bias": -10, "knee": 95, "knee_base": 24, "arm": 42, "elbow": 85, "elbow_swing": 15,
        "lean": 14, "hip_twist": 7, "chest_twist": 9, "flight": 0.07}
 
 
@@ -296,13 +296,23 @@ def _check_closed(clip):
             raise ValueError("clip %s: %s %s does not end where it starts" % (name, bone, path))
 
 
+def _ankles(clip, key):
+    """Return the left and right ankle positions at a key."""
+    pose = world_transforms(BONES, {channel: values[key] for channel, values in clip[2].items()})
+    names = [bone[0] for bone in BONES]
+    return [pose[names.index(side + "foot")][1] for side, _ in SIDES]
+
+
 def _check_grounded(clip):
-    name, times, channels = clip
-    feet = [i for i, bone in enumerate(BONES) if bone[0].endswith("foot")]
-    for key in range(len(times)):
-        pose = world_transforms(BONES, {channel: values[key] for channel, values in channels.items()})
-        if any(pose[foot][1][1] < ANKLE_REST - 0.001 for foot in feet):
-            raise ValueError("clip %s: an ankle sinks below its rest height at key %d" % (name, key))
+    for key in range(len(clip[1])):
+        if any(ankle[1] < ANKLE_REST - 0.001 for ankle in _ankles(clip, key)):
+            raise ValueError("clip %s: an ankle sinks below its rest height at key %d" % (clip[0], key))
+
+
+def _check_left_leads(clip):
+    left, right = _ankles(clip, 0)
+    if abs(left[1] - ANKLE_REST) > 0.001 or left[2] <= right[2] or right[1] < left[1]:
+        raise ValueError("clip %s does not start with the left foot touching down" % clip[0])
 
 
 def write_models(folder):
@@ -311,7 +321,9 @@ def write_models(folder):
     jump = _clip("jump", 36, jump_pose)
     for clip in (idle, walk, run, wave, jump):
         _check_closed(clip)
-    _check_grounded(walk)
+    for clip in (walk, run):
+        _check_grounded(clip)
+        _check_left_leads(clip)
 
     parts = _parts()
     coat = dict(parts)

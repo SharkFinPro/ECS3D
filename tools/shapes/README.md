@@ -58,8 +58,8 @@ One character of 19 bones built from flat-shaded parts, one per bone, written as
   loop; `wave` and `jump` start and end standing.
 - In the skinned mesh a neighboring bone never weighs more than 0.45, so splitting the mesh by each vertex's strongest
   bone gives back the rigid parts.
-- The generator raises when a clip does not end where it starts, when `walk` puts an ankle below its rest height, or
-  when a vertex's strongest bone is not its part's bone.
+- The generator raises when a clip does not end where it starts, when `walk` or `run` puts an ankle below its rest
+  height or does not start on the left foot, or when a vertex's strongest bone is not its part's bone.
 
 ## Palette
 

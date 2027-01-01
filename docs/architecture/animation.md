@@ -5,7 +5,8 @@ and update it in the same change when that behavior moves.
 
 ## What exists
 
-The engine has no skeletal animation: a model imports as one flattened mesh, and its nodes, skin and clips are not used.
+The engine has no skeletal animation. A model imports as one mesh with its node transforms baked into the vertices;
+the node hierarchy, skins and clips are discarded.
 
 `source/tests/assets/animation/` holds five generated rigged `.glb` files of one character, for tests that need a
 skeleton or a clip:
