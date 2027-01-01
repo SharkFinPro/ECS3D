@@ -389,7 +389,7 @@ public class DayNightCycle : SceneScript
 
     private void warnIfRigidBody(string uuid)
     {
-        if (!m_warnedRigidBody && World.tryGetRigidBody(uuid, out _))
+        if (!m_warnedRigidBody && StarterUtils.hasDynamicBody(uuid))
         {
             m_warnedRigidBody = true;
             Log.warn($"DayNightCycle: '{m_light}' has a RigidBody, so physics and this script will fight over it.");
