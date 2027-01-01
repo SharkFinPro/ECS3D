@@ -117,32 +117,57 @@ namespace collisions::detail {
     // How far under a face, and how steeply (the tangent of 5 degrees), a body sliding up to its rim is level with it.
     constexpr float levelDepth = 0.02f;
     constexpr float levelSlope = 0.0875f;
+    // The least a body moves along a face in a tick to be sliding onto it. A resting one drifts by less.
+    constexpr float slidingSpeed = 0.002f;
     // The highest lip a body is lifted onto rather than stopped at.
     constexpr float lipHeight = 0.205f;
     // A ridge turned this far or more, or an open rim, may be the top of a lip. Rough ground's folds are not.
     constexpr float lipFold = 0.7072f;
 
-    // Whether the body slides, about level, at a face from beside it, with direction leaning over the rim: as onto
-    // a second mesh flush with the one it is on, which this mesh knows nothing of. The rim is then no wall.
-    [[nodiscard]] bool comesFromBeside(const Query& query, const Face& face, const glm::vec3& direction)
+    // How far under a face a body away from its rim may be and still be level with it: more the further beside the
+    // rim it is, but never more than a lip.
+    [[nodiscard]] bool isLevel(const float height, const float beside)
     {
-      const glm::vec3 aside = direction - face.normal * glm::dot(direction, face.normal);
-      const float length = glm::length(aside);
-      if (!(length > leanTolerance))
-      {
-        return false;
-      }
-
-      const float along = -glm::dot(query.sweep, aside) / length;
-      const float into = -glm::dot(query.sweep, face.normal);
-
-      return along > 0.0f && into <= levelDepth + levelSlope * along;
+      return height >= -std::min(levelDepth + levelSlope * beside, lipHeight);
     }
 
-    // Whether a body with its lowest point at height over the face, away from the rim, is level with it.
-    [[nodiscard]] bool isLevel(const float height, const float away)
+    // Whether the sweep runs along the face, and not just by the drift of a resting body.
+    [[nodiscard]] bool isSliding(const Query& query, const Face& face)
     {
-      return height >= -(levelDepth + levelSlope * away);
+      return glm::length(query.sweep - face.normal * glm::dot(query.sweep, face.normal)) > slidingSpeed;
+    }
+
+    // Whether the sweep comes down on the face no more steeply than the level slope allows for its run along it.
+    [[nodiscard]] bool comesDownGently(const Query& query, const Face& face)
+    {
+      const float into = -glm::dot(query.sweep, face.normal);
+
+      return into <= levelDepth + levelSlope * glm::length(query.sweep + face.normal * into);
+    }
+
+    // Whether direction leans off the face's normal, over its rim.
+    [[nodiscard]] bool leansOver(const Face& face, const glm::vec3& direction)
+    {
+      return glm::length(direction - face.normal * glm::dot(direction, face.normal)) > leanTolerance;
+    }
+
+    // Whether the body slides, about level, at a face from beside it: as onto a second mesh flush with the one it is
+    // on, which this mesh knows nothing of. The rim is then no wall.
+    [[nodiscard]] bool comesFromBeside(const Query& query, const Face& face, const glm::vec3& direction)
+    {
+      return leansOver(face, direction) && glm::dot(query.sweep, direction - face.normal *
+             glm::dot(direction, face.normal)) < 0.0f && comesDownGently(query, face);
+    }
+
+    // Whether the body's near side is level with a rim's point. Both how far under the face it is and how far beside
+    // the rim are taken where its underside is nearest the rim, so its size is in neither.
+    [[nodiscard]] bool isLevelBeside(const Query& query, const Face& face, const glm::vec3& direction,
+                                     const glm::vec3& rim)
+    {
+      const glm::vec3 out = glm::normalize(direction - face.normal * glm::dot(direction, face.normal));
+      const glm::vec3 near = query.body.surfacePoint(-glm::normalize(face.normal + out * levelSlope));
+
+      return isLevel(glm::dot(near - face.corner(0), face.normal), std::max(glm::dot(near - rim, out), 0.0f));
     }
 
     [[nodiscard]] bool isOnLipRim(const Face& face, const glm::vec3& point)
@@ -164,7 +189,7 @@ namespace collisions::detail {
       const auto [normal, depth] = shortestWayOff(query, face);
       if (depth > 0.0f)
       {
-        const bool level = isLevel(height, 0.0f) && comesFromBeside(query, face, normal);
+        const bool level = isLevel(height, 0.0f) && isSliding(query, face) && comesFromBeside(query, face, normal);
         const glm::vec3 way = level ? face.normal : normal;
         report(query, face, way, level ? -height : depth, query.body.surfacePoint(-way));
       }
@@ -324,7 +349,7 @@ namespace collisions::detail {
       const bool beside = comesFromBeside(query, face, *direction);
       const bool lip = beside && height < 0.0f && -height <= lipHeight && -height < -along.left &&
                        glm::dot(query.sweep, face.normal) <= 0.0f && isOnLipRim(face, nearest.point);
-      if (lip || (beside && isLevel(height, glm::distance(query.body.surfacePoint(-face.normal), nearest.point))))
+      if (lip || (beside && isLevelBeside(query, face, *direction, nearest.point)))
       {
         report(query, face, face.normal, lip ? -height : std::min(-height, 0.0f),
                query.body.surfacePoint(-face.normal));
