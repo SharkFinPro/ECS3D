@@ -117,15 +117,18 @@ namespace collisions::detail {
     // How far under a face, and how steeply (the tangent of 5 degrees), a body sliding up to its rim is level with it.
     constexpr float levelDepth = 0.02f;
     constexpr float levelSlope = 0.0875f;
+    // The highest lip a body is lifted onto rather than stopped at.
+    constexpr float lipHeight = 0.205f;
+    // A ridge turned this far or more, or an open rim, may be the top of a lip. Rough ground's folds are not.
+    constexpr float lipFold = 0.7072f;
 
     // Whether the body slides, about level, at a face from beside it, with direction leaning over the rim: as onto
     // a second mesh flush with the one it is on, which this mesh knows nothing of. The rim is then no wall.
-    [[nodiscard]] bool slidesOnto(const Query& query, const Face& face, const glm::vec3& direction, const float height,
-                                  const float away)
+    [[nodiscard]] bool comesFromBeside(const Query& query, const Face& face, const glm::vec3& direction)
     {
       const glm::vec3 aside = direction - face.normal * glm::dot(direction, face.normal);
       const float length = glm::length(aside);
-      if (!(height >= -(levelDepth + levelSlope * away)) || !(length > leanTolerance))
+      if (!(length > leanTolerance))
       {
         return false;
       }
@@ -136,13 +139,32 @@ namespace collisions::detail {
       return along > 0.0f && into <= levelDepth + levelSlope * along;
     }
 
+    // Whether a body with its lowest point at height over the face, away from the rim, is level with it.
+    [[nodiscard]] bool isLevel(const float height, const float away)
+    {
+      return height >= -(levelDepth + levelSlope * away);
+    }
+
+    [[nodiscard]] bool isOnLipRim(const Face& face, const glm::vec3& point)
+    {
+      for (size_t edge = 0; edge < face.corners.size(); ++edge)
+      {
+        if (face.edges[edge].outer && face.edges[edge].fold < lipFold && isOnEdge(face, edge, point))
+        {
+          return true;
+        }
+      }
+
+      return false;
+    }
+
     // The body overlaps the triangle.
     void collectOverlap(const Query& query, const Face& face, const float height)
     {
       const auto [normal, depth] = shortestWayOff(query, face);
       if (depth > 0.0f)
       {
-        const bool level = slidesOnto(query, face, normal, height, 0.0f);
+        const bool level = isLevel(height, 0.0f) && comesFromBeside(query, face, normal);
         const glm::vec3 way = level ? face.normal : normal;
         report(query, face, way, level ? -height : depth, query.body.surfacePoint(-way));
       }
@@ -297,11 +319,16 @@ namespace collisions::detail {
         return;
       }
 
-      // Holds its height and no more: a body not yet over the face is not touching it.
-      if (slidesOnto(query, face, *direction, height,
-                     glm::distance(query.body.surfacePoint(-face.normal), nearest.point)))
+      // A lip lower than the move goes past it is climbed, as box colliders' overlap would have it. Level with the
+      // face, a body only holds its height: not yet over it, it is not touching it.
+      const bool beside = comesFromBeside(query, face, *direction);
+      const bool lip = beside && height < 0.0f && -height <= lipHeight && -height < -along.left &&
+                       glm::dot(query.sweep, face.normal) <= 0.0f && isOnLipRim(face, nearest.point);
+      if (lip || (beside && isLevel(height, glm::distance(query.body.surfacePoint(-face.normal), nearest.point))))
       {
-        report(query, face, face.normal, std::min(-height, 0.0f), query.body.surfacePoint(-face.normal));
+        report(query, face, face.normal, lip ? -height : std::min(-height, 0.0f),
+               query.body.surfacePoint(-face.normal));
+        query.scratch.touches.back().lifts = lip;
         return;
       }
 

@@ -324,6 +324,13 @@ namespace collisions::detail {
     planes.clear();
     for (size_t i = 0; i < touches.size(); ++i)
     {
+      if (touches[i].lifts)
+      {
+        keepPlane(query, i);
+      }
+    }
+    for (size_t i = 0; i < touches.size(); ++i)
+    {
       touches[i].dropped = isImplied(query, i);
       if (!touches[i].dropped)
       {
