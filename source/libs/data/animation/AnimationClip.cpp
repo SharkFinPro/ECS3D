@@ -16,9 +16,10 @@ namespace {
       return true;
     }
 
-    // The slack takes the rounding of a duration that should be a whole number of samples.
+    // A duration meant as a whole number of samples can round just above it, and an importer may then have counted
+    // either that number or one more interval. Both are taken.
     const auto intervals = static_cast<double>(count - 1);
-    return exactIntervals - 0.01 <= intervals && intervals < exactIntervals + 1.01;
+    return intervals == std::ceil(exactIntervals - 0.01) || intervals == std::ceil(exactIntervals);
   }
 
   bool samplesSound(const BoneTrack& track)
