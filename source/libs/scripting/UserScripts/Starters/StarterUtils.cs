@@ -285,7 +285,9 @@ public static class StarterUtils
 
         float pitchY = 2.0f * (q.Y * q.Z + q.W * q.X);
         float pitchX = q.W * q.W - q.X * q.X - q.Y * q.Y + q.Z * q.Z;
-        float pitch = MathF.Atan2(pitchY, pitchX);
+        float pitch = MathF.Abs(pitchX) < 1.1920929e-7f && MathF.Abs(pitchY) < 1.1920929e-7f
+            ? 2.0f * MathF.Atan2(q.X, q.W)
+            : MathF.Atan2(pitchY, pitchX);
         float cosYaw = MathF.Sqrt(pitchY * pitchY + pitchX * pitchX);
         if (cosYaw <= nearLock)
         {
