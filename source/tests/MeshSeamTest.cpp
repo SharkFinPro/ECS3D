@@ -196,7 +196,8 @@ TEST(MeshSeam, ABodyALittleIntoAWallSlidesOntoItFromBesideIt)
   });
 }
 
-// A capsule is left out: it climbs a step of this height on box colliders and stops at it on a mesh.
+// A capsule is left out: it climbs a step of this height on box colliders, stops at it on a mesh when slower than 2,
+// and at 2 is thrown up to 5 units at it.
 TEST(MeshSeam, ARaisedEdgeOfHalfAUnitStopsABodyAsOnBoxColliders)
 {
   for (const Shape shape : { Shape::sphere, Shape::box, Shape::cylinder })

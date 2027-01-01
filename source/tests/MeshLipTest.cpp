@@ -171,7 +171,7 @@ TEST(MeshLip, AnEdgeOfHalfAUnitIsNotClimbed)
 {
   forEveryBody([](Case c)
   {
-    // Not stopped: a capsule this fast hops at it.
+    // Not stopped: a capsule this fast is thrown 5 units up at it.
     if (c.shape == Shape::capsule && c.speed > 1.5f)
     {
       return;
