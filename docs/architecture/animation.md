@@ -1,12 +1,13 @@
 # Animation
 
-The root `AGENTS.md` links here. Read this note before changing a skeleton, a clip or the pose math, and update it in the
-same change when that behavior moves.
+The root `AGENTS.md` links here. Read this note before changing anything in `source/libs/data/animation/` or the
+rigged test models, and update it in the same change when that behavior moves.
 
 ## What exists
 
-Skeletal animation is so far data and math in `source/libs/data/animation/`, headless and without JSON or wire form.
-**Nothing in the engine plays a clip yet.**
+Skeletal animation is so far data and math in `source/libs/data/animation/`, headless.
+**Nothing in the engine plays a clip yet.** A model imports as one mesh with its node transforms baked into the
+vertices; the file's node hierarchy, skins and clips are discarded.
 
 | Piece | Home | What it is |
 |-------|------|------------|
@@ -46,3 +47,19 @@ interpolated as it is. `inverse` needs a non-zero scale.
   nlerp, the shorter way round.
 - **No allocation per sample:** `samplePose`, `blendPoses` and `resolveModelPose` write into a vector the caller keeps,
   which allocates only when it has to grow.
+
+## Rigged test models
+
+`source/tests/assets/animation/` holds five generated rigged `.glb` files of one character, for tests that need a
+file with a skeleton or a clip:
+
+| File | Fixture for |
+|------|-------------|
+| `mannequin.glb` | rigid parts on bone nodes, with several clips |
+| `mannequin_coat.glb` | a bone whose mesh has a second primitive |
+| `mannequin_skinned.glb` | a skinned mesh with joints and weights |
+| `mannequin_parts.glb` | bones and meshes without clips or a skin |
+| `mannequin_clips.glb` | bones and a clip without meshes |
+
+[tools/shapes/README.md](../../tools/shapes/README.md#rigged-test-models) describes the conventions and how to
+regenerate them. `source/tests/RiggedModelAssetsTest.cpp` checks the committed files.
