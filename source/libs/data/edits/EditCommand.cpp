@@ -204,8 +204,8 @@ namespace {
   }
 
   // Same display-name derivation as editor/AssetDisplay.h's assetDisplay::name, minus the displayName
-  // override (a command's own recorded fields never carry one) - kept local rather than shared because
-  // that header pulls in ImGui/theme types this data-library file cannot depend on.
+  // override, which callers apply - kept local rather than shared because that header pulls in ImGui/theme
+  // types this data-library file cannot depend on.
   std::string assetFieldName(const AssetType type, const std::string& path, const std::string& className,
                              const std::string& fallback)
   {
@@ -969,7 +969,13 @@ std::string EditCommand::describeForMenu(const ObjectManager& objectManager,
     case CommandKind::addAsset:
     {
       const auto& data = std::get<AddAssetData>(m_data);
-      return "Add Asset " + assetFieldName(data.type, data.path, data.className, "Asset");
+      // The record's name where it is registered, since it may have been renamed after the add. A terrain keeps its
+      // id, which is also what its delete entry says.
+      const auto* record = assetRegistry ? assetRegistry->getByUUID(data.assetUUID) : nullptr;
+      const auto& displayName = record ? record->displayName : data.displayName;
+      return "Add Asset " + (displayName.empty() || data.type == AssetType::Terrain
+                               ? assetFieldName(data.type, data.path, data.className, "Asset")
+                               : displayName);
     }
     case CommandKind::replaceAsset:
     {

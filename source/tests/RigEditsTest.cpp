@@ -178,6 +178,24 @@ TEST(RigEdits, AFreshImportIsOneUndoStepThatRedoBringsBack)
   EXPECT_EQ(sorted(editing.assets()), imported);
 }
 
+TEST(RigEdits, ASkeletonAddedWithoutItsModelIsNamedByItsDisplayName)
+{
+  Editing editing;
+  const AssetRecord model{ .uuid = knight(), .type = AssetType::Model, .path = "models/knight.glb" };
+  editing.assets().registerAsset(model);
+  editing.server.registerAsset(model);
+  editing.import({ clip("walk") });
+  EXPECT_EQ(editing.undoLabel(), "Add Asset knight skeleton");
+
+  editing.step(true);
+  EXPECT_EQ(editing.history.nextRedoLabel(*editing.scene.objectManager, &editing.assets()),
+            "Add Asset knight skeleton");
+
+  editing.step(false);
+  editing.assets().renameAsset(knightRig(), "Body");
+  EXPECT_EQ(editing.undoLabel(), "Add Asset Body");
+}
+
 TEST(RigEdits, TheSameFileTwiceChangesNothing)
 {
   Editing editing;
