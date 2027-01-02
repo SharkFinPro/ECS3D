@@ -107,6 +107,7 @@ add_executable(${PROJECT_NAME}
   AnimationPlaybackTest.cpp
   AnimationPoseTest.cpp
   AnimationTimelineTest.cpp
+  AnimatorClipChoicesTest.cpp
   AnimatorEditTest.cpp
   AnimatorTest.cpp
   SkeletonTest.cpp

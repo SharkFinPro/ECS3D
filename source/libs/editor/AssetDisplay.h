@@ -70,8 +70,8 @@ namespace assetDisplay {
       case AssetType::ParticleEffect: return gc::SecIcon::block;
       case AssetType::Audio:   return gc::SecIcon::speaker;
       case AssetType::PhysicsMaterial: return gc::SecIcon::sphere;
-      case AssetType::Skeleton:
-      case AssetType::AnimationClip: return gc::SecIcon::block;
+      case AssetType::Skeleton: return gc::SecIcon::bone;
+      case AssetType::AnimationClip: return gc::SecIcon::filmStrip;
       default:                 return gc::SecIcon::none;
     }
   }

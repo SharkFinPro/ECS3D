@@ -6,6 +6,27 @@
 #include <TextureThumbnails.h>
 #include <string>
 
+namespace {
+  std::optional<uuids::uuid> payloadAsset(const ImGuiPayload& payload)
+  {
+    return uuids::uuid::from_string(std::string(static_cast<const char*>(payload.Data), payload.DataSize));
+  }
+
+  // Asked before the drop is accepted, so a refused asset gets no highlight.
+  bool refusesDragged(const AssetSlotStyle& style)
+  {
+    const ImGuiPayload* payload = style.accepts ? ImGui::GetDragDropPayload() : nullptr;
+    if (!payload || !payload->IsDataType(style.payloadId))
+    {
+      return false;
+    }
+
+    const auto asset = payloadAsset(*payload);
+
+    return !asset || !style.accepts(*asset);
+  }
+}
+
 SlotThumbnail assetThumbnail(const std::shared_ptr<GpuAssetCache>& cache, const uuids::uuid& asset,
                              const AssetType type)
 {
@@ -55,10 +76,10 @@ bool drawAssetSlot(const std::shared_ptr<GpuAssetCache>& cache, const AssetRegis
   bool dropped = false;
   if (ImGui::BeginDragDropTarget())
   {
-    if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(style.payloadId))
+    const ImGuiPayload* payload = refusesDragged(style) ? nullptr : ImGui::AcceptDragDropPayload(style.payloadId);
+    if (payload)
     {
-      const std::string uuidStr(static_cast<const char*>(payload->Data), payload->DataSize);
-      if (const auto parsed = uuids::uuid::from_string(uuidStr))
+      if (const auto parsed = payloadAsset(*payload))
       {
         outUUID = parsed.value();
         dropped = true;
