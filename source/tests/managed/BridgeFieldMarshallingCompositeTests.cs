@@ -14,7 +14,7 @@ public class BridgeFieldMarshallingCompositeTests
   private enum Mode { Idle, Chase }
 
   [Serializable]
-  private struct Wave
+  private record struct Wave
   {
     public Wave() { }
 
@@ -25,7 +25,7 @@ public class BridgeFieldMarshallingCompositeTests
     public float delay = 0.1f;
 
     public Vector3 offset = default;
-    public List<int>? left = null;
+    public List<int>? left;
   }
 
   [Serializable]
@@ -39,10 +39,10 @@ public class BridgeFieldMarshallingCompositeTests
     public float speed = 0.1f;
   }
 
-  private struct Unmarked { public int count; }
+  private record struct Unmarked { public int count; }
 
   [Serializable]
-  private struct Empty { public double only; }
+  private record struct Empty { public double only; }
 
   [Serializable]
   private class NoDefault
@@ -52,7 +52,7 @@ public class BridgeFieldMarshallingCompositeTests
   }
 
   [Serializable]
-  private struct Spot
+  private record struct Spot
   {
     public Vector2 at;
     public float size;
@@ -77,7 +77,7 @@ public class BridgeFieldMarshallingCompositeTests
     public List<string> sounds = new();
 
     [ExposeToEditor]
-    public Spawn? spawn = null;
+    public Spawn? spawn;
   }
 
   [Theory]
@@ -178,7 +178,7 @@ public class BridgeFieldMarshallingCompositeTests
   }
 
   private static List<Tagged> Live(params (int Count, string Tag)[] elements) =>
-      elements.Select(e => new Tagged { count = e.Count, Tag = e.Tag }).ToList();
+      elements.Select(e => new Tagged { count = e.Count, speed = 0, Tag = e.Tag }).ToList();
 
   private static string Written(params int[] counts) =>
       $"[{string.Join(",", counts.Select(c => $"{{\"speed\":0,\"count\":{c}}}"))}]";

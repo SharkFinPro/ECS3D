@@ -206,7 +206,7 @@ public class BridgeFieldMarshallingTests
   {
     [ExposeToEditor, ObjectReference] public string button = "";
     [ExposeToEditor, ObjectReference, PrefabReference] public string prefab = "";
-    [ExposeToEditor, ObjectReference] public int number = 0;
+    [ExposeToEditor, ObjectReference] public int number;
     [ExposeToEditor] public string text = "";
   }
 
