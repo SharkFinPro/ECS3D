@@ -22,6 +22,7 @@ is still drawn as one mesh with its node transforms baked into the vertices.
 | `bonesMatch`, `bonesMissing` | `SkeletonMatch.{h,cpp}` | whether two skeletons are the same rig, and what a clip moves that one lacks |
 | `AnimationSystem` | `../../sim/AnimationSystem.{h,cpp}` | the server's [running](#server) of the Animators |
 | `convertRig`, `rigBoneNames` | `../../render/RigImport.{h,cpp}` | a model file's rig as a skeleton and clips |
+| `AnimationTimeline` | `../../render/AnimationTimeline.h` | which state of an object shows at a tick |
 
 ## Playback state
 
@@ -61,6 +62,14 @@ method below rewrites the state from the server's current tick and sets `startTi
   is 0. A non-finite speed or phase does nothing, except in `play`, where the phase is 0 so that the clip plays.
 - `unpack` refuses an authored speed out of range rather than clamping it, because the drift checksum hashes the
   packed bytes.
+
+## Playing a state in a view
+
+A view draws transforms a little in the past (`TransformInterpolator::shownTick`), and clips follow the same tick.
+
+- **A state waits for its `startTick`** (`AnimationTimeline`). The first one a view sees shows at once.
+  `Animator::takeArrivedStates` keeps those that arrived between two frames, so that none is missed.
+- There is no tick to follow while the scene is paused or stopped, or before the first delta.
 
 ## Server
 

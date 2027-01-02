@@ -27,6 +27,12 @@ namespace net {
 
 [[nodiscard]] double steadyClockSeconds();
 
+// The server tick the view draws, which may fall between two, and a tick's length.
+struct ShownTick {
+  double tick = 0.0;
+  float tickSeconds = 0.0f;
+};
+
 // A view's replicated transforms, drawn a little in the past and blended between the server's stateDeltas.
 // An object's Transform holds the blended value after update() and the newest received one after settle().
 // A write by anyone else (an edit, a reparent) ends the object's blending and stands.
@@ -83,6 +89,9 @@ public:
   // Writes the poses of objects in ConstantMotion as of the render time, while the scene runs. Call after update().
   void showMotion(const ObjectManager& objectManager);
 
+  // Nothing unless the scene runs and a delta has arrived. Call after update().
+  [[nodiscard]] std::optional<ShownTick> shownTick() const;
+
   // Objects with live samples; the others cost nothing per frame.
   [[nodiscard]] std::size_t trackedCount() const;
 
@@ -129,6 +138,8 @@ private:
                  double tickSeconds);
   void observe(double serverTime);
   void advanceRenderTime();
+  // The server time drawn, under shownTick's conditions.
+  [[nodiscard]] std::optional<double> shownTime() const;
   // True when it moved the render time back behind the newest sample.
   [[nodiscard]] bool reanchor();
   // Forgets the server clock estimate, for the next delta to set afresh.

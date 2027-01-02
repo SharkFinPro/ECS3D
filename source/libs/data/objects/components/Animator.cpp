@@ -6,6 +6,7 @@
 #include <nlohmann/json.hpp>
 #include <Protocol.h>
 #include <algorithm>
+#include <utility>
 
 namespace {
   float unitPhase(const float phase)
@@ -78,6 +79,26 @@ void Animator::setLoop(const bool loop)
 AnimationState Animator::getState() const
 {
   return m_state.get();
+}
+
+std::vector<AnimationState> Animator::takeArrivedStates()
+{
+  return std::exchange(m_arrivedStates, {});
+}
+
+void Animator::noteArrived(const AnimationState& state)
+{
+  if (state == m_state.get())
+  {
+    return;
+  }
+
+  if (m_arrivedStates.size() == maxArrivedStates)
+  {
+    m_arrivedStates.erase(m_arrivedStates.begin());
+  }
+
+  m_arrivedStates.push_back(state);
 }
 
 void Animator::resetForStart(const std::uint64_t tick)
@@ -267,6 +288,7 @@ void Animator::unpack(net::MessageReader& messageReader)
 {
   const auto state = unpackAuthored(messageReader);
 
+  noteArrived(state);
   m_state.set(state);
   m_sequenceRaised = false;
 }

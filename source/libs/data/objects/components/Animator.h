@@ -4,6 +4,7 @@
 #include "Component.h"
 #include "../../animation/AnimationPlayback.h"
 #include <uuid.h>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <vector>
@@ -15,6 +16,7 @@ class Animator final : public Component {
 public:
   static constexpr float minSpeed = -10.0f;
   static constexpr float maxSpeed = 10.0f;
+  static constexpr std::size_t maxArrivedStates = 32;
 
   Animator();
 
@@ -34,6 +36,9 @@ public:
 
   // Runtime state: on the wire, never in the file.
   [[nodiscard]] AnimationState getState() const;
+
+  // The states unpacked since the last take, oldest first, so that a view misses none that arrived between two frames.
+  [[nodiscard]] std::vector<AnimationState> takeArrivedStates();
 
   // These rewrite the state from `tick`, the server's current one.
   void resetForStart(std::uint64_t tick);
@@ -64,6 +69,9 @@ public:
   AnimationState unpackAuthored(net::MessageReader& messageReader);
 
 private:
+  // Keeps a state that differs from the current one for takeArrivedStates.
+  void noteArrived(const AnimationState& state);
+
   // Starts a new sequence of the state.
   void raise(AnimationState state, float startPhase, float blendSeconds, std::uint64_t tick);
 
@@ -79,6 +87,7 @@ private:
   // Whether the state's startTick is the tick play or stop raised its sequence.
   bool m_sequenceRaised = false;
 
+  std::vector<AnimationState> m_arrivedStates;
   // Server bookkeeping, neither saved nor sent.
   bool m_started = false;
   bool m_finishedTaken = false;

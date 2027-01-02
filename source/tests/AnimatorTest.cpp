@@ -555,3 +555,75 @@ TEST(Animator, ItIsOfferedUntilTheObjectHasOne)
 
   EXPECT_FALSE(addComponentOffer::isOffered(*object, *entry));
 }
+
+TEST(Animator, TheStatesThatArrivedAreTakenOnceInOrderAndEqualOnesAreNotRecorded)
+{
+  Animator animator;
+  AnimationState first;
+  first.clip = walk;
+  AnimationState second;
+  second.clip = run;
+
+  unpackInto(animator, payload(1.0f, AnimationState{}));
+  EXPECT_TRUE(animator.takeArrivedStates().empty());
+
+  unpackInto(animator, payload(1.0f, first));
+  unpackInto(animator, payload(2.0f, first));
+  unpackInto(animator, payload(1.0f, second));
+
+  EXPECT_EQ(animator.takeArrivedStates(), (std::vector<AnimationState>{ first, second }));
+  EXPECT_TRUE(animator.takeArrivedStates().empty());
+}
+
+TEST(Animator, ChangesMadeHereAreNotRecordedAsArrived)
+{
+  Animator animator;
+  animator.play(walk, 0.0f, 0.0f, 1);
+  animator.resetForStart(2);
+  EXPECT_TRUE(animator.takeArrivedStates().empty());
+
+  AnimationState state;
+  state.clip = run;
+  unpackInto(animator, payload(1.0f, state));
+  EXPECT_EQ(animator.takeArrivedStates(), std::vector<AnimationState>{ state });
+}
+
+TEST(Animator, PastTheCapTheOldestArrivedStateIsDropped)
+{
+  Animator animator;
+  AnimationState state;
+
+  for (std::uint64_t tick = 1; tick <= Animator::maxArrivedStates + 2; ++tick)
+  {
+    state.startTick = tick;
+    unpackInto(animator, payload(1.0f, state));
+  }
+
+  const auto arrived = animator.takeArrivedStates();
+  ASSERT_EQ(arrived.size(), Animator::maxArrivedStates);
+  EXPECT_EQ(arrived.front().startTick, 3u);
+  EXPECT_EQ(arrived.back().startTick, Animator::maxArrivedStates + 2);
+}
+
+TEST(Animator, ArrivedStatesChangeNothingThatIsPacked)
+{
+  const auto source = customized();
+
+  Animator copy;
+  net::Message message = packed(*source);
+  net::MessageReader reader(message);
+  static_cast<void>(reader.read<ComponentType>());
+  copy.unpack(reader);
+
+  const auto waiting = packed(copy);
+  EXPECT_EQ(copy.takeArrivedStates().size(), 1u);
+  const auto taken = packed(copy);
+
+  net::MessageReader first(waiting);
+  net::MessageReader second(taken);
+  ASSERT_EQ(first.remaining(), second.remaining());
+  while (first.remaining() > 0)
+  {
+    EXPECT_EQ(first.read<uint8_t>(), second.read<uint8_t>());
+  }
+}

@@ -221,13 +221,13 @@ void TransformInterpolator::showMotion(const ObjectManager& objectManager)
   // Also while paused, so that what a deleted or moved object had does not come back with it.
   m_motion.prune(motionTargets(objectManager));
 
-  const bool delayed = m_delay > 0.0;
-  if (m_status != SceneStatus::running || m_tickSeconds <= 0.0f || (delayed && !m_renderTime))
+  const auto shown = shownTime();
+  if (!shown)
   {
     return;
   }
 
-  const double time = delayed ? std::min(*m_renderTime, m_lastServerTime + maxMotionLead) : m_lastServerTime;
+  const double time = *shown;
   std::erase_if(m_holds, [time](const auto& item) {
     return item.second.unanswered == 0 && item.second.releaseAt && time >= *item.second.releaseAt;
   });
@@ -237,6 +237,28 @@ void TransformInterpolator::showMotion(const ObjectManager& objectManager)
     {
       writeMotion(uuid, transform, pose, ending);
     });
+}
+
+std::optional<double> TransformInterpolator::shownTime() const
+{
+  const bool delayed = m_delay > 0.0;
+  if (m_status != SceneStatus::running || m_tickSeconds <= 0.0f || (delayed && !m_renderTime))
+  {
+    return std::nullopt;
+  }
+
+  return delayed ? std::min(*m_renderTime, m_lastServerTime + maxMotionLead) : m_lastServerTime;
+}
+
+std::optional<ShownTick> TransformInterpolator::shownTick() const
+{
+  const auto time = shownTime();
+  if (!time)
+  {
+    return std::nullopt;
+  }
+
+  return ShownTick{ *time / static_cast<double>(m_tickSeconds), m_tickSeconds };
 }
 
 void TransformInterpolator::settleMotion(const std::optional<std::span<const uuids::uuid>> movers)
