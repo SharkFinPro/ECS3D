@@ -292,7 +292,7 @@ There is no solver for it yet, so it has no effect.
 
 ### Animator
 
-Nothing plays it yet, so it has no effect.
+Plays a clip on the object's model, which needs a skeleton, while the scene runs.
 
 | Field | Type | Unit | Default | Notes |
 |-------|------|------|---------|-------|
