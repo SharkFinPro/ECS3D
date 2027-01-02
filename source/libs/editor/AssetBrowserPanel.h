@@ -157,6 +157,9 @@ private:
                     bool shown) const;
 
   // "Import as rig" on a model tile and "Import clips..." on a skeleton tile.
+  // What a hovered skeleton or clip tile holds.
+  void displaySummaryTooltip(const uuids::uuid& uuid) const;
+
   void displayImportMenu(const uuids::uuid& uuid, const AssetRecord& record) const;
 
   void startRequestedImport();
