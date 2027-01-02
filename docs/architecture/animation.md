@@ -84,7 +84,7 @@ reads only the state and the clip's duration and name, and evaluates no pose.
 - **Finishing:** a clip that does not loop raises one event per `sequence`, which calls `onAnimationFinished` on
   the object's scripts. A clip that is not registered never finishes and does not count as playing.
 - **Clock:** views read the server's tick from state deltas. A running scene's delta is sent even when empty
-  while a clip plays or a fade or glide runs, and for half a second after.
+  while a clip plays or a fade or glide runs, when a state is new, and for half a second after.
 
 ## Transforms
 
