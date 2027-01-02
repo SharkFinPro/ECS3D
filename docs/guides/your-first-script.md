@@ -282,6 +282,9 @@ constructor. A struct cannot hold another struct. An edit gives the field a new 
 it rather than keeping a reference to it. A struct that differs between selected objects shows "(multiple values)"
 and cannot be edited.
 
+A number, vector or color that has become infinite or NaN shows as text with a Reset button, which sets the bad parts
+to 0, or to the nearest end of a `[Range]`.
+
 More attributes describe how the Inspector shows a field:
 
 ```csharp

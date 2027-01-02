@@ -118,7 +118,10 @@ widened to double, because undo compares values exactly. A member's `[FormerName
 An edit is refused whole. A saved value restored on attach or reload (`setSavedFieldJson`) falls back part by part: a
 member that no longer fits keeps its default, with a warning that names it.
 
-A NaN or infinite number is written as null. Read back, each null number
+A NaN or infinite number is written as null. The Inspector does not edit a float, vector or color that holds one: it
+shows the finite parts as text and "not finite" for the others, with a Reset button that writes 0, or the nearest
+bound of a range, over those and keeps the rest. A multi-selection that differs there has no button, and its edits
+never copy a null part to another object. Read back, each null number
 keeps what the instance holds there (the C# default on attach) and the rest is written, with no refusal: a top-level
 float, a part of a vector or a member alike. So an edit that puts null back, such as an undo, does not make the
 instance's number non-finite again. A scene script's stored field takes the value read back at once; an object

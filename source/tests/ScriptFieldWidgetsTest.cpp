@@ -133,40 +133,32 @@ namespace {
     }
 
     // One frame of the fields in a wide window; returns where the first widget is.
-    ImVec2 frame(json& fields, bool& edited)
+    ImVec2 frame(json& fields, bool& edited, const MixedFields& mixed)
     {
       ImGui::NewFrame();
       ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
       ImGui::SetNextWindowSize(ImVec2(600.0f, 600.0f));
       ImGui::Begin("Typing");
       const ImVec2 start = ImGui::GetCursorScreenPos();
-      edited = drawScriptFieldWidgets(fields, MixedFields{}, nullptr, nullptr, nullptr) || edited;
+      edited = drawScriptFieldWidgets(fields, mixed, nullptr, nullptr, nullptr) || edited;
       ImGui::End();
       ImGui::Render();
 
       return { start.x + 5.0f, start.y + 5.0f };
     }
 
-    // Ctrl+Clicks the first widget, types the text and presses the key. Whether that reported an edit.
-    bool type(json& fields, const char* text, const ImGuiKey key)
+    // Clicks the first widget. Whether that reported an edit.
+    bool click(json& fields, const MixedFields& mixed = {})
     {
       ImGuiIO& io = ImGui::GetIO();
       bool edited = false;
-      const ImVec2 at = frame(fields, edited);
+      const ImVec2 at = frame(fields, edited, mixed);
       io.AddMousePosEvent(at.x, at.y);
-      frame(fields, edited);
-      io.AddKeyEvent(ImGuiMod_Ctrl, true);
+      frame(fields, edited, mixed);
       io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
-      frame(fields, edited);
+      frame(fields, edited, mixed);
       io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
-      io.AddKeyEvent(ImGuiMod_Ctrl, false);
-      frame(fields, edited);
-      io.AddInputCharactersUTF8(text);
-      frame(fields, edited);
-      io.AddKeyEvent(key, true);
-      frame(fields, edited);
-      io.AddKeyEvent(key, false);
-      frame(fields, edited);
+      frame(fields, edited, mixed);
 
       return edited;
     }
@@ -174,41 +166,45 @@ namespace {
     ImGuiContext* m_context = nullptr;
   };
 
-  TEST_F(ScriptFieldWidgetsTest, TypingZeroOverANumberThatIsNotFiniteIsAnEdit)
+  TEST_F(ScriptFieldWidgetsTest, ResetReplacesThePartsThatAreNotFiniteAndKeepsTheRest)
   {
-    for (const json descriptor : { json{ { "type", "float" } },
-                                   json{ { "type", "float" }, { "min", 0 }, { "max", 10 } } })
+    struct Case {
+      json field;
+      json reset;
+    };
+    const std::vector<Case> cases = {
+      { entry({ { "type", "float" } }, "speed", nullptr), 0.0 },
+      { entry({ { "type", "float" }, { "min", 2 }, { "max", 10 } }, "speed", nullptr), 2.0 },
+      { entry({ { "type", "float" }, { "min", -9 }, { "max", -3 } }, "speed", nullptr), -3.0 },
+      { entry({ { "type", "vector2" } }, "cell", { nullptr, 4.0 }), { 0.0, 4.0 } },
+      { entry({ { "type", "vector3" } }, "tint", { 1.0, nullptr, 2.0 }), { 1.0, 0.0, 2.0 } },
+      { entry({ { "type", "vector3" }, { "color", true } }, "tint", { nullptr, 0.5, nullptr }), { 0.0, 0.5, 0.0 } },
+    };
+
+    for (const auto& [field, reset] : cases)
     {
-      json fields = json::array({ entry(descriptor, "speed", nullptr) });
+      EXPECT_NE(draw(field).text.find("not finite"), std::string::npos) << field.dump();
+      json fields = json::array({ field });
 
-      EXPECT_TRUE(type(fields, "0", ImGuiKey_Enter)) << descriptor.dump();
-      EXPECT_EQ(fields[0].at("value"), 0.0) << descriptor.dump();
-
-      fields[0]["value"] = nullptr;
-      EXPECT_FALSE(type(fields, "0", ImGuiKey_Escape)) << descriptor.dump();
-      EXPECT_TRUE(fields[0].at("value").is_null()) << descriptor.dump();
+      EXPECT_TRUE(click(fields)) << field.dump();
+      EXPECT_EQ(fields[0].at("value"), reset) << field.dump();
     }
   }
 
-  TEST_F(ScriptFieldWidgetsTest, EditingOnePartOfAVectorLeavesTheOnesThatAreNotFinite)
+  TEST_F(ScriptFieldWidgetsTest, AValueThatIsNotFiniteShowsItsFiniteParts)
   {
-    const std::vector<json> cases = {
-      entry({ { "type", "vector2" } }, "cell", { 1, nullptr }),
-      entry({ { "type", "vector3" } }, "tint", { 1, nullptr, 2 }),
-      entry({ { "type", "vector3" }, { "color", true } }, "tint", { 1, nullptr, 2 }),
-    };
+    const auto drawn = draw(entry({ { "type", "vector3" } }, "tint", { 1.5, nullptr, 2 }));
 
-    for (const auto& field : cases)
-    {
-      json fields = json::array({ field });
+    EXPECT_NE(drawn.text.find("1.500, not finite, 2.000"), std::string::npos) << drawn.text;
+    EXPECT_LE(drawn.overflow, 0.0f);
+  }
 
-      EXPECT_TRUE(type(fields, "7", ImGuiKey_Enter)) << field.dump();
+  TEST_F(ScriptFieldWidgetsTest, MixedValuesThatAreNotFiniteHaveNoReset)
+  {
+    json fields = json::array({ entry({ { "type", "float" } }, "speed", nullptr) });
 
-      json expected = field.at("value");
-      expected[0] = 7.0;
-      EXPECT_EQ(fields[0].at("value"), expected) << field.dump();
-      EXPECT_NE(draw(fields[0]).text.find("not finite"), std::string::npos) << field.dump();
-    }
+    EXPECT_FALSE(click(fields, MixedFields({ "fields.speed" })));
+    EXPECT_TRUE(fields[0].at("value").is_null());
   }
 
   TEST_F(ScriptFieldWidgetsTest, DrawsEveryKindInEveryPlaceWithinANarrowInspector)

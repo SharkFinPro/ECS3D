@@ -48,23 +48,14 @@ namespace {
 
   bool drawFloatField(const FieldRow& row)
   {
-    // Null stands for a number JSON cannot hold.
-    const bool notFinite = row.value.is_null();
-    float value = row.value.is_number() ? row.value.get<float>() : 0.0f;
+    float value = row.value.get<float>();
     const float previous = value;
     const auto range = scriptFieldRange<float>(row.descriptor);
     const bool fieldMixed = row.isMixed();
-    const char* label = row.label.c_str();
     ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, fieldMixed);
-    bool changed = false;
-    if (range)
-    {
-      changed = drawScriptFieldSlider(label, value, *range, fieldMixed, notFinite ? "not finite" : nullptr);
-    }
-    else
-    {
-      changed = notFinite ? drawScriptNotFiniteFloat(label, value) : ImGui::DragFloat(label, &value, 0.1f);
-    }
+    const bool changed = range
+      ? drawScriptFieldSlider(row.label.c_str(), value, *range, fieldMixed)
+      : ImGui::DragFloat(row.label.c_str(), &value, 0.1f);
     ImGui::PopItemFlag();
     if (changed && gc::acceptFinite(row.name.c_str(), &value, previous))
     {
@@ -159,52 +150,15 @@ namespace {
     return change == ScriptStringEdit::reverted ? row.mixed.reverted(row.key) : row.edited();
   }
 
-  bool hasNotFinitePart(const nlohmann::json& value, const std::size_t size)
-  {
-    return value.is_array() && value.size() == size
-           && std::ranges::any_of(value, [](const nlohmann::json& part) { return part.is_null(); });
-  }
-
-  // A vector with a part that is not finite is drawn part by part, so that an edit writes that part alone.
-  bool drawVectorParts(const FieldRow& row)
-  {
-    bool edited = false;
-    ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, row.isMixed());
-    for (std::size_t i = 0; i < row.value.size(); ++i)
-    {
-      auto& part = row.value[i];
-      float value = part.is_number() ? part.get<float>() : 0.0f;
-      const float previous = value;
-      const char* label = i == 0 ? row.label.c_str() : "##part";
-      ImGui::PushID(static_cast<int>(i));
-      const bool changed = part.is_null() ? drawScriptNotFiniteFloat(label, value)
-                                          : ImGui::DragFloat(label, &value, 0.1f);
-      ImGui::PopID();
-      if (changed && gc::acceptFinite(row.name.c_str(), &value, previous))
-      {
-        part = value;
-        edited = row.edited();
-      }
-    }
-    ImGui::PopItemFlag();
-
-    return edited;
-  }
-
   bool drawVector3Field(const FieldRow& row)
   {
     const auto& value = row.value;
-    if (hasNotFinitePart(value, 3))
-    {
-      return drawVectorParts(row);
-    }
-
     const bool valid = value.is_array() && value.size() == 3;
-    const auto component = [&value, valid](const std::size_t i)
-    {
-      return valid && value.at(i).is_number() ? value.at(i).get<float>() : 0.0f;
+    float vec[3] = {
+      valid ? value.at(0).get<float>() : 0.0f,
+      valid ? value.at(1).get<float>() : 0.0f,
+      valid ? value.at(2).get<float>() : 0.0f
     };
-    float vec[3] = { component(0), component(1), component(2) };
     const float previous[3] = { vec[0], vec[1], vec[2] };
     ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, row.isMixed());
     const bool changed = scriptFieldIsColor(row.descriptor)
@@ -223,11 +177,6 @@ namespace {
   bool drawVector2Field(const FieldRow& row)
   {
     const auto& value = row.value;
-    if (hasNotFinitePart(value, 2))
-    {
-      return drawVectorParts(row);
-    }
-
     const auto component = [&value](const std::size_t i)
     {
       return value.is_array() && value.size() == 2 && value.at(i).is_number() ? value.at(i).get<float>() : 0.0f;
@@ -386,6 +335,11 @@ namespace {
     };
 
     const std::string type = row.descriptor.at("type");
+    if (scriptValueIsNonFinite(type, row.value))
+    {
+      return drawScriptNotFinite(row.label, row.descriptor, row.value, row.isMixed()) && row.edited();
+    }
+
     for (const auto& [widgetType, draw] : widgets)
     {
       if (type == widgetType)
