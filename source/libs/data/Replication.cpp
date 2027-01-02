@@ -1931,7 +1931,7 @@ bool applyAddAsset(AssetRegistry& assetRegistry,
   }
 
   if (type == "particleEffect" || type == "physicsMaterial" || type == "skeleton" || type == "animationClip"
-      || type == "ragdoll")
+      || type == "ragdoll" || type == "blendSpace")
   {
     // Name-keyed like a prefab: an existing name updates that record's body in place, keeping its uuid.
     const AssetType assetType = edits::assetTypeFromWireString(type);

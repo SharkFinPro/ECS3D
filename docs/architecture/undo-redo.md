@@ -217,8 +217,9 @@ A group of asset commands is what deleting a model or a skeleton records when ot
 (`edits::assetRemoval`), and what applying a rig plan gives (`edits::applyAssetOps`,
 [animation.md](animation.md#asset-records)). It is validated and sent like a group of component edits, so no command in
 it may depend for its validation on another one's reversal. Redo sends in record order and undo in reverse, so a
-removal records the skeleton after its clips and ragdoll, and a rig import the skeleton before them and the model last. Its label
-is that of its last command on a model, else on a skeleton, else its last: for a deletion, the asset the user picked.
+removal records the skeleton after its clips, ragdoll and blend spaces, and a rig import the skeleton before them and
+the model last. Its label is that of its last command on a model, else on a skeleton, else its last: for a deletion,
+the asset the user picked.
 
 A group needs no merging with the previous entry. The Inspector reports one finished gesture, such as a whole
 slider drag, as one group, the same as a single object's edit.

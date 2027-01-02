@@ -32,7 +32,7 @@ namespace {
     return ParticleEffect{ { layer } }.serialize();
   }
 
-  // A skeleton, clip or ragdoll record with every optional part set.
+  // A skeleton, clip, ragdoll or blend space record with every optional part set.
   [[nodiscard]] AssetRecord animationSample(const AssetType type, const uuids::uuid& model)
   {
     if (type == AssetType::Skeleton)
@@ -43,6 +43,14 @@ namespace {
     if (type == AssetType::Ragdoll)
     {
       return makeRagdollRecord(model, { { RagdollBody{ .bone = "Sample" } } });
+    }
+
+    if (type == AssetType::BlendSpace)
+    {
+      const auto clip = newUuid();
+
+      return makeBlendSpaceRecord(newUuid(), "Sample",
+                                  { animationAssetId(model, "skeleton"), { { clip, 0.0f }, { clip, 1.0f } } });
     }
 
     const BoneTrack track{ "Sample", { glm::quat(1.0f, 0.0f, 0.0f, 0.0f) }, { glm::vec3(0.0f) }, { 1.0f } };
@@ -291,7 +299,7 @@ void ProjectAssetChecker::checkRecord(const std::string& list, const json& recor
     error(childPath(path, "skeleton"), "not a uuid: " + projectSchema::describe(record.at("skeleton")));
   }
 
-  if (list == "skeletons" || list == "animationClips" || list == "ragdolls")
+  if (list == "skeletons" || list == "animationClips" || list == "ragdolls" || list == "blendSpaces")
   {
     checkAnimationRecord(list, record, path);
   }

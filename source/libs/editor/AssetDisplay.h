@@ -30,6 +30,7 @@ namespace assetDisplay {
       case AssetType::Skeleton: return "Skeleton";
       case AssetType::AnimationClip: return "Animation Clip";
       case AssetType::Ragdoll: return "Ragdoll";
+      case AssetType::BlendSpace: return "Blend Space";
       default:                 return "Unknown";
     }
   }
@@ -52,7 +53,8 @@ namespace assetDisplay {
       case AssetType::PhysicsMaterial: return record.path;
       case AssetType::Skeleton:
       case AssetType::AnimationClip:
-      case AssetType::Ragdoll: return animationAssetLabel(record.type, record.path);
+      case AssetType::Ragdoll:
+      case AssetType::BlendSpace: return animationAssetLabel(record.type, record.path);
       case AssetType::Script: return record.className;
       case AssetType::Terrain: return "Terrain " + std::filesystem::path(record.path).filename().string().substr(0, 8);
       default:                return std::filesystem::path(record.path).filename().string();
@@ -75,6 +77,7 @@ namespace assetDisplay {
       case AssetType::Skeleton: return gc::SecIcon::bone;
       case AssetType::AnimationClip: return gc::SecIcon::filmStrip;
       case AssetType::Ragdoll: return gc::SecIcon::player;
+      case AssetType::BlendSpace: return gc::SecIcon::filmStrip;
       default:                 return gc::SecIcon::none;
     }
   }
@@ -93,7 +96,8 @@ namespace assetDisplay {
       case AssetType::PhysicsMaterial: return theme::sceneGreen;
       case AssetType::Skeleton:
       case AssetType::AnimationClip:
-      case AssetType::Ragdoll: return theme::modelPurple;
+      case AssetType::Ragdoll:
+      case AssetType::BlendSpace: return theme::modelPurple;
       case AssetType::Texture:
       default:                return theme::accent;
     }

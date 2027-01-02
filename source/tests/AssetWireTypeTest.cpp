@@ -10,7 +10,7 @@ namespace {
     AssetType::Model, AssetType::Texture, AssetType::Script, AssetType::Prefab, AssetType::Scene,
     AssetType::Terrain, AssetType::Audio,
     AssetType::ParticleEffect, AssetType::PhysicsMaterial, AssetType::Skeleton, AssetType::AnimationClip,
-    AssetType::Ragdoll
+    AssetType::Ragdoll, AssetType::BlendSpace
   };
 }
 
@@ -37,6 +37,7 @@ TEST(AssetWireType, WireStringsArePinnedToTheDocumentedNames)
   EXPECT_EQ(edits::assetTypeToWireString(AssetType::Skeleton), "skeleton");
   EXPECT_EQ(edits::assetTypeToWireString(AssetType::AnimationClip), "animationClip");
   EXPECT_EQ(edits::assetTypeToWireString(AssetType::Ragdoll), "ragdoll");
+  EXPECT_EQ(edits::assetTypeToWireString(AssetType::BlendSpace), "blendSpace");
 }
 
 TEST(AssetWireType, UnknownTypeHasNoWireStringAndAnUnrecognizedStringIsUnknown)

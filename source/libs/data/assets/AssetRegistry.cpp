@@ -41,6 +41,7 @@ namespace {
     {
       case AssetType::Skeleton: return "skeleton";
       case AssetType::Ragdoll: return "ragdoll";
+      case AssetType::BlendSpace: return "blend space";
       default: return "animation clip";
     }
   }
@@ -53,6 +54,7 @@ namespace {
       case AssetType::PhysicsMaterial: return "physicsMaterials";
       case AssetType::Skeleton: return "skeletons";
       case AssetType::Ragdoll: return "ragdolls";
+      case AssetType::BlendSpace: return "blendSpaces";
       default: return "animationClips";
     }
   }
@@ -184,7 +186,7 @@ void AssetRegistry::registerAsset(const AssetRecord& record, RefusalLog* refusal
 
 void AssetRegistry::keepParsed(const uuids::uuid& uuid, ParsedAnimationAsset parsed)
 {
-  if (parsed.skeleton || parsed.clip || parsed.ragdoll)
+  if (parsed.skeleton || parsed.clip || parsed.ragdoll || parsed.blendSpace)
   {
     m_animations.insert_or_assign(uuid, std::move(parsed));
   }
@@ -375,6 +377,13 @@ std::shared_ptr<const RagdollAsset> AssetRegistry::ragdoll(const uuids::uuid& uu
   return it != m_animations.end() ? it->second.ragdoll : nullptr;
 }
 
+std::shared_ptr<const BlendSpace> AssetRegistry::blendSpace(const uuids::uuid& uuid) const
+{
+  const auto it = m_animations.find(uuid);
+
+  return it != m_animations.end() ? it->second.blendSpace : nullptr;
+}
+
 nlohmann::json AssetRegistry::serialize() const
 {
   // Scenes are NOT serialized here - they carry their object tree and belong to the SceneManager.
@@ -389,6 +398,7 @@ nlohmann::json AssetRegistry::serialize() const
     { "skeletons", nlohmann::json::array() },
     { "animationClips", nlohmann::json::array() },
     { "ragdolls", nlohmann::json::array() },
+    { "blendSpaces", nlohmann::json::array() },
     { "terrains", nlohmann::json::array() },
     { "audio", nlohmann::json::array() }
   };
@@ -452,6 +462,7 @@ nlohmann::json AssetRegistry::serialize() const
       case AssetType::Skeleton:
       case AssetType::AnimationClip:
       case AssetType::Ragdoll:
+      case AssetType::BlendSpace:
       {
         auto body = nlohmann::json::parse(record.body, nullptr, false);
 
@@ -564,7 +575,7 @@ void AssetRegistry::loadFromJSON(const nlohmann::json& assetsData)
 
   // Skeletons before clips and ragdolls, which need theirs.
   for (const auto type : { AssetType::ParticleEffect, AssetType::PhysicsMaterial, AssetType::Skeleton,
-                           AssetType::AnimationClip, AssetType::Ragdoll })
+                           AssetType::AnimationClip, AssetType::Ragdoll, AssetType::BlendSpace })
   {
     const char* list = bodyListName(type);
     if (!assetsData.contains(list))

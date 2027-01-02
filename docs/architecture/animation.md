@@ -6,8 +6,8 @@ rigged test models, and update it in the same change when that behavior moves.
 ## What exists
 
 Skeletal animation is so far data and math in `source/libs/data/animation/`, headless, the
-[asset records](#asset-records) that hold skeletons, clips and ragdolls, the [`Animator`](#animator) component and
-[ragdoll definitions](#ragdolls).
+[asset records](#asset-records) that hold skeletons, clips, ragdolls and blend spaces, the [`Animator`](#animator)
+component, [ragdoll definitions](#ragdolls) and [blend spaces](#blend-spaces).
 [Importing a model](#importing-a-model) makes those records. A view [draws](#drawing) a model that has a skeleton as a
 rig, posed by what its `Animator` says ([playing a state in a view](#playing-a-state-in-a-view)); any other model is
 one mesh with its node transforms baked into the vertices. The [server](#server) starts the clips.
@@ -25,6 +25,8 @@ one mesh with its node transforms baked into the vertices. The [server](#server)
 | `RagdollDefinition`, `ragdollProblem`, `bindRagdoll` | `Ragdoll.{h,cpp}` | a character's [ragdoll](#ragdolls), whether it can be used, and where it sits on a skeleton |
 | `ragdollToJSON`, `ragdollFromJSON` | `RagdollCodec.{h,cpp}` | the JSON body of a ragdoll |
 | `starterRagdoll` | `RagdollStarter.{h,cpp}` | a ragdoll to adjust, made from a skeleton alone |
+| `BlendSpace`, `blendSpaceProblem`, `sampleBlendSpace` | `BlendSpace.{h,cpp}` | clips placed along [one number](#blend-spaces) |
+| `blendSpaceToJSON`, `blendSpaceFromJSON` | `BlendSpaceCodec.{h,cpp}` | the JSON body of a blend space |
 | `AnimationSystem` | `../../sim/AnimationSystem.{h,cpp}` | the server's [running](#server) of the Animators |
 | `convertRig`, `rigBoneNames` | `../../render/RigImport.{h,cpp}` | a model file's rig as a skeleton and clips |
 | `AnimationTimeline` | `../../render/AnimationTimeline.h` | which state of an object shows at a tick |
@@ -221,6 +223,15 @@ joint kinds only a hinge has a solver (`HingeJoint`'s).
   same limits, and half of the mass is shared evenly, half by volume. A tail of many links that are each short beside a
   larger character gets no body.
 
+## Blend spaces
+
+A `BlendSpace` lets one number pick between clips of a skeleton, such as walking to running by speed. It holds the
+skeleton and 2 to 16 entries, each a clip and a value, with the values strictly rising. **Nothing plays one yet.**
+
+- `sampleBlendSpace` gives the two entries around a parameter and the weight of the upper one. On an entry, or
+  outside the range, both are that one entry, so a caller samples one clip. A parameter that is not finite counts as
+  the lowest value. It allocates nothing.
+
 ## Reading a model's rig
 
 `convertRig` turns the bones, clips and warnings that the renderer's `vke::readRiggedModelFile` read into a `Skeleton`
@@ -238,35 +249,43 @@ build the input by hand.
 
 ## Asset records
 
-A skeleton, a clip and a ragdoll are body-carrying assets (`AssetType::Skeleton`, `AssetType::AnimationClip`,
-`AssetType::Ragdoll`), with their code in `source/libs/data/assets/AnimationAssets.{h,cpp}`.
+A skeleton, a clip, a ragdoll and a blend space are body-carrying assets (`AssetType::Skeleton`,
+`AssetType::AnimationClip`, `AssetType::Ragdoll`, `AssetType::BlendSpace`), with their code in
+`source/libs/data/assets/AnimationAssets.{h,cpp}`.
 
-- **Ids are derived:** a name-based (version 5) uuid with the model's uuid as namespace and the name `skeleton`,
-  `clip:<clip name>` or `ragdoll`, so the same model and clip name always give the same record.
+- **Ids are derived** for all but a blend space: a name-based (version 5) uuid with the model's uuid as namespace and
+  the name `skeleton`, `clip:<clip name>` or `ragdoll`, so the same model and clip name always give the same record.
 - **The registry key** (`AssetRecord::path`, `name` in a project) is `<model uuid>/skeleton`,
   `<skeleton uuid>/<clip name>` or `<model uuid>/ragdoll`. A clip name may hold `/`.
 - **A skeleton has one ragdoll** (`ragdollForSkeleton`), so every object and model that uses the skeleton shares it.
   Its model is the one in the skeleton's body, and it is not keyed under the skeleton, where a clip named `ragdoll`
   would take the key. Importing a model or clips leaves it alone. No import makes one; the editor does on request
   ([editor.md](editor.md#ragdoll-editing)).
+- **A blend space is named by its author**, like a particle effect: its uuid is random and its key is that free name.
+  A skeleton may have several (`blendSpacesForSkeleton`, and `blendSpaceNamed` for one by name).
 - **Bodies** are the codec's JSON ([File format](#file-format)) plus `"model"` for a skeleton and `"skeleton"` for a
   clip or a ragdoll.
 - **A model may name its skeleton** (`AssetRecord::skeleton`, the optional `"skeleton"` of a model), so that several
   models share one. Nil, the default, means the skeleton derived from the model. `skeletonForModel` reads a named one
   first and gives nothing when no skeleton record has it, without falling back. Only code sets it so far, through the
   `setModelSkeleton` message ([replication.md](replication.md#asset-mutations)).
-- **A record is refused** (`animationRecordProblem`) when its body or codec fails, the owner uuid is missing or nil, a
-  clip has no name, the skeleton of a clip or ragdoll is not registered, or its uuid or key is not the derived one. A
-  ragdoll body whose bone the skeleton lacks is not refused, and the project checker warns of it. So is a clip
-  name too long for an `addAsset` (the key is at most `maxAssetNameLength` bytes). The registry, the add
-  from an editor and the project checker all ask it. A skeleton whose model has no record is fine.
+- **A skeleton, clip or ragdoll record is refused** (`animationRecordProblem`) when its body or codec fails, the owner
+  uuid is missing or nil, a clip has no name, the skeleton of a clip or ragdoll is not registered, or its uuid or key
+  is not the derived one. A ragdoll body whose bone the skeleton lacks is not refused, and the project checker warns
+  of it. So is a clip name too long for an `addAsset` (the key is at most `maxAssetNameLength` bytes). The registry,
+  the add from an editor and the project checker all ask it. A skeleton whose model has no record is fine.
+- **A blend space record is refused** only for a nil uuid, an empty or too long name or a body its codec refuses. It
+  does not need its skeleton or clips to be registered, since importing a model again can remove a clip, and that must not drop
+  authored work on the next save. The project checker warns of a skeleton or clip that is not there, and of a clip of
+  another skeleton.
 - So a clip or ragdoll must be registered after its skeleton: a project load and a snapshot take skeletons first.
-- **The registry keeps what it parsed** (`AssetRegistry::skeleton`, `animationClip` and `ragdoll`), so reading one parses nothing.
-- **Deleting takes the rig along** (`assetsRemovedWith`): a skeleton takes its clips and ragdoll, and a model takes
-  its named and its derived skeleton, each with those, unless another model uses it. The editor sends one `removeAsset` per asset,
-  the picked one last, as one undo step ([undo-redo.md](undo-redo.md#grouped-entries)). The registry and the server
-  remove only the asset a message names. Clips and ragdolls left without their skeleton are refused, and so dropped,
-  on the next load and by a view that takes a snapshot meanwhile.
+- **The registry keeps what it parsed** (`AssetRegistry::skeleton`, `animationClip`, `ragdoll` and `blendSpace`),
+  so reading one parses nothing.
+- **Deleting takes the rig along** (`assetsRemovedWith`): a skeleton takes its clips, ragdoll and blend spaces, and a
+  model takes its named and its derived skeleton, each with those, unless another model uses it. The editor sends one
+  `removeAsset` per asset, the picked one last, as one undo step ([undo-redo.md](undo-redo.md#grouped-entries)). The
+  registry and the server remove only the asset a message names. Clips and ragdolls left without their skeleton are
+  refused, and so dropped, on the next load and by a view that takes a snapshot meanwhile. Blend spaces are kept.
 - A script's `string` field marked `[AnimationClipReference]` is drawn as a clip slot.
 
 `edits/RigEdits.{h,cpp}` plans what a model file's skeleton and clips change, and applies the plan as one undo step.
@@ -327,7 +346,7 @@ regenerate them. `source/tests/RiggedModelAssetsTest.cpp` checks the committed f
 
 ## File format
 
-The skeleton, clip and ragdoll bodies carry `"version": 1`:
+The skeleton, clip, ragdoll and blend space bodies carry `"version": 1`:
 
 ```
 {"version": 1, "bones": [{"name", "parent", "rotation": [x, y, z, w], "translation": [x, y, z], "scale"}]}
@@ -335,9 +354,10 @@ The skeleton, clip and ragdoll bodies carry `"version": 1`:
 {"version": 1, "bodies": [{"bone", "mass",
   "shape": {"kind", "center": [x, y, z], "rotation": [x, y, z, w], "halfExtents": [x, y, z], "radius", "height"},
   "joint": {"kind", "axis": [x, y, z], "lowerLimit", "upperLimit", "swingLimit", "damping"}}]}
+{"version": 1, "skeleton": "<uuid>", "entries": [{"clip": "<uuid>", "value": 1.5}]}
 ```
 
-- Every key of a bone and of a ragdoll is required. A channel without samples is left out of its track.
+- Every key of a bone, a ragdoll and a blend space is required. A channel without samples is left out of its track.
 - A shape's kind is `capsule`, `box` or `sphere`, and a joint's is `ball`, `hinge` or `fixed`.
 - A channel is one base64 string of a little-endian array, per sample: a rotation is four int16 (x, y, z, w; each
   component clamped to -1..1 and times 32767), a translation three float32 and a scale one float32.
@@ -346,5 +366,5 @@ The skeleton, clip and ragdoll bodies carry `"version": 1`:
   normalizes them anyway.
 - The readers return nothing, and say why, for a malformed body rather than throwing: another version, a missing key,
   a wrong type, a number outside the float range, bad base64, a part of a sample, the int16 value -32768 (never
-  written), an unknown kind, and whatever `Skeleton::create`, `clipProblem` or `ragdollProblem` refuses. Unknown keys
-  are ignored.
+  written), an unknown kind, and whatever `Skeleton::create`, `clipProblem`, `ragdollProblem` or `blendSpaceProblem`
+  refuses. Unknown keys are ignored.

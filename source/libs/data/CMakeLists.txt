@@ -79,6 +79,10 @@ add_library(${PROJECT_NAME}
   animation/AnimationClip.h
   animation/AnimationCodec.cpp
   animation/AnimationCodec.h
+  animation/BlendSpace.cpp
+  animation/BlendSpace.h
+  animation/BlendSpaceCodec.cpp
+  animation/BlendSpaceCodec.h
   animation/BoneTransform.h
   animation/JsonBody.h
   animation/PoseMath.cpp

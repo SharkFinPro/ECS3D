@@ -72,6 +72,7 @@ add_executable(${PROJECT_NAME}
   EnvironmentTest.cpp
   BackgroundReadsTest.cpp
   BadMessageLimiterTest.cpp
+  BlendSpaceTest.cpp
   BouncinessTest.cpp
   BoundsTreeTest.cpp
   ColliderPersistenceTest.cpp

@@ -26,6 +26,7 @@ lists:
 | `skeletons` | `uuid` (derived from the model), `name` (`<model uuid>/skeleton`), `body` (the model's uuid and its bones), `displayName` |
 | `animationClips` | `uuid` (derived from the model and clip name), `name` (`<skeleton uuid>/<clip name>`), `body` (the skeleton's uuid and the samples), `displayName` |
 | `ragdolls` | `uuid` (derived from the skeleton's model), `name` (`<model uuid>/ragdoll`), `body` (the skeleton's uuid and its bodies), `displayName` |
+| `blendSpaces` | `uuid`, `name` (its free name), `body` (the skeleton's uuid and 2 to 16 clips, each with a value, rising), `displayName` |
 
 The schema of an effect `body` is not listed here. The easiest way to get one is to create the effect in the
 editor, save, and copy its `body`.
