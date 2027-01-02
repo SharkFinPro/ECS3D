@@ -1366,7 +1366,7 @@ void ScriptSystem::writeFieldsToInstance(const uuids::uuid& uuid,
     const std::string type = field.at("type");
     const auto fieldName = name.c_str();
 
-    if (type == "float")
+    if (type == "float" && !scriptValueIsNonFinite(type, field.at("value")))
     {
       m_engine->setFieldFloat(uuidStr.c_str(), className.c_str(), fieldName, field.at("value").get<float>());
     }

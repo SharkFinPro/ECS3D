@@ -84,7 +84,7 @@ namespace {
     }
 
     // The bridge keeps what the instance holds in a part that is null.
-    if (tag != "float" && scriptValueIsNonFinite(tag, value))
+    if (scriptValueIsNonFinite(tag, value))
     {
       return {};
     }
@@ -100,14 +100,6 @@ namespace {
 
   std::string rejectValue(const std::string& name, const std::string& tag, const nlohmann::json& value,
                           const nlohmann::json* exposed);
-
-  // Inside a struct such a number does not refuse the rest of the field.
-  std::string rejectNested(const std::string& name, const nlohmann::json& value, const nlohmann::json& exposed)
-  {
-    const auto tag = exposed.at("type").get<std::string>();
-
-    return scriptValueIsNonFinite(tag, value) ? std::string() : rejectValue(name, tag, value, &exposed);
-  }
 
   // Why the entry is not one for an exposed field of that type.
   std::string rejectEntry(const nlohmann::json& field, const std::string* cachedType)
@@ -152,7 +144,8 @@ namespace {
         continue;
       }
 
-      if (auto reason = rejectNested(name + "." + memberName, *found, member); !reason.empty())
+      const auto tag = member.at("type").get<std::string>();
+      if (auto reason = rejectValue(name + "." + memberName, tag, *found, &member); !reason.empty())
       {
         return reason;
       }

@@ -61,6 +61,12 @@ namespace {
     EXPECT_EQ(check({ { "delay", "soon" } }), "field 'wave.delay' value does not match type float");
   }
 
+  TEST(ScriptFieldEditTest, AFloatThatIsNullKeepsTheInstancesAndIsNotRefused)
+  {
+    EXPECT_EQ(reject(makeField("speed", "float", nullptr), "float"), "");
+    EXPECT_EQ(reject(makeField("count", "int", nullptr), "int"), "field 'count' value does not match type int");
+  }
+
   TEST(ScriptFieldEditTest, ANonFiniteMemberDoesNotRefuseTheRestOfAStruct)
   {
     const std::string type = "struct";

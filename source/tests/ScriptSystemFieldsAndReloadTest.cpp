@@ -154,6 +154,22 @@ namespace {
     EXPECT_EQ(count("setJson|spot"), 1);
   }
 
+  TEST_F(ScriptSystemTest, AFloatThatIsNullReachesTheBridgeAsJson)
+  {
+    state.exposedByClass["Mover"] = R"([ { "name": "speed", "type": "float" } ])";
+    const auto a = fixtures::addObject(scene, "A");
+    const nlohmann::json speed = { { "name", "speed" }, { "type", "float" }, { "value", nullptr } };
+    addScript(a, "Mover", nlohmann::json::array({ speed }));
+
+    scriptSystem.start(manager());
+    scriptSystem.applyScriptFieldEdit(a->getUUID(), "Mover", nlohmann::json::array({ speed }));
+
+    EXPECT_EQ(count("setSaved|speed"), 1);
+    EXPECT_EQ(count("setJson|speed"), 2);
+    EXPECT_EQ(count("setFloat|speed"), 0);
+    EXPECT_EQ(state.jsons["speed"], "null");
+  }
+
   TEST_F(ScriptSystemTest, AVectorWithAPartThatIsNotFiniteReachesTheBridgeAsJson)
   {
     state.exposedByClass["Mover"] = R"([ { "name": "tint", "type": "vector3" } ])";

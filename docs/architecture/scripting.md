@@ -120,8 +120,9 @@ An edit is refused whole. A saved value restored on attach or reload (`setSavedF
 member that no longer fits keeps its default, with a warning that names it.
 
 A NaN or infinite number is written as null. Read back, each null number
-in a vector or struct keeps what the instance holds there (the C# default on attach) and the rest is written. A
-top-level float that is null is refused, on its own, with the same effect.
+keeps what the instance holds there (the C# default on attach) and the rest is written, with no refusal: a top-level
+float, a part of a vector or a member alike. So an edit that puts null back, such as an undo, does not make the
+instance's number non-finite again. The stored field shows the null until the next snapshot reads the instance.
 
 A field entry may also carry `min` and `max` (`[Range]` on a float or int field), `tooltip`, `header` and `hidden`.
 A saved entry starts from the bridge's description of the field, so a new descriptive key needs no native change to
