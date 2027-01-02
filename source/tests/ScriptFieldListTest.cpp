@@ -26,6 +26,18 @@ namespace {
     EXPECT_EQ(full.size(), maxScriptListElements);
   }
 
+  TEST(ScriptFieldList, AddPutsZeroWhereTheCopiedElementIsNotFinite)
+  {
+    const nlohmann::json element = { { "type", "struct" } };
+    const nlohmann::json last = { { "size", nullptr }, { "at", { nullptr, 2.0 } }, { "name", "a" } };
+    nlohmann::json list = { last };
+
+    ASSERT_TRUE(applyScriptListAction(list, element, { ScriptListAction::Kind::add }));
+
+    EXPECT_EQ(list.at(0), last);
+    EXPECT_EQ(list.at(1), (nlohmann::json{ { "size", 0.0 }, { "at", { 0.0, 2.0 } }, { "name", "a" } }));
+  }
+
   TEST(ScriptFieldList, RemovesAndMovesAnElementAndStopsAtTheEnds)
   {
     json list = { 1, 2, 3 };

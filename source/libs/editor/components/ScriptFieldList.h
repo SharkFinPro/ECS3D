@@ -18,6 +18,22 @@ struct ScriptListAction {
   std::size_t index = 0;
 };
 
+// A copied element takes 0 where the one it copies holds NaN or infinity, which is written as null.
+inline void zeroNotFiniteParts(nlohmann::json& value)
+{
+  if (value.is_null())
+  {
+    value = 0.0;
+  }
+  else if (value.is_structured())
+  {
+    for (auto& part : value)
+    {
+      zeroNotFiniteParts(part);
+    }
+  }
+}
+
 inline bool appendScriptElement(nlohmann::json& list, const nlohmann::json& element)
 {
   if (list.size() >= maxScriptListElements)
@@ -25,7 +41,9 @@ inline bool appendScriptElement(nlohmann::json& list, const nlohmann::json& elem
     return false;
   }
 
-  list.push_back(list.empty() ? scriptFieldDefault(element) : nlohmann::json(list.back()));
+  auto added = list.empty() ? scriptFieldDefault(element) : nlohmann::json(list.back());
+  zeroNotFiniteParts(added);
+  list.push_back(std::move(added));
 
   return true;
 }

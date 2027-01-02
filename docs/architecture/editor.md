@@ -283,7 +283,8 @@ multi-selection the dragged row is the one set. Right-click > Clear empties it.
 
 A `list` or `struct` script field draws as a tree node whose elements and members use the same widgets as plain
 fields, each given the description and value it draws. A list's Up, Down, Remove and Add buttons are applied after
-its elements are drawn (`components/ScriptFieldList.h`). Each change edits the whole field, so it is one undo entry.
+its elements are drawn (`components/ScriptFieldList.h`). Add copies the last element, with 0 for each number that is
+not finite. Each change edits the whole field, so it is one undo entry.
 One that differs across a multi-selection shows "(multiple values)" and is not editable. A number that is not finite shows as text with a
 Reset button ([scripting.md](scripting.md)).
 
