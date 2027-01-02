@@ -15,7 +15,6 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <functional>
 #include <limits>
 #include <memory>
 #include <string>
@@ -327,55 +326,77 @@ TEST(Animator, SetPhaseKeepsTheSequenceAndCarriesTheGlideTime)
                                                   .blendSeconds = 0.2f, .sequence = 1 }));
 }
 
-TEST(Animator, AFadeOrGlideTimeNotSentYetSurvivesLaterChanges)
-{
-  using Change = std::function<void(Animator&)>;
+namespace blendChanges {
+  void speed(Animator& animator) { animator.setSpeed(2.0f, 10, 0.25f, 1.0f); }
+  void nextSpeed(Animator& animator) { animator.setSpeed(2.0f, 11, 0.25f, 1.0f); }
+  void glide(Animator& animator) { animator.setPhase(0.5f, 0.2f, 10); }
+  void shorterGlide(Animator& animator) { animator.setPhase(0.5f, 0.1f, 10); }
+  void jump(Animator& animator) { animator.setPhase(0.5f, 0.0f, 10); }
+  void loop(Animator& animator) { animator.setLoop(false, 11, 0.25f, 1.0f); }
+  void play(Animator& animator) { animator.play(run, 0.5f, 0.0f, 10); }
+  void stop(Animator& animator) { animator.stop(0.5f, 10); }
+  void pack(Animator& animator) { static_cast<void>(packed(animator)); }
+  void send(Animator& animator) { animator.markStateSent(); }
+  void resume(Animator& animator) { static_cast<void>(animator.resume(10, 10)); }
 
-  const auto speedAt = [](const std::uint64_t tick) -> Change
-  {
-    return [tick](Animator& animator) { animator.setSpeed(2.0f, tick, 0.25f, 1.0f); };
-  };
-  const auto phaseFor = [](const float seconds) -> Change
-  {
-    return [seconds](Animator& animator) { animator.setPhase(0.5f, seconds, 10); };
-  };
-  const Change speed = speedAt(10);
-  const Change glide = phaseFor(0.2f);
-  const Change loop = [](Animator& animator) { animator.setLoop(false, 11, 0.25f, 1.0f); };
-  const Change play = [](Animator& animator) { animator.play(run, 0.5f, 0.0f, 10); };
-  const Change stop = [](Animator& animator) { animator.stop(0.5f, 10); };
-  const Change send = [](Animator& animator) { animator.markStateSent(); };
-  const Change pack = [](Animator& animator) { static_cast<void>(packed(animator)); };
-  const Change resume = [](Animator& animator) { static_cast<void>(animator.resume(10, 10)); };
-  const Change receive = [](Animator& animator)
+  void receive(Animator& animator)
   {
     unpackInto(animator, payload(1.0f, AnimationState{ .startTick = 10, .blendSeconds = 0.4f }));
-  };
+  }
 
   struct Case {
     const char* what;
-    std::vector<Change> changes;
+    std::vector<void (*)(Animator&)> changes;
     float blend;
   };
 
-  const Case cases[] = {
+  void expectBlends(const std::vector<Case>& cases)
+  {
+    for (const auto& c : cases)
+    {
+      Animator animator;
+      animator.resetForStart(1);
+
+      for (const auto& change : c.changes)
+      {
+        change(animator);
+      }
+
+      EXPECT_EQ(animator.getState().blendSeconds, c.blend) << c.what;
+    }
+  }
+}
+
+TEST(Animator, AFadeOrGlideTimeNotSentYetSurvivesLaterChanges)
+{
+  using namespace blendChanges;
+
+  expectBlends({
     { "speed", { speed }, 0.0f },
     { "glide, speed", { glide, speed }, 0.2f },
     { "speed, glide", { speed, glide }, 0.2f },
     { "glide, speed, speed", { glide, speed, speed }, 0.2f },
-    { "glide, shorter glide, speed", { glide, phaseFor(0.1f), speed }, 0.1f },
-    { "glide, jump, speed", { glide, phaseFor(0.0f), speed }, 0.0f },
+    { "glide, shorter glide, speed", { glide, shorterGlide, speed }, 0.1f },
+    { "glide, jump, speed", { glide, jump, speed }, 0.0f },
     { "play, speed", { play, speed }, 0.5f },
     { "stop, speed", { stop, speed }, 0.5f },
     { "play, glide, speed", { play, glide, speed }, 0.5f },
     { "play, speed, glide", { play, speed, glide }, 0.5f },
     { "glide, play, speed", { glide, play, speed }, 0.5f },
-    { "glide, next tick's speed", { glide, speedAt(11) }, 0.2f },
-    { "play, next tick's speed", { play, speedAt(11) }, 0.5f },
+    { "glide, next tick's speed", { glide, nextSpeed }, 0.2f },
+    { "play, next tick's speed", { play, nextSpeed }, 0.5f },
     { "glide, loop", { glide, loop }, 0.2f },
     { "play, loop", { play, loop }, 0.5f },
+    { "glide, packed, speed", { glide, pack, speed }, 0.2f }
+  });
+}
+
+TEST(Animator, AFadeOrGlideTimeOfAStateThatCountsAsSentIsReplaced)
+{
+  using namespace blendChanges;
+
+  expectBlends({
     { "play, sent, loop", { play, send, loop }, 0.0f },
-    { "glide, packed, speed", { glide, pack, speed }, 0.2f },
     { "glide, sent, speed", { glide, send, speed }, 0.0f },
     { "play, sent, speed", { play, send, speed }, 0.0f },
     { "play, sent, glide, speed", { play, send, glide, speed }, 0.2f },
@@ -383,20 +404,7 @@ TEST(Animator, AFadeOrGlideTimeNotSentYetSurvivesLaterChanges)
     { "play, received, speed", { play, receive, speed }, 0.0f },
     { "glide, resumed, speed", { glide, resume, speed }, 0.0f },
     { "play, resumed, speed", { play, resume, speed }, 0.0f }
-  };
-
-  for (const auto& c : cases)
-  {
-    Animator animator;
-    animator.resetForStart(1);
-
-    for (const auto& change : c.changes)
-    {
-      change(animator);
-    }
-
-    EXPECT_EQ(animator.getState().blendSeconds, c.blend) << c.what;
-  }
+  });
 }
 
 TEST(Animator, ADuplicateHasNoTimeLeftToSend)
