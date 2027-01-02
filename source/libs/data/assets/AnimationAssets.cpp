@@ -18,11 +18,6 @@ namespace {
   constexpr std::size_t uuidLength = 36;
   constexpr std::size_t shownUuidLength = 8;
 
-  std::string clipRole(const std::string& name)
-  {
-    return "clip:" + name;
-  }
-
   // A key is "<owner>/<leaf>". A clip name may hold '/', so the owner's fixed length splits it, not a slash.
   std::string assetKey(const uuids::uuid& owner, const std::string_view leaf)
   {
@@ -117,7 +112,7 @@ namespace {
       return "there is no skeleton " + uuids::to_string(*skeletonId);
     }
 
-    if (auto wrong = identityProblem(record, animationAssetId(skeleton->model, clipRole(clip->name)),
+    if (auto wrong = identityProblem(record, clipAssetId(skeleton->model, clip->name),
                                      assetKey(*skeletonId, clip->name)))
     {
       return wrong;
@@ -187,6 +182,11 @@ uuids::uuid animationAssetId(const uuids::uuid& model, const std::string_view ro
   return uuids::uuid_name_generator(model)(role);
 }
 
+uuids::uuid clipAssetId(const uuids::uuid& model, const std::string_view name)
+{
+  return animationAssetId(model, "clip:" + std::string(name));
+}
+
 AssetRecord makeSkeletonRecord(const uuids::uuid& model, const Skeleton& skeleton)
 {
   json body = skeletonToJSON(skeleton);
@@ -202,7 +202,7 @@ AssetRecord makeClipRecord(const uuids::uuid& model, const AnimationClip& clip)
   json body = clipToJSON(clip);
   body["skeleton"] = uuids::to_string(skeleton);
 
-  return { .uuid = animationAssetId(model, clipRole(clip.name)), .type = AssetType::AnimationClip,
+  return { .uuid = clipAssetId(model, clip.name), .type = AssetType::AnimationClip,
            .path = assetKey(skeleton, clip.name), .body = body.dump() };
 }
 
@@ -315,7 +315,7 @@ std::optional<uuids::uuid> clipNamed(const AssetRegistry& registry, const uuids:
     return std::nullopt;
   }
 
-  const auto uuid = animationAssetId(rig->model, clipRole(std::string(name)));
+  const auto uuid = clipAssetId(rig->model, name);
   const auto clip = registry.animationClip(uuid);
 
   return clip && clip->skeleton == skeleton ? std::optional(uuid) : std::nullopt;

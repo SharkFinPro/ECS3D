@@ -235,6 +235,26 @@ TEST(RigEdits, ImportingAgainReplacesAndRemovesAndUndoes)
   EXPECT_EQ(sorted(editing.assets()), after);
 }
 
+TEST(RigEdits, ImportingAgainKeepsTheEventsOfAClip)
+{
+  Editing editing;
+  auto walk = clip("walk", 2.0f);
+  walk.events = { { "left", 0.5f }, { "right", 1.5f } };
+  editing.import({ walk });
+  const auto before = sorted(editing.assets());
+
+  // A file brings no events: the same samples change nothing.
+  EXPECT_TRUE(edits::planRigImport(editing.assets(), knightModel(), bones(), { clip("walk", 2.0f) }).ops.empty());
+
+  editing.import({ clip("walk", 1.0f) });
+  const std::vector<ClipEvent> kept = { { "left", 0.5f }, { "right", 1.0f } };
+  EXPECT_EQ(editing.assets().animationClip(knightClip("walk"))->clip.events, kept);
+  EXPECT_TRUE(edits::planRigImport(editing.assets(), knightModel(), bones(), { clip("walk", 1.0f) }).ops.empty());
+
+  editing.step(true);
+  EXPECT_EQ(sorted(editing.assets()), before);
+}
+
 TEST(RigEdits, ClipsFromAnotherFileSurviveTheOwnersImport)
 {
   Editing editing;

@@ -188,6 +188,32 @@ namespace {
            dequantize(rotations, track.rotations) && readChannel(body, "translations", track.translations) &&
            readChannel(body, "scales", track.scales);
   }
+
+  // A clip without the key has no events.
+  std::optional<std::string> readEvents(const json& body, std::vector<ClipEvent>& events)
+  {
+    const json* entries = member(body, "events");
+    if (!entries)
+    {
+      return std::nullopt;
+    }
+
+    if (!entries->is_array())
+    {
+      return "the events are not a list";
+    }
+
+    for (const auto& entry : *entries)
+    {
+      auto& [name, time] = events.emplace_back();
+      if (!readString(member(entry, "name"), name) || !readFloat(member(entry, "time"), time))
+      {
+        return "event " + std::to_string(events.size() - 1) + " has a missing or unusable value";
+      }
+    }
+
+    return std::nullopt;
+  }
 }
 
 json skeletonToJSON(const Skeleton& skeleton)
@@ -215,13 +241,21 @@ json clipToJSON(const AnimationClip& clip)
     tracks.push_back(trackToJSON(track));
   }
 
-  return {
+  json body = {
     {"version", formatVersion},
     {"name", clip.name},
     {"duration", clip.duration},
     {"sampleRate", clip.sampleRate},
     {"tracks", std::move(tracks)}
   };
+
+  // Left out when empty: an import compares bodies, so a clip without events must keep its text.
+  for (const auto& [name, time] : clip.events)
+  {
+    body["events"].push_back({{"name", name}, {"time", time}});
+  }
+
+  return body;
 }
 
 std::optional<Skeleton> skeletonFromJSON(const json& body, std::string* problem)
@@ -261,6 +295,11 @@ std::optional<AnimationClip> clipFromJSON(const json& body, std::string* problem
     {
       return refuse(problem, "track " + std::to_string(clip.tracks.size() - 1) + " has a missing or unusable value");
     }
+  }
+
+  if (auto wrong = readEvents(body, clip.events))
+  {
+    return refuse(problem, std::move(*wrong));
   }
 
   if (auto found = clipProblem(clip))

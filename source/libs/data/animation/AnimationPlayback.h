@@ -25,6 +25,10 @@ struct AnimationState {
 // A phase this close to an end of the clip is at that end.
 inline constexpr double phaseEndTolerance = 1e-6;
 
+// Where the state is at a tick, in clips: a looping state is not wrapped, so 2.25 is a quarter into the third lap
+// and -0.5 is half a lap backward of the start. One that does not loop stays in 0..1.
+[[nodiscard]] double positionAt(const AnimationState& state, double tick, float tickSeconds, float duration);
+
 // How far through the clip the state is at a tick, 0..1. A looping state never returns 1.
 [[nodiscard]] float phaseAt(const AnimationState& state, double tick, float tickSeconds, float duration);
 

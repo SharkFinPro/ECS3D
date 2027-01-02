@@ -80,6 +80,8 @@ add_library(${PROJECT_NAME}
   animation/AnimationCodec.cpp
   animation/AnimationCodec.h
   animation/BoneTransform.h
+  animation/ClipEvents.cpp
+  animation/ClipEvents.h
   animation/JsonBody.h
   animation/PoseMath.cpp
   animation/PoseMath.h

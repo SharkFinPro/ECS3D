@@ -46,6 +46,37 @@ namespace {
 
     return std::nullopt;
   }
+
+  std::optional<std::string> eventsProblem(const std::vector<ClipEvent>& events, const float duration)
+  {
+    if (events.size() > AnimationClip::maxEvents)
+    {
+      return "it has more than " + std::to_string(AnimationClip::maxEvents) + " events";
+    }
+
+    float previous = 0.0f;
+    for (const auto& [name, time] : events)
+    {
+      if (name.empty() || name.size() > AnimationClip::maxEventNameBytes)
+      {
+        return "an event's name is empty or too long";
+      }
+
+      if (!finiteCheck::isFinite(time) || time < 0.0f || time > duration)
+      {
+        return "the time of the event '" + name + "' is not in the clip";
+      }
+
+      if (time < previous)
+      {
+        return "the events are not in the order of their times";
+      }
+
+      previous = time;
+    }
+
+    return std::nullopt;
+  }
 }
 
 std::optional<std::string> clipProblem(const AnimationClip& clip)
@@ -81,5 +112,5 @@ std::optional<std::string> clipProblem(const AnimationClip& clip)
     }
   }
 
-  return std::nullopt;
+  return eventsProblem(clip.events, clip.duration);
 }
