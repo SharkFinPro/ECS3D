@@ -169,10 +169,9 @@ namespace {
     }
   }
 
-  bool refuseSkeleton(const AssetRegistry& registry, const RigModel& model, const std::string& reason, RigPlan& plan)
+  bool refuseSkeleton(const std::string& reason, RigPlan& plan)
   {
-    const auto* also = registry.getByUUID(model.uuid) ? "" : " The model was not added either.";
-    plan.warnings.push_back("The skeleton was not imported: " + reason + "." + also);
+    plan.warnings.push_back("The skeleton was not imported: " + reason + ".");
 
     return false;
   }
@@ -187,12 +186,12 @@ namespace {
     }
     catch (const nlohmann::json::exception&)
     {
-      return refuseSkeleton(registry, model, "a bone name is not UTF-8", plan);
+      return refuseSkeleton("a bone name is not UTF-8", plan);
     }
 
     if (record.body.size() > maxRigBodyBytes)
     {
-      return refuseSkeleton(registry, model, "it is too large", plan);
+      return refuseSkeleton("it is too large", plan);
     }
 
     const auto* held = registry.getByUUID(record.uuid);

@@ -348,7 +348,7 @@ TEST(RigEdits, ABoneNameThatIsNotUtf8PlansNothing)
 
   EXPECT_TRUE(plan.ops.empty());
   ASSERT_EQ(plan.warnings.size(), 1u);
-  EXPECT_NE(plan.warnings[0].find("model was not added"), std::string::npos);
+  EXPECT_EQ(plan.warnings[0], "The skeleton was not imported: a bone name is not UTF-8.");
 }
 
 TEST(RigEdits, ALabelThatIsNotUtf8CanStillBeSaved)

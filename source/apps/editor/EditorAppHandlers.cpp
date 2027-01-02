@@ -307,6 +307,27 @@ void EditorApp::onRemoveAsset(const uuids::uuid& assetUUID)
   }
 }
 
+void EditorApp::onAssetOps(const std::vector<edits::AssetOp>& ops)
+{
+  auto applied = edits::applyAssetOps(*m_assetRegistry, *m_sceneManager, m_componentRegistry, ops);
+
+  for (const auto& message : applied.messages)
+  {
+    m_netClient->send(message);
+  }
+
+  if (!applied.commands.empty())
+  {
+    m_playHistory.current().recordBatch(std::move(applied.commands));
+    noteRecordedEdit();
+  }
+  else if (!applied.messages.empty())
+  {
+    m_saveUI->markEdited();
+    logUnrecordedEdit("an asset import");
+  }
+}
+
 // A component value edit: send the component's new state to the server. Only the Inspector fires this.
 void EditorApp::onEditComponent(const uuids::uuid& objectUUID, const std::shared_ptr<Component>& component) const
 {

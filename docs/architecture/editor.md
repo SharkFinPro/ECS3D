@@ -504,6 +504,13 @@ selected, the selection clears, the Inspector is hidden, the asset is removed or
 root changes, an asset reset applies, the scene loads the texture, or the editor closes. A copy that fails to
 load leaves the thumbnail and is not retried until one of those.
 
+## Rig import
+
+`AssetBrowserPanel::publishImport` hands a `.glb` or `.gltf` to `RigImportFlow.h`, which reads it on a worker
+(`RigReading.h`). `EditorApp` polls the panel every frame, also with the GUI hidden, and `EditorApp::onAssetOps` sends
+and records each plan as one undo step. What the flow decides is in
+[animation.md](animation.md#importing-a-model).
+
 ## Mesh check
 
 `AssetBrowserPanel::publishImport`, which the Assets menu and dropped files share, reads each imported model with
