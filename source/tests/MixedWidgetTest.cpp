@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <GuiComponents.h>
+#include <components/ScriptFieldSlider.h>
 #include <components/ScriptFieldString.h>
 #include <imgui.h>
 #include <nlohmann/json.hpp>
@@ -78,6 +79,75 @@ TEST_F(MixedWidgetTest, APressOnAMixedSliderAtThePrimarysValueIsAnEdit)
   click(m_min.x, slider);
   EXPECT_EQ(m_edits, 1);
   EXPECT_EQ(value, 0.0f);
+}
+
+TEST_F(MixedWidgetTest, ARangedSliderStaysInARangeItsRoundingWouldLeave)
+{
+  float value = 0.5f;
+  const auto slider = [&] { return drawScriptFieldSlider("##v", value, { 0.0001f, 1.0f }, false); };
+  renderFrame(slider);
+
+  click(m_min.x, slider);
+
+  EXPECT_EQ(m_edits, 1);
+  EXPECT_FLOAT_EQ(value, 0.0001f);
+}
+
+TEST_F(MixedWidgetTest, ARangeFarBelowOneStillHasValuesToPick)
+{
+  float value = 0.0f;
+  const auto slider = [&] { return drawScriptFieldSlider("##v", value, { 0.0f, 0.0004f }, false); };
+  renderFrame(slider);
+
+  click((m_min.x + m_max.x) * 0.5f, slider);
+
+  EXPECT_GT(value, 0.0001f);
+  EXPECT_LT(value, 0.0003f);
+}
+
+TEST_F(MixedWidgetTest, APressOnAMixedRangedSliderAtThePrimarysValueIsOneEdit)
+{
+  float number = 0.0f;
+  int count = 0;
+  bool mixed = false;
+  const auto floats = [&] { return drawScriptFieldSlider("##v", number, { 0.0f, 1.0f }, mixed); };
+  const auto ints = [&] { return drawScriptFieldSlider("##v", count, { 0, 10 }, mixed); };
+
+  renderFrame(floats);
+  click(m_min.x, floats);
+  click(m_min.x, ints);
+  EXPECT_EQ(m_edits, 0);
+
+  mixed = true;
+  click(m_min.x, floats);
+  EXPECT_EQ(m_edits, 1);
+  click(m_min.x, ints);
+  EXPECT_EQ(m_edits, 2);
+}
+
+TEST_F(MixedWidgetTest, CtrlClickingAMixedRangedSliderEditsOnlyWhatIsTyped)
+{
+  // Otherwise macOS swaps the injected Ctrl for Super.
+  ImGui::GetIO().ConfigMacOSXBehaviors = false;
+  int count = 0;
+  const auto slider = [&] { return drawScriptFieldSlider("##v", count, { 0, 10 }, true); };
+  renderFrame(slider);
+
+  ImGui::GetIO().AddKeyEvent(ImGuiMod_Ctrl, true);
+  click(m_min.x, slider);
+  ImGui::GetIO().AddKeyEvent(ImGuiMod_Ctrl, false);
+  renderFrame(slider);
+  EXPECT_EQ(m_edits, 0);
+
+  ImGui::GetIO().AddInputCharacter('7');
+  renderFrame(slider);
+  ImGui::GetIO().AddKeyEvent(ImGuiKey_Enter, true);
+  renderFrame(slider);
+  ImGui::GetIO().AddKeyEvent(ImGuiKey_Enter, false);
+  renderFrame(slider);
+
+  EXPECT_EQ(m_edits, 1);
+  EXPECT_EQ(count, 7);
 }
 
 // The string box as the script handler drives it: the value is what the primary object holds, and each result

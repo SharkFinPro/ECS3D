@@ -275,6 +275,7 @@ add_executable(${PROJECT_NAME}
   LogBindingsTest.cpp
   ScriptFieldAssetTest.cpp
   ScriptFieldColorTest.cpp
+  ScriptFieldDescriptionTest.cpp
   ScriptFaultFeedTest.cpp
   ScriptFaultViewTest.cpp
   ScriptFaultWireTest.cpp
