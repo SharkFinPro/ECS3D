@@ -251,6 +251,10 @@ TEST_F(AnimationSystemTest, AFinishedEventGoesStaleOnceItsAnimatorPlaysStopsOrGo
   EXPECT_FALSE(holds(finished[3]));
   EXPECT_FALSE(holds(finished[4]));
 
+  // A new one in the removed one's place has its sequence, 0.
+  removedObject->addComponent(std::make_shared<Animator>());
+  EXPECT_FALSE(holds(finished[3]));
+
   m_scene.objectManager->deleteObjectsMarkedForDeletion();
   EXPECT_FALSE(holds(finished[4]));
 }

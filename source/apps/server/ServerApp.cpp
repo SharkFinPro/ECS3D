@@ -941,9 +941,7 @@ void ServerApp::stepParticleLifetimes(ObjectManager& objectManager, const float 
 
 void ServerApp::setScriptTick(const uint64_t tick) const
 {
-  // Event handlers run while paused, and the time paused must not count as played.
-  const bool paused = m_sceneManager->getSceneStatus() == SceneStatus::paused;
-  BindingContext::setTick(paused ? m_animationSystem.pausedAt().value_or(tick) : tick);
+  BindingContext::setTick(scriptTickFor(m_sceneManager->getSceneStatus(), m_animationSystem.pausedAt(), tick));
 }
 
 void ServerApp::recordAnimators(const AnimationSystem::Changed& changed)

@@ -19,6 +19,8 @@ struct FinishedAnimation {
   std::string clipName;
   // The state's, which a later play or stop raises.
   uint16_t sequence = 0;
+  // One added in its place has the same sequence if neither has played or stopped.
+  std::weak_ptr<const Animator> animator;
 };
 
 // Runs the server's side of the scene's Animators. No pose is evaluated.
@@ -40,7 +42,7 @@ public:
   // Of the last fixedUpdate, in list order.
   [[nodiscard]] const std::vector<FinishedAnimation>& finished() const { return m_finished; }
 
-  // False once the object is gone or its Animator has since played or stopped, which makes the event stale.
+  // False once the object is gone, or its Animator was replaced or has since played or stopped: a stale event.
   [[nodiscard]] static bool stillFinished(const ObjectManager& objectManager, const FinishedAnimation& finished);
 
   // Whether views need the server's clock for something that animates.

@@ -76,7 +76,7 @@ AnimationSystem::Changed AnimationSystem::fixedUpdate(const ObjectManager& objec
     const auto clip = assetRegistry.animationClip(state.clip);
     if (clip && animator->takeFinished(tick, tickSeconds, clip->clip.duration))
     {
-      m_finished.push_back({ uuid, clip->clip.name, state.sequence });
+      m_finished.push_back({ uuid, clip->clip.name, state.sequence, animator });
     }
 
     if (state.startTick >= newSince || isAnimating(state, clip.get(), tick, tickSeconds))
@@ -98,7 +98,7 @@ bool AnimationSystem::stillFinished(const ObjectManager& objectManager, const Fi
 
   const auto animator = object->getComponent<Animator>(ComponentType::animator);
 
-  return animator && animator->getState().sequence == finished.sequence;
+  return animator && animator == finished.animator.lock() && animator->getState().sequence == finished.sequence;
 }
 
 bool AnimationSystem::needsClock(const uint64_t tick) const
