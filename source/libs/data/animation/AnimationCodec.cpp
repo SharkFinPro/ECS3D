@@ -1,4 +1,5 @@
 #include "AnimationCodec.h"
+#include "JsonBody.h"
 #include "../Base64.h"
 #include <nlohmann/json.hpp>
 #include <algorithm>
@@ -13,6 +14,12 @@
 #include <vector>
 
 using json = nlohmann::json;
+using jsonBody::hasVersion;
+using jsonBody::member;
+using jsonBody::readFloat;
+using jsonBody::readFloats;
+using jsonBody::readString;
+using jsonBody::refuse;
 
 // The channels are stored as their samples lie in memory.
 static_assert(std::endian::native == std::endian::little);
@@ -92,67 +99,6 @@ namespace {
     }
 
     return body;
-  }
-
-  // Null when object is not an object or lacks the key.
-  const json* member(const json& object, const char* key)
-  {
-    if (!object.is_object())
-    {
-      return nullptr;
-    }
-
-    const auto found = object.find(key);
-    return found == object.end() ? nullptr : &*found;
-  }
-
-  bool hasCurrentVersion(const json& body)
-  {
-    const json* version = member(body, "version");
-    return version && version->is_number_integer() && *version == formatVersion;
-  }
-
-  bool readString(const json* value, std::string& out)
-  {
-    if (!value || !value->is_string())
-    {
-      return false;
-    }
-
-    out = value->get<std::string>();
-    return true;
-  }
-
-  bool readFloat(const json* value, float& out)
-  {
-    // Bounded as a double: narrowing a number outside the float range is undefined.
-    if (!value || !value->is_number() ||
-        !(std::abs(value->get<double>()) <= std::numeric_limits<float>::max()))
-    {
-      return false;
-    }
-
-    out = value->get<float>();
-    return true;
-  }
-
-  template <std::size_t Count>
-  bool readFloats(const json* value, std::array<float, Count>& out)
-  {
-    if (!value || !value->is_array() || value->size() != Count)
-    {
-      return false;
-    }
-
-    for (std::size_t i = 0; i < Count; ++i)
-    {
-      if (!readFloat(&(*value)[i], out[i]))
-      {
-        return false;
-      }
-    }
-
-    return true;
   }
 
   bool readParent(const json* value, int16_t& out)
@@ -242,16 +188,6 @@ namespace {
            dequantize(rotations, track.rotations) && readChannel(body, "translations", track.translations) &&
            readChannel(body, "scales", track.scales);
   }
-
-  std::nullopt_t refuse(std::string* problem, std::string why)
-  {
-    if (problem)
-    {
-      *problem = std::move(why);
-    }
-
-    return std::nullopt;
-  }
 }
 
 json skeletonToJSON(const Skeleton& skeleton)
@@ -291,7 +227,7 @@ json clipToJSON(const AnimationClip& clip)
 std::optional<Skeleton> skeletonFromJSON(const json& body, std::string* problem)
 {
   const json* entries = member(body, "bones");
-  if (!hasCurrentVersion(body) || !entries || !entries->is_array())
+  if (!hasVersion(body, formatVersion) || !entries || !entries->is_array())
   {
     return refuse(problem, "not a version " + std::to_string(formatVersion) + " skeleton");
   }
@@ -312,7 +248,7 @@ std::optional<AnimationClip> clipFromJSON(const json& body, std::string* problem
 {
   AnimationClip clip;
   const json* tracks = member(body, "tracks");
-  if (!hasCurrentVersion(body) || !readString(member(body, "name"), clip.name) ||
+  if (!hasVersion(body, formatVersion) || !readString(member(body, "name"), clip.name) ||
       !readFloat(member(body, "duration"), clip.duration) ||
       !readFloat(member(body, "sampleRate"), clip.sampleRate) || !tracks || !tracks->is_array())
   {

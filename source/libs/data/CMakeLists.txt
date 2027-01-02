@@ -79,8 +79,13 @@ add_library(${PROJECT_NAME}
   animation/AnimationCodec.cpp
   animation/AnimationCodec.h
   animation/BoneTransform.h
+  animation/JsonBody.h
   animation/PoseMath.cpp
   animation/PoseMath.h
+  animation/Ragdoll.cpp
+  animation/Ragdoll.h
+  animation/RagdollCodec.cpp
+  animation/RagdollCodec.h
   animation/Skeleton.cpp
   animation/Skeleton.h
   animation/SkeletonMatch.cpp

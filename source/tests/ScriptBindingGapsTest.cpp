@@ -198,7 +198,7 @@ namespace {
     bindings.setMass(uuid.c_str(), 5.0f);
     EXPECT_FLOAT_EQ(rigidBody->getMass(), 5.0f);
 
-    // Setter rule: RigidBody::setMass floors to kMinMass rather than accepting a zero/negative mass.
+    // Setter rule: RigidBody::setMass floors to minMass rather than accepting a zero/negative mass.
     bindings.setMass(uuid.c_str(), -1.0f);
     EXPECT_GT(rigidBody->getMass(), 0.0f);
 
