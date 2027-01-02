@@ -102,7 +102,11 @@ TEST(AnimationCodec, SkeletonSurvivesARoundTrip)
 
 TEST(AnimationCodec, ClipSurvivesARoundTrip)
 {
-  const AnimationClip clip = sampleClip();
+  // A clip without events is written as it was before there were any.
+  EXPECT_FALSE(clipToJSON(sampleClip()).contains("events"));
+
+  AnimationClip clip = sampleClip();
+  clip.events = {{"left", 0.1f}, {"right", 0.7f}};
   const std::string text = clipToJSON(clip).dump();
   std::string problem;
   const auto read = clipFromJSON(json::parse(text), &problem);
@@ -111,6 +115,7 @@ TEST(AnimationCodec, ClipSurvivesARoundTrip)
   EXPECT_EQ(read->name, clip.name);
   EXPECT_EQ(read->duration, clip.duration);
   EXPECT_EQ(read->sampleRate, clip.sampleRate);
+  EXPECT_EQ(read->events, clip.events);
   ASSERT_EQ(read->tracks.size(), clip.tracks.size());
   for (std::size_t i = 0; i < clip.tracks.size(); ++i)
   {
@@ -265,6 +270,7 @@ TEST(AnimationCodec, RefusesMalformedClips)
                   .rotations = {identity, identity, identity},
                   .translations = {glm::vec3(0.0f), glm::vec3(1.0f), glm::vec3(2.0f)},
                   .scales = {1.0f, 1.0f, 1.0f}}};
+  clip.events = {{"step", 0.01f}};
   const json valid = clipToJSON(clip);
   const std::string rotations = valid["tracks"][0]["rotations"];
 
@@ -304,7 +310,15 @@ TEST(AnimationCodec, RefusesMalformedClips)
     {"a translation byte short", "/tracks/0/translations", zeroBytes(35)},
     {"a scale byte over", "/tracks/0/scales", zeroBytes(13)},
     {"lowest int16", "/tracks/0/rotations", base64Encode(lowest)},
-    {"a sample too few", "/tracks/0/scales", zeroBytes(8)}
+    {"a sample too few", "/tracks/0/scales", zeroBytes(8)},
+    {"events not an array", "/events", json::object()},
+    {"event not an object", "/events/0", "step"},
+    {"event name missing", "/events/0/name", std::nullopt},
+    {"event name not a string", "/events/0/name", 1},
+    {"event time missing", "/events/0/time", std::nullopt},
+    {"event time a string", "/events/0/time", "0"},
+    {"event time 1e300", "/events/0/time", 1e300},
+    {"event past the end", "/events/0/time", 1}
   };
 
   expectAllRefused(valid, breakages,

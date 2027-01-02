@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <functional>
 #include <limits>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -27,7 +28,9 @@ namespace {
          .translations = {glm::vec3(0.0f), glm::vec3(1.0f), glm::vec3(2.0f)},
          .scales = {1.0f, 0.0f, 1.0f}},
         {.bone = "knee", .rotations = {identity}, .translations = {}, .scales = {}}
-      }
+      },
+      // One name and one time may repeat, and both ends of the clip are in it.
+      .events = {{"step", 0.0f}, {"step", 0.05f}, {"step", 0.05f}}
     };
   }
 }
@@ -63,7 +66,15 @@ TEST(AnimationClip, RefusesClipsThatCannotBeUsed)
     {"a translation too few", [](auto& clip) { clip.tracks[0].translations.pop_back(); }},
     {"a translation too many", [](auto& clip) { clip.tracks[0].translations.emplace_back(3.0f); }},
     {"a scale too few", [](auto& clip) { clip.tracks[0].scales.pop_back(); }},
-    {"a scale too many", [](auto& clip) { clip.tracks[0].scales.push_back(1.0f); }}
+    {"a scale too many", [](auto& clip) { clip.tracks[0].scales.push_back(1.0f); }},
+    {"too many events", [](auto& clip) { clip.events.assign(AnimationClip::maxEvents + 1, {"step", 0.0f}); }},
+    {"an unnamed event", [](auto& clip) { clip.events[1].name.clear(); }},
+    {"a long event name",
+     [](auto& clip) { clip.events[1].name = std::string(AnimationClip::maxEventNameBytes + 1, 'a'); }},
+    {"a nan event time", [](auto& clip) { clip.events[1].time = notANumber; }},
+    {"an event before the start", [](auto& clip) { clip.events[0].time = -0.01f; }},
+    {"an event past the end", [](auto& clip) { clip.events[2].time = 0.06f; }},
+    {"events out of order", [](auto& clip) { clip.events[2].time = 0.01f; }}
   };
 
   for (const auto& [what, breakage] : breakages)

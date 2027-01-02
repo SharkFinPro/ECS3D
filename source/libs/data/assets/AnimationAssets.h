@@ -41,6 +41,9 @@ struct ParsedAnimationAsset {
 // The same for the same model and role, so that importing a model again keeps the references to its records.
 [[nodiscard]] uuids::uuid animationAssetId(const uuids::uuid& model, std::string_view role);
 
+// The uuid of the record of the model's clip of that name.
+[[nodiscard]] uuids::uuid clipAssetId(const uuids::uuid& model, std::string_view name);
+
 [[nodiscard]] AssetRecord makeSkeletonRecord(const uuids::uuid& model, const Skeleton& skeleton);
 
 [[nodiscard]] AssetRecord makeClipRecord(const uuids::uuid& model, const AnimationClip& clip);

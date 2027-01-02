@@ -2,6 +2,7 @@
 #include "AssetWireType.h"
 #include "RecordEdits.h"
 #include "Replication.h"
+#include "animation/ClipEvents.h"
 #include "assets/AnimationAssets.h"
 #include "assets/AssetRecordValidation.h"
 #include "assets/AssetRegistry.h"
@@ -88,6 +89,22 @@ namespace {
     return std::nullopt;
   }
 
+  // A file brings no events, so a replaced clip keeps the ones it has.
+  std::optional<AssetRecord> replacingRecord(const AssetRegistry& registry, const uuids::uuid& model,
+                                             const AnimationClip& clip, RigPlan& plan)
+  {
+    const auto held = registry.animationClip(clipAssetId(model, clip.name));
+    if (!held || held->clip.events.empty())
+    {
+      return clipRecord(model, clip, plan);
+    }
+
+    AnimationClip kept = clip;
+    kept.events = eventsWithin(held->clip.events, clip.duration);
+
+    return clipRecord(model, kept, plan);
+  }
+
   // A clip import leaves a replaced clip as marked as it was.
   bool marksSeparate(const ClipSource source, const AssetRecord* held)
   {
@@ -98,7 +115,7 @@ namespace {
   void planClip(const AssetRegistry& registry, const uuids::uuid& model, const AnimationClip& clip,
                 const ClipSource source, RigPlan& plan)
   {
-    auto record = clipRecord(model, clip, plan);
+    auto record = replacingRecord(registry, model, clip, plan);
     if (!record)
     {
       return;

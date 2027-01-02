@@ -34,7 +34,7 @@ namespace {
   }
 }
 
-float phaseAt(const AnimationState& state, const double tick, const float tickSeconds, const float duration)
+double positionAt(const AnimationState& state, const double tick, const float tickSeconds, const float duration)
 {
   double raw = state.startPhase;
 
@@ -42,7 +42,7 @@ float phaseAt(const AnimationState& state, const double tick, const float tickSe
   {
     if (!(duration > 0.0f))
     {
-      return (state.loop || state.speed < 0.0f) ? 0.0f : 1.0f;
+      return (state.loop || state.speed < 0.0f) ? 0.0 : 1.0;
     }
 
     const double elapsed = std::max(0.0, tick - static_cast<double>(state.startTick)) * tickSeconds;
@@ -54,7 +54,14 @@ float phaseAt(const AnimationState& state, const double tick, const float tickSe
     }
   }
 
-  return state.loop ? wrapPhase(raw) : static_cast<float>(std::clamp(raw, 0.0, 1.0));
+  return state.loop ? raw : std::clamp(raw, 0.0, 1.0);
+}
+
+float phaseAt(const AnimationState& state, const double tick, const float tickSeconds, const float duration)
+{
+  const double position = positionAt(state, tick, tickSeconds, duration);
+
+  return state.loop ? wrapPhase(position) : static_cast<float>(position);
 }
 
 bool finishedAt(const AnimationState& state, const double tick, const float tickSeconds, const float duration)

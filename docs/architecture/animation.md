@@ -15,11 +15,12 @@ one mesh with its node transforms baked into the vertices. The [server](#server)
 | Piece | Home | What it is |
 |-------|------|------------|
 | `Animator` | `../objects/components/Animator.{h,cpp}` | the component that says what an object plays |
-| `AnimationState`, `phaseAt`, `finishedAt`, `phaseStep`, `movePhase` | `AnimationPlayback.{h,cpp}` | what an object plays, where in the clip that is, and its wire form |
+| `AnimationState`, `positionAt`, `phaseAt`, `finishedAt`, `phaseStep`, `movePhase` | `AnimationPlayback.{h,cpp}` | what an object plays, where in the clip that is, and its wire form |
 | `BoneTransform`, `Pose` | `BoneTransform.h` | a rotation, translation and uniform scale; a pose is one local transform per bone |
 | `Bone`, `Skeleton` | `Skeleton.{h,cpp}` | the named bones, their parents and their rest transforms |
 | `skeletonToJSON`, `clipFromJSON` and their kin | `AnimationCodec.{h,cpp}` | the JSON bodies of a skeleton and a clip |
-| `AnimationClip`, `BoneTrack`, `clipProblem` | `AnimationClip.{h,cpp}` | the samples over time, and the test of whether they can be used |
+| `AnimationClip`, `BoneTrack`, `ClipEvent`, `clipProblem` | `AnimationClip.{h,cpp}` | the samples over time and the named events, and the test of whether they can be used |
+| `ClipStretch`, `crossedEvents`, `eventsWithin` | `ClipEvents.{h,cpp}` | which events a stretch of playback passes |
 | `ClipBinding`, `samplePose`, `blendPoses`, `resolveModelPose` | `PoseMath.{h,cpp}` | sampling, blending and placing bones in model space |
 | `bonesMatch`, `bonesMissing` | `SkeletonMatch.{h,cpp}` | whether two skeletons are the same rig, and what a clip moves that one lacks |
 | `RagdollDefinition`, `ragdollProblem`, `bindRagdoll` | `Ragdoll.{h,cpp}` | a character's [ragdoll](#ragdolls), whether it can be used, and where it sits on a skeleton |
@@ -187,6 +188,11 @@ interpolated as it is. `inverse` needs a non-zero scale.
 - A channel (rotations, translations or scales of one bone) holds **0, 1 or n samples**: the rest value, a constant, or
   one for every sample time. A scale of 0 is allowed, so that a clip can hide a part.
 - A track naming a bone the skeleton lacks is ignored, and a bone without a track keeps its rest transform.
+- **Events** are names at times in the clip (a footstep), kept in time order; names and times may repeat. Nothing raises
+  or edits them yet.
+- **`crossedEvents` counts the far end of a stretch and not the near one**, so that the stretches of consecutive ticks
+  neither miss nor repeat an event; `includesFrom` adds the one a playback begins on. It takes the unwrapped positions
+  of `positionAt`, which tell how many laps a stretch covers, and gives each event at most once.
 
 ## Sampling
 
@@ -272,7 +278,8 @@ A skeleton, a clip and a ragdoll are body-carrying assets (`AssetType::Skeleton`
 `edits/RigEdits.{h,cpp}` plans what a model file's skeleton and clips change, and applies the plan as one undo step.
 
 - **Importing a file again** keeps the uuids and display names: for a model with its own skeleton, `planRigImport`
-  replaces a changed record, removes a clip the file no longer has and gives no op for an unchanged one.
+  replaces a changed record, removes a clip the file no longer has and gives no op for an unchanged one. A file brings
+  no events, so a replaced clip keeps its own, and those past a shorter duration move to its end.
 - **With a shared skeleton** no skeleton record is made: the model names it, and only the clips it lacks by name are
   added, under the skeleton's own model id. None of the skeleton's clips is changed or removed.
 - **A clip from another file** (a shared import, or `planClipImport`) carries `"separate": true` in its body, so that
@@ -331,13 +338,16 @@ The skeleton, clip and ragdoll bodies carry `"version": 1`:
 
 ```
 {"version": 1, "bones": [{"name", "parent", "rotation": [x, y, z, w], "translation": [x, y, z], "scale"}]}
-{"version": 1, "name", "duration", "sampleRate", "tracks": [{"bone", "rotations", "translations", "scales"}]}
+{"version": 1, "name", "duration", "sampleRate", "tracks": [{"bone", "rotations", "translations", "scales"}],
+  "events": [{"name", "time"}]}
 {"version": 1, "bodies": [{"bone", "mass",
   "shape": {"kind", "center": [x, y, z], "rotation": [x, y, z, w], "halfExtents": [x, y, z], "radius", "height"},
   "joint": {"kind", "axis": [x, y, z], "lowerLimit", "upperLimit", "swingLimit", "damping"}}]}
 ```
 
 - Every key of a bone and of a ragdoll is required. A channel without samples is left out of its track.
+- A clip without events has no `events` key, so that its body is the same text as one written without the feature, which
+  an import compares.
 - A shape's kind is `capsule`, `box` or `sphere`, and a joint's is `ball`, `hinge` or `fixed`.
 - A channel is one base64 string of a little-endian array, per sample: a rotation is four int16 (x, y, z, w; each
   component clamped to -1..1 and times 32767), a translation three float32 and a scale one float32.
