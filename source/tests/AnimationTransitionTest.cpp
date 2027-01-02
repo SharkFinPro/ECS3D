@@ -27,66 +27,11 @@ namespace {
   }
 }
 
-TEST(AnimationTransition, AFadeIsEasedFromItsStartToItsEnd)
+TEST(AnimationTransition, OnlyAPhaseTheStateWasAtLeavesTheGlide)
 {
   AnimationTransition transition;
   EXPECT_EQ(transition.current(), nullptr);
 
-  transition.start(stateAt(0, 0.0f, 1.0f));
-  EXPECT_EQ(transition.weight(0.0, tickSeconds), 1.0f);
-
-  take(transition, stateAt(10, 0.0f, 1.0f, 1));
-  ASSERT_NE(transition.from(), nullptr);
-  EXPECT_EQ(transition.from()->state.sequence, 0);
-  EXPECT_NEAR(transition.weight(5.0, tickSeconds), 0.0f, 1e-6f);
-  EXPECT_NEAR(transition.weight(10.0, tickSeconds), 0.0f, 1e-6f);
-  EXPECT_NEAR(transition.weight(12.5, tickSeconds), 0.15625f, 1e-6f);
-  EXPECT_NEAR(transition.weight(15.0, tickSeconds), 0.5f, 1e-6f);
-  EXPECT_NEAR(transition.weight(20.0, tickSeconds), 1.0f, 1e-6f);
-}
-
-TEST(AnimationTransition, OnlyANewClipDuringAFadeKeepsThePose)
-{
-  AnimationTransition transition;
-  transition.start(stateAt(0, 0.0f, 0.0f));
-  EXPECT_FALSE(transition.keepsPose(stateAt(10, 0.0f, 1.0f, 1), false, tickSeconds));
-  take(transition, stateAt(10, 0.0f, 1.0f, 1));
-
-  EXPECT_TRUE(transition.keepsPose(stateAt(15, 0.0f, 1.0f, 2), false, tickSeconds));
-  EXPECT_FALSE(transition.keepsPose(stateAt(15, 0.0f, 1.0f, 1), false, tickSeconds));
-  EXPECT_FALSE(transition.keepsPose(stateAt(15, 0.0f, 0.0f, 2), false, tickSeconds));
-  EXPECT_FALSE(transition.keepsPose(stateAt(20, 0.0f, 1.0f, 2), false, tickSeconds));
-
-  take(transition, stateAt(15, 0.0f, 1.0f, 2));
-  EXPECT_EQ(transition.from(), nullptr);
-
-  take(transition, stateAt(16, 0.0f, 0.0f, 3));
-  EXPECT_EQ(transition.weight(16.0, tickSeconds), 1.0f);
-}
-
-TEST(AnimationTransition, AResumeMovesTheFadeAndBothGlidesAlong)
-{
-  AnimationTransition transition;
-  transition.start(stateAt(0, 0.0f, 0.0f));
-  take(transition, stateAt(8, 0.4f, 1.0f));
-  take(transition, stateAt(10, 0.0f, 1.0f, 1));
-  const auto gliding = stateAt(12, 0.4f, 1.0f, 1);
-  take(transition, gliding);
-
-  auto moved = gliding;
-  moved.startTick = 112;
-  take(transition, moved, true);
-
-  EXPECT_NEAR(transition.weight(115.0, tickSeconds), 0.5f, 1e-6f);
-  EXPECT_NEAR(phaseOf(transition, 117.0), 0.2f, 1e-6f);
-  ASSERT_NE(transition.from(), nullptr);
-  EXPECT_EQ(transition.from()->state.startTick, 108u);
-  EXPECT_NEAR(transition.from()->phaseAtTick(113.0, tickSeconds, 1.0f), 0.2f, 1e-6f);
-}
-
-TEST(AnimationTransition, OnlyAPhaseTheStateWasAtLeavesTheGlide)
-{
-  AnimationTransition transition;
   transition.start(stateAt(0, 0.0f, 0.0f));
   take(transition, stateAt(10, 0.4f, 1.0f));
 

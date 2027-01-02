@@ -28,7 +28,8 @@ public:
       return;
     }
 
-    const Queued next{ state, showsFrom(state), movedBy(state) };
+    const double moved = movedBy(state);
+    const Queued next{ state, showsFrom(state, moved), moved };
 
     std::erase_if(m_queued, [&state](const Queued& queued) {
       const bool moved = queued.showsFrom < static_cast<double>(queued.state.startTick);
@@ -43,14 +44,15 @@ public:
     }
   }
 
-  // Lets every state that shows by the tick take over, in order.
-  void advance(const double tick)
+  // Tells of a frame that has no tick to draw, as while the scene is paused.
+  void notePause()
   {
-    advance(tick, [](const AnimationState&, bool) {});
+    // Before the first tick there is nothing a pause could have interrupted.
+    m_paused = m_paused || m_tick.has_value();
   }
 
-  // Also hands each of them to visit(state, resumed). resumed: it is the state before it, moved past a pause that the
-  // ticks have now jumped over. A state that a script merely repeated is reached by ticks that go on.
+  // Lets every state that shows by the tick take over, in order, and hands each to visit(state, resumed). resumed: it
+  // is the state before it, moved past a pause that the ticks have now jumped over.
   template <typename Visit>
   void advance(const double tick, Visit&& visit)
   {
@@ -64,6 +66,9 @@ public:
 
       takeOver(it->state);
       visit(std::as_const(it->state), resumed);
+
+      // Not on any advance: ticks from before the pause are still drawn for a few frames after it.
+      m_paused = m_paused && !resumed;
     }
 
     m_queued.erase(m_queued.begin(), waiting);
@@ -87,6 +92,7 @@ public:
     m_shown.reset();
     m_queued.clear();
     m_tick.reset();
+    m_paused = false;
   }
 
 private:
@@ -96,13 +102,15 @@ private:
     double movedBy = 0.0;   // ticks its start is past the same state's before it, else 0
   };
 
+  // A resume sends the newest state again with its start moved by the time paused: by how much this one is that, else
+  // 0. A script can send the same again too, so only after a pause that was drawn, or with no tick yet, is it one.
   [[nodiscard]] double movedBy(const AnimationState& state) const
   {
     const auto& last = *newest();
     auto moved = last;
     moved.startTick = state.startTick;
 
-    if (moved != state || state.startTick <= last.startTick)
+    if ((m_tick && !m_paused) || moved != state || state.startTick <= last.startTick)
     {
       return 0.0;
     }
@@ -110,12 +118,11 @@ private:
     return static_cast<double>(state.startTick - last.startTick);
   }
 
-  // A resume sends the newest state again with its start moved by the time paused. Ticks go on from before the pause
-  // until the first delta after it, then jump by that time, so half of it tells the two apart.
-  [[nodiscard]] double showsFrom(const AnimationState& state) const
+  // Ticks go on from before the pause until the first delta after it, then jump by the time paused, so half of it tells
+  // the two apart.
+  [[nodiscard]] double showsFrom(const AnimationState& state, const double moved) const
   {
     const auto start = static_cast<double>(state.startTick);
-    const double moved = movedBy(state);
 
     if (moved == 0.0)
     {
@@ -133,6 +140,7 @@ private:
   std::optional<AnimationState> m_shown;
   std::vector<Queued> m_queued;   // ordered by startTick
   std::optional<double> m_tick;   // the last one advanced to
+  bool m_paused = false;          // a pause was drawn that no resumed state has answered yet
 };
 
 #endif //ANIMATIONTIMELINE_H

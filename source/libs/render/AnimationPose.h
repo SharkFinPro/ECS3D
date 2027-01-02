@@ -102,6 +102,9 @@ private:
                 ClipBindings& bindings, const std::shared_ptr<const SkeletonAsset>& skeleton);
   [[nodiscard]] Source playingSource(const ShownTick& tick, const AssetRegistry& assets, ClipBindings& bindings,
                                      const std::shared_ptr<const SkeletonAsset>& skeleton) const;
+  [[nodiscard]] std::shared_ptr<const BoundClip> boundClip(const std::shared_ptr<const AnimationClipAsset>& clip,
+                                                           ClipBindings& bindings,
+                                                           const std::shared_ptr<const SkeletonAsset>& skeleton) const;
   [[nodiscard]] Playing playing(const PlayedState& played, const ShownTick& tick, const AssetRegistry& assets,
                                 ClipBindings& bindings,
                                 const std::shared_ptr<const SkeletonAsset>& skeleton) const;

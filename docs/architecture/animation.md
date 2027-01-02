@@ -85,7 +85,9 @@ A view draws transforms a little in the past (`TransformInterpolator::shownTick`
   while the state's own phase goes on. With 0 seconds the phase is taken at once, except that the phase the state was
   already at is a change of speed, which leaves a running glide as it was.
 - **Fades and glides are counted from the new state's `startTick`**, so they do not depend on the frame rate. A state
-  that a resume moved (`AnimationTimeline` tells one from a repeated `setPhase`) moves what is under way along.
+  that a resume moved moves what is under way along. `AnimationTimeline` takes a state for one only if it differs from
+  the one before in a later start alone, the view has drawn a pause since the last one, and the ticks jumped: a script
+  can send the same state on every tick.
 - **A model's bones are matched to the skeleton by name** (`rigBoneNames`), since models that share one may order them
   differently. A bone the skeleton lacks keeps its own rest on its parent.
 - A pose that is not finite is not taken, since the renderer throws for one.

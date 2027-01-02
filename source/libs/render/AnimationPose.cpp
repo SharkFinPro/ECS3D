@@ -130,6 +130,12 @@ void RigPlayback::follow(const AnimationFrame& frame, Animator& animator, const 
 {
   const auto arrived = animator.takeArrivedStates();
 
+  // Before the states are received, so that one arriving with the pause counts as after it.
+  if (!frame.shown)
+  {
+    m_timeline.notePause();
+  }
+
   // With nothing shown only the newest counts, so a joiner or a new object uses it at once.
   if (m_timeline.newest())
   {
@@ -208,6 +214,28 @@ RigPlayback::Source RigPlayback::playingSource(const ShownTick& tick, const Asse
   return source;
 }
 
+std::shared_ptr<const BoundClip> RigPlayback::boundClip(const std::shared_ptr<const AnimationClipAsset>& clip,
+                                                        ClipBindings& bindings,
+                                                        const std::shared_ptr<const SkeletonAsset>& skeleton) const
+{
+  const auto isBound = [&](const Playing& last) {
+    return last.clip && last.clip->clip == clip && last.clip->skeleton == skeleton;
+  };
+
+  // Reused, so that an ordinary frame does not lock the bindings.
+  if (m_source && isBound(m_source->to))
+  {
+    return m_source->to.clip;
+  }
+
+  if (m_source && m_source->from && isBound(*m_source->from))
+  {
+    return m_source->from->clip;
+  }
+
+  return bindings.get(clip, skeleton);
+}
+
 RigPlayback::Playing RigPlayback::playing(const PlayedState& played, const ShownTick& tick,
                                           const AssetRegistry& assets, ClipBindings& bindings,
                                           const std::shared_ptr<const SkeletonAsset>& skeleton) const
@@ -220,26 +248,7 @@ RigPlayback::Playing RigPlayback::playing(const PlayedState& played, const Shown
     return {};
   }
 
-  const auto isBound = [&](const Playing& last) {
-    return last.clip && last.clip->clip == clip && last.clip->skeleton == skeleton;
-  };
-
-  // Reused, so that an ordinary frame does not lock the bindings.
-  std::shared_ptr<const BoundClip> bound;
-  if (m_source && isBound(m_source->to))
-  {
-    bound = m_source->to.clip;
-  }
-  else if (m_source && m_source->from && isBound(*m_source->from))
-  {
-    bound = m_source->from->clip;
-  }
-  else
-  {
-    bound = bindings.get(clip, skeleton);
-  }
-
-  return { .clip = std::move(bound),
+  return { .clip = boundClip(clip, bindings, skeleton),
            .phase = played.phaseAtTick(tick.tick, tick.tickSeconds, clip->clip.duration),
            .loop = played.state.loop };
 }

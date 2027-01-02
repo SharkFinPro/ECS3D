@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 #include <utility>
@@ -667,23 +668,79 @@ TEST(AnimationPose, AChangeOfSpeedKeepsTheGlideAndZeroSecondsCut)
   expectSpine(stage, 6.0f);
 }
 
-TEST(AnimationPose, ARepeatedPhaseGlidesEachTime)
+// A script that sends the same state on every tick, drawn at several frame rates. What is drawn is not a resume, so
+// the fade or glide goes on. The optional pause first moves the ticks on by 1000.
+void repeatEveryTick(const int ticks, const std::function<void(Stage&, std::uint64_t)>& first,
+                     const std::function<void(Stage&, std::uint64_t)>& repeat,
+                     const std::function<void(Stage&, double)>& check)
 {
-  Stage stage;
-  stage.play(stage.walk, 0);
-  stage.at(5.0);
-  stage.setPhase(0.5f, 0.5f, 12);
-  stage.at(12.0);
-  stage.at(14.0);
+  for (const bool pausedBefore : { false, true })
+  {
+    for (const double step : { 0.3, 1.0, 2.0 })
+    {
+      SCOPED_TRACE(testing::Message() << "paused before " << pausedBefore << ", ticks per frame " << step);
+      Stage stage;
+      static_cast<void>(stage.server.startIfNeeded(0));
+      stage.setSpeed(0.0f, 0);
+      stage.play(stage.walk, 0);
+      stage.at(5.0);
 
-  stage.setPhase(0.5f, 0.5f, 16);
-  stage.at(15.0);
-  stage.at(16.0);
-  expectSpine(stage, 3.68f);
-  stage.at(18.5);
-  expectSpine(stage, 3.84f);
-  stage.at(21.0);
-  expectSpine(stage, 2.0f);
+      std::uint64_t base = 10;
+      if (pausedBefore)
+      {
+        stage.paused();
+        static_cast<void>(stage.server.resume(6, 1006));
+        stage.deliver();
+        stage.at(1005.0);
+        base = 1010;
+      }
+
+      double view = static_cast<double>(base);
+      stage.at(view);
+      first(stage, base);
+
+      for (std::uint64_t tick = base + 2; tick <= base + static_cast<std::uint64_t>(ticks); ++tick)
+      {
+        repeat(stage, tick);
+
+        while (view + step <= static_cast<double>(tick - 1))
+        {
+          view += step;
+          stage.at(view);
+        }
+      }
+
+      check(stage, static_cast<double>(base));
+    }
+  }
+}
+
+TEST(AnimationPose, APhaseSetOnEveryTickStillGlides)
+{
+  repeatEveryTick(60,
+    [](Stage& stage, const std::uint64_t base) {
+      stage.setSpeed(1.0f, base);
+      stage.setPhase(0.4f, 0.3f, base + 1);
+    },
+    [](Stage& stage, const std::uint64_t tick) { stage.setPhase(0.4f, 0.3f, tick); },
+    [](Stage& stage, const double base) {
+      // The view trails the state it was sent by a glide's length, and catches up once they stop.
+      stage.at(base + 61.0);
+      expectSpine(stage, 3.4f);
+      stage.at(base + 64.0);
+      expectSpine(stage, 3.6f);
+    });
+}
+
+TEST(AnimationPose, ASpeedSetOnEveryTickLetsTheFadeEnd)
+{
+  repeatEveryTick(11,
+    [](Stage& stage, const std::uint64_t base) { stage.fadeTo(stage.run, 1.0f, base + 1); },
+    [](Stage& stage, const std::uint64_t tick) { stage.setSpeed(0.0f, tick); },
+    [](Stage& stage, const double base) {
+      stage.at(base + 11.0);
+      expectSpine(stage, 6.0f);
+    });
 }
 
 TEST(AnimationPose, AFadeAndAGlideGoOnAfterAPause)
@@ -726,6 +783,7 @@ TEST(AnimationPose, AFinishedFadeStaysFinishedAfterAPause)
   stage.fadeTo(stage.run, 1.0f, 12);
   stage.at(25.0);
 
+  stage.paused();
   static_cast<void>(stage.server.resume(27, 1000));
   stage.deliver();
   // Drawn behind the server, so on a tick that the fade would still have covered.
