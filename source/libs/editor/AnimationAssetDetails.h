@@ -6,14 +6,45 @@
 #include <assets/AnimationAssets.h>
 #include <assets/AssetRegistry.h>
 #include <uuid.h>
+#include <algorithm>
 #include <cstddef>
 #include <cstdio>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
 
 // What the editor says about skeletons and animation clips.
 namespace animationAssetDetails {
+  // The model to show a skeleton's clips on: its own if that still uses it, else the first by path that does.
+  [[nodiscard]] inline std::optional<uuids::uuid> previewModel(const AssetRegistry& assets,
+                                                               const uuids::uuid& skeleton)
+  {
+    const auto asset = assets.skeleton(skeleton);
+    if (!asset)
+    {
+      return std::nullopt;
+    }
+
+    // skeletonForModel also answers for a model that is not registered.
+    if (assets.getByUUIDOfType(asset->model, AssetType::Model) && skeletonForModel(assets, asset->model) == skeleton)
+    {
+      return asset->model;
+    }
+
+    const AssetRecord* first = nullptr;
+    for (const auto& [uuid, record] : assets.getAssets())
+    {
+      if (record.type == AssetType::Model && (!first || record.path < first->path) &&
+          skeletonForModel(assets, uuid) == skeleton)
+      {
+        first = &record;
+      }
+    }
+
+    return first ? std::optional(first->uuid) : std::nullopt;
+  }
+
   // Bones of the skeleton that a track of the clip has a sample for.
   [[nodiscard]] inline std::size_t animatedBoneCount(const Skeleton& skeleton, const AnimationClip& clip)
   {
@@ -88,6 +119,46 @@ namespace animationAssetDetails {
 
     return lengthText(clip->clip.duration) + ", " + boneCountText(bones);
   }
+
+  // The model the Inspector's view shows for a selected asset, asked every frame: a clip's is looked up again only
+  // after the registry changed.
+  class PreviewedModel {
+  public:
+    [[nodiscard]] std::optional<uuids::uuid> of(const AssetRegistry& assets, const uuids::uuid& selected)
+    {
+      const auto* record = assets.getByUUID(selected);
+      if (!record)
+      {
+        return std::nullopt;
+      }
+
+      if (record->type == AssetType::Model)
+      {
+        return selected;
+      }
+
+      const auto clip = assets.animationClip(selected);
+
+      return clip ? ofSkeleton(assets, clip->skeleton) : std::nullopt;
+    }
+
+    [[nodiscard]] std::optional<uuids::uuid> ofSkeleton(const AssetRegistry& assets, const uuids::uuid& skeleton)
+    {
+      if (m_version != assets.getVersion() || m_skeleton != skeleton)
+      {
+        m_version = assets.getVersion();
+        m_skeleton = skeleton;
+        m_model = previewModel(assets, skeleton);
+      }
+
+      return m_model;
+    }
+
+  private:
+    std::optional<std::size_t> m_version;
+    uuids::uuid m_skeleton;
+    std::optional<uuids::uuid> m_model;
+  };
 }
 
 #endif //ANIMATIONASSETDETAILS_H

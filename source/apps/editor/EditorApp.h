@@ -24,6 +24,7 @@
 #include <PreviewView.h>
 #include <ParticleBridge.h>
 #include <ParticlePreviewControls.h>
+#include <AnimationAssetDetails.h>
 #include <ScenePreviewBoxLayout.h>
 #include <ScenePreviewControl.h>
 #include <PlayControls.h>
@@ -256,6 +257,7 @@ private:
   std::shared_ptr<ObjectGUIManager> m_objectGUIManager;
   std::shared_ptr<InspectorPanel> m_inspectorPanel;
   std::shared_ptr<ModelPreview> m_modelPreview;
+  animationAssetDetails::PreviewedModel m_previewedModel;
   std::shared_ptr<AssetBrowserPanel> m_assetBrowser;
   std::unique_ptr<EditorThumbnails> m_thumbnails;
   std::shared_ptr<SaveUI> m_saveUI;
