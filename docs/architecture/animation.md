@@ -59,8 +59,8 @@ method below rewrites the state from the server's current tick and sets `startTi
 - **A fade or glide time that is not sent yet is kept.** Only the last state before a send goes out, and several
   ticks may pass first. Until then `setSpeed` and `setPhase` keep the fade time of `play` or `stop`, `setSpeed` keeps
   the glide time of `setPhase`, and a later `setPhase` replaces that. The server marks a state sent when it packs its
-  recorded component edit (`markStateSent`). `pack` alone does not, and a received, reset or resumed state counts as
-  sent.
+  recorded component edit (`markStateSent`). `pack` alone does not, and a received, reset, resumed, duplicated or
+  carried state counts as sent.
 - **An editor's edit changes only the authored fields on the server**, since the editor's copy of the state can be
   old and an undo carries none. The server broadcasts its own component (`applyEditorComponentEdit`).
 - Bad input never makes a state the wire refuses. Speeds and phases are clamped, and a negative or non-finite time
@@ -98,7 +98,8 @@ reads only the state and the clip's duration and name, and evaluates no pose.
   the object's scripts. A clip that is not registered never finishes and does not count as playing.
 - **Clock:** views read the server's tick from state deltas. A running scene's delta is sent even when empty
   while a clip plays or a fade or glide runs, when a state is new (every one is on a run's first step), and for half
-  a second after. A fade or glide is counted to its end even when a later state replaces it.
+  a second after. A fade or glide is counted to its end even when a later state replaces it, except one that a
+  handler outside a step (a player joining, an object spawned) replaces before the next step.
 
 ## Drawing
 

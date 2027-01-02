@@ -395,20 +395,27 @@ TEST(Animator, AFadeOrGlideTimeNotSentYetSurvivesLaterChanges)
   }
 }
 
-TEST(Animator, ALiveCopyKeepsATimeNotSentYet)
+TEST(Animator, ADuplicateHasNoTimeLeftToSend)
 {
   for (const bool glides : { true, false })
   {
-    Animator source;
-    source.resetForStart(1);
-    glides ? source.setPhase(0.5f, 0.2f, 10) : source.play(run, 0.2f, 0.0f, 10);
+    const auto scene = fixtures::makeScene();
+    const auto object = fixtures::addObject(scene, "Hero");
+    const auto source = std::make_shared<Animator>();
+    object->addComponent(source);
+    scene.objectManager->start();
+    source->resetForStart(1);
+    glides ? source->setPhase(0.5f, 0.2f, 10) : source->play(run, 0.2f, 0.0f, 10);
 
-    Animator copy;
-    unpackInto(copy, payload(1.0f, source.getState()));
-    copy.continueFrom(source);
-    copy.setSpeed(2.0f, 10, 0.25f, 1.0f);
+    scene.objectManager->duplicateObject(object);
+    const auto copy = animatorOf(scene.objectManager->getObjects().back());
+    ASSERT_NE(copy, source);
+    ASSERT_EQ(copy->getState(), source->getState());
 
-    EXPECT_EQ(copy.getState().blendSeconds, 0.2f) << glides;
+    // A later setPhase replaces a glide anyway, so only setSpeed shows one that was kept.
+    glides ? copy->setSpeed(2.0f, 50, 0.25f, 1.0f) : copy->setPhase(0.8f, 0.0f, 50);
+
+    EXPECT_EQ(copy->getState().blendSeconds, 0.0f) << glides;
   }
 }
 

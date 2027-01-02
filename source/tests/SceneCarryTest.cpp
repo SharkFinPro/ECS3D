@@ -5,6 +5,7 @@
 #include "TestScene.h"
 #include "objects/Object.h"
 #include "objects/ObjectManager.h"
+#include "objects/components/Animator.h"
 #include "objects/components/RigidBody.h"
 #include "objects/components/Transform.h"
 #include "scenes/SceneAsset.h"
@@ -91,6 +92,32 @@ TEST_F(SceneCarryTest, KeepsTheSameObjectAndItsLiveValues)
   expectNear(body->getVelocity(), { 0, 3, 0 });
   EXPECT_EQ(from->getObjectManager()->getObjectByUUID(object->getUUID()), nullptr);
   EXPECT_TRUE(from->getObjectManager()->getAllObjects().empty());
+}
+
+TEST_F(SceneCarryTest, CarriedAnimatorsHaveNoTimeLeftToSend)
+{
+  const auto parent = add(*from, "Parent", { 0, 0, 0 });
+  const auto child = add(*from, "Child", { 0, 0, 0 }, parent);
+  const auto parentAnimator = std::make_shared<Animator>();
+  const auto childAnimator = std::make_shared<Animator>();
+  parent->addComponent(parentAnimator);
+  child->addComponent(childAnimator);
+  startBoth();
+
+  for (const auto& animator : { parentAnimator, childAnimator })
+  {
+    animator->play(uuids::uuid{}, 0.3f, 0.0f, 10);
+    animator->setSpeed(2.0f, 11, 0.02f, 1.0f);
+    ASSERT_EQ(animator->getState().blendSeconds, 0.3f);
+  }
+
+  carry({ parent->getUUID() });
+
+  for (const auto& animator : { parentAnimator, childAnimator })
+  {
+    animator->setSpeed(1.0f, 12, 0.02f, 1.0f);
+    EXPECT_EQ(animator->getState().blendSeconds, 0.0f);
+  }
 }
 
 TEST_F(SceneCarryTest, ChildrenTravelAndAChildKeepsItsWorldPlace)

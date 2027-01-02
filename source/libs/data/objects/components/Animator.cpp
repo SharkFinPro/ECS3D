@@ -159,8 +159,7 @@ bool Animator::takeFinished(const std::uint64_t tick, const float tickSeconds, c
 
 void Animator::continueFrom(const Animator& source)
 {
-  m_sequenceRaised = source.m_sequenceRaised;
-  m_glideUnsent = source.m_glideUnsent;
+  // Not the unsent flags: a copy goes out as a new object, whose first state a view shows at once.
   m_started = source.m_started;
   m_finishedTaken = source.m_finishedTaken;
 }
