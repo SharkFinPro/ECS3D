@@ -1,9 +1,10 @@
 project(ECS3DRender)
 
-# The sources that link neither Vulkan nor the engine library (only some of their headers), so the test suite links
-# them without a window or GPU.
+# Headers only, for RigImport.h.
 find_package(Vulkan REQUIRED)
 
+# The sources that link neither Vulkan nor the engine library (only some of their headers), so the test suite links
+# them without a window or GPU.
 add_library(ECS3DRenderCore
   AtlasPageWriter.cpp
   AtlasPageWriter.h
