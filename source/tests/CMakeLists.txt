@@ -108,13 +108,17 @@ add_executable(${PROJECT_NAME}
   AnimationPoseTest.cpp
   AnimationTimelineTest.cpp
   AnimatorClipChoicesTest.cpp
+  AnimatorBindingsTest.cpp
   AnimatorEditTest.cpp
   AnimatorTest.cpp
   SkeletonTest.cpp
   SkeletonMatchTest.cpp
   AnimationClipTest.cpp
   AnimationCodecTest.cpp
+  AnimationAssetDetailsTest.cpp
   AnimationAssetsTest.cpp
+  RagdollCodecTest.cpp
+  RagdollTest.cpp
   BoneTransformTest.cpp
   PoseMathTest.cpp
   HingeJointFixtures.h
@@ -257,6 +261,7 @@ add_executable(${PROJECT_NAME}
   RigidBodyDampingTest.cpp
   ObjectHandlesTest.cpp
   LightRendererTest.cpp
+  LiveComponentFieldsTest.cpp
   ParticleEmitterTest.cpp
   ParticleEmitterInspectorTest.cpp
   LightRendererBindingsTest.cpp
@@ -273,6 +278,7 @@ add_executable(${PROJECT_NAME}
   LogBindingsTest.cpp
   ScriptFieldAssetTest.cpp
   ScriptFieldColorTest.cpp
+  ScriptFieldDescriptionTest.cpp
   ScriptFaultFeedTest.cpp
   ScriptFaultViewTest.cpp
   ScriptFaultWireTest.cpp
@@ -529,6 +535,7 @@ add_executable(${PROJECT_NAME}
   TerrainWholeTerrainTest.cpp
   TerrainVolumeSourceTest.cpp
   TerrainVolumeTest.cpp
+  TimelineTracksTest.cpp
   ProjectCheckerTest.cpp
   ProjectChecksumTest.cpp
   ProjectFieldReferenceTest.cpp

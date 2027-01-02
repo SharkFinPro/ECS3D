@@ -479,14 +479,16 @@ namespace {
   TEST_F(ScriptSystemTest, SyncFieldsToDataCarriesTheReportedAssetKind)
   {
     state.exposedByClass["Spawner"] =
-      R"([{"name":"m_prefab","type":"string","asset":"prefab"},{"name":"m_label","type":"string"}])";
+      R"([{"name":"m_prefab","type":"string","asset":"prefab"},{"name":"m_label","type":"string"},)"
+      R"({"name":"m_clip","type":"string","asset":"animationClip"}])";
     const auto a = fixtures::addObject(scene, "A");
     const auto script = addScript(a, "Spawner");
     scriptSystem.start(manager());
 
     scriptSystem.syncFieldsToData(manager());
 
-    ASSERT_EQ(script->getFields().size(), 2u);
+    ASSERT_EQ(script->getFields().size(), 3u);
+    EXPECT_EQ(findField(script, "m_clip").at("asset"), "animationClip");
     EXPECT_EQ(findField(script, "m_prefab").at("asset"), "prefab");
     EXPECT_FALSE(findField(script, "m_label").contains("asset"));
     EXPECT_EQ(findField(script, "m_label").at("type"), "string");
@@ -495,18 +497,98 @@ namespace {
   TEST_F(ScriptSystemTest, SyncFieldsToDataCarriesTheReportedColorMark)
   {
     state.exposedByClass["Lamp"] =
-      R"([{"name":"m_tint","type":"vector3","color":true},{"name":"m_axis","type":"vector3"},)"
-      R"({"name":"m_bad","type":"vector3","color":"yes"}])";
+      R"([{"name":"m_tint","type":"vector3","color":true},{"name":"m_axis","type":"vector3"}])";
     const auto a = fixtures::addObject(scene, "A");
     const auto script = addScript(a, "Lamp");
     scriptSystem.start(manager());
 
     scriptSystem.syncFieldsToData(manager());
 
-    ASSERT_EQ(script->getFields().size(), 3u);
+    ASSERT_EQ(script->getFields().size(), 2u);
     EXPECT_EQ(findField(script, "m_tint").at("color"), true);
     EXPECT_FALSE(findField(script, "m_axis").contains("color"));
-    EXPECT_FALSE(findField(script, "m_bad").contains("color"));
+  }
+
+  const char* const renamedFieldJson =
+    R"([{"name":"velocity","type":"float","formerNames":["speed"],"tooltip":"t","later":{"a":1}}])";
+
+  TEST_F(ScriptSystemTest, DescriptiveKeysReachTheBlobAndFormerNamesDoNot)
+  {
+    state.exposedByClass["Mover"] = renamedFieldJson;
+    const auto a = fixtures::addObject(scene, "A");
+    const auto script = addScript(a, "Mover");
+    scriptSystem.start(manager());
+    state.floats["velocity"] = 2.0f;
+
+    scriptSystem.syncFieldsToData(manager());
+
+    const nlohmann::json expected = { { "name", "velocity" }, { "type", "float" }, { "value", 2.0 },
+                                      { "tooltip", "t" }, { "later", { { "a", 1 } } } };
+    EXPECT_EQ(findField(script, "velocity"), expected);
+  }
+
+  TEST_F(ScriptSystemTest, ASavedValueUnderAFormerNameReachesTheRenamedField)
+  {
+    state.exposedByClass["Mover"] = renamedFieldJson;
+    const auto a = fixtures::addObject(scene, "A");
+    addScript(a, "Mover", { { { "name", "speed" }, { "type", "float" }, { "value", 3.0 } } });
+
+    scriptSystem.start(manager());
+
+    EXPECT_EQ(count("setFloat|velocity"), 1);
+    EXPECT_FLOAT_EQ(state.floats["velocity"], 3.0f);
+    EXPECT_EQ(count("setFloat|speed"), 0);
+  }
+
+  TEST_F(ScriptSystemTest, ASavedValueUnderTheNewNameBeatsTheFormerOne)
+  {
+    state.exposedByClass["Mover"] = renamedFieldJson;
+    const auto a = fixtures::addObject(scene, "A");
+    addScript(a, "Mover", { { { "name", "velocity" }, { "type", "float" }, { "value", 4.0 } },
+                            { { "name", "speed" }, { "type", "float" }, { "value", 3.0 } } });
+
+    scriptSystem.start(manager());
+
+    EXPECT_EQ(count("setFloat|velocity"), 1);
+    EXPECT_FLOAT_EQ(state.floats["velocity"], 4.0f);
+  }
+
+  TEST_F(ScriptSystemTest, ASceneScriptTakesASavedValueUnderAFormerName)
+  {
+    state.exposedByClass["Director"] = renamedFieldJson;
+    const auto director = std::make_shared<Script>("Director");
+    director->setFields({ { { "name", "speed" }, { "type", "float" }, { "value", 3.0 } } });
+    const auto sceneAsset = std::make_shared<SceneAsset>(
+      uuids::uuid::from_string("99999999-9999-9999-9999-999999999999").value(), "S", scene.componentRegistry);
+    ASSERT_TRUE(sceneAsset->addScript(director));
+
+    scriptSystem.start(*sceneAsset);
+
+    EXPECT_FLOAT_EQ(state.floats["velocity"], 3.0f);
+
+    scriptSystem.syncFieldsToData(*sceneAsset);
+
+    ASSERT_EQ(director->getFields().size(), 1u);
+    EXPECT_EQ(director->getFields().at(0).at("name"), "velocity");
+    EXPECT_EQ(director->getFields().at(0).at("tooltip"), "t");
+  }
+
+  TEST_F(ScriptSystemHotReloadTest, AFieldRenamedByAReloadKeepsItsValue)
+  {
+    state.exposedByClass["Mover"] = R"([{"name":"speed","type":"float"}])";
+    writeScript("Existing.cs");
+    const auto a = fixtures::addObject(scene, "A");
+    const auto script = addScript(a, "Mover");
+    reloading.start(manager());
+    state.floats["speed"] = 6.0f;
+    state.exposedByClass["Mover"] = renamedFieldJson;
+    // The instance keeps its cached fields until the reload, so the old value is read under the old name.
+    writeScript("Added.cs");
+
+    reloading.fixedUpdate(manager(), 0.6f);
+
+    ASSERT_EQ(count("reload"), 1);
+    EXPECT_FLOAT_EQ(state.floats["velocity"], 6.0f);
   }
 
   TEST_F(ScriptSystemTest, ADisplayNameEqualToTheFieldNameIsNotStored)

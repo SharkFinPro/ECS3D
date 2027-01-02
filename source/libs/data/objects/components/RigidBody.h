@@ -39,6 +39,9 @@ class RigidBody final : public Component {
 public:
   RigidBody();
 
+  // Zero or negative mass is no body at all, so every path that sets mass floors it here.
+  static constexpr float minMass = 0.001f;
+
   // A force queued by a script (via the applyForce binding) for the PhysicsSystem to apply next tick.
   // Buffered on the data so scripting never has to reach into ECS3DSim; the system drains it.
   struct PendingForce {

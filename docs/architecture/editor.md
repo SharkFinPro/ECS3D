@@ -259,6 +259,9 @@ after a change (model, reload, camera, size, lighting detail, ray tracing, level
 changing its levels, and none while idle; the renderer itself renders a view whose size or sample count changed. The model
 and its light are submitted every frame the image is placed, so a frame the renderer adds is complete.
 
+A selected skeleton or animation clip shows its figures and a skeleton its bone tree (`AnimationAssetInspector`, from
+the headless `AnimationAssetDetails.h`). Both are read-only there apart from the name, and both can be deleted there.
+
 A preview shows one thing alone, through view masks. `EditorApp::syncPreviewViews` passes every live preview's mask to
 `RenderSystem::setSceneViewMask`, which every scene submission and scene light takes (with no preview the mask stays
 all views, so hidden objects shadow as before). The views draw no grid. The model has its own directional light

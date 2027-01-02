@@ -8,7 +8,9 @@
 #include "AssetSlot.h"
 #include "ScriptFieldAsset.h"
 #include "ScriptFieldColor.h"
+#include "ScriptFieldDescription.h"
 #include "ScriptFieldLabel.h"
+#include "ScriptFieldSlider.h"
 #include "ScriptFieldString.h"
 #include <objects/components/Script.h>
 #include <nlohmann/json.hpp>
@@ -18,6 +20,189 @@
 #include <string>
 #include <utility>
 
+namespace {
+  // One entry of the field array, and what its widget needs to know about it.
+  struct FieldRow {
+    nlohmann::json& field;
+    const MixedFields& mixed;
+    std::string name;
+    std::string label;
+    // mixedTopLevelKeys reports a disagreeing script field as "fields.<name>" rather than the whole
+    // "fields" array, so only this one entry's widget shows a mixed state.
+    std::string key;
+
+    [[nodiscard]] bool isMixed() const { return mixed.contains(key); }
+
+    [[nodiscard]] bool edited() const { return mixed.edited(key); }
+  };
+
+  bool drawFloatField(const FieldRow& row)
+  {
+    float value = row.field.at("value");
+    const float previous = value;
+    const auto range = scriptFieldRange<float>(row.field);
+    const bool fieldMixed = row.isMixed();
+    ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, fieldMixed);
+    const bool changed = range
+      ? drawScriptFieldSlider(row.label.c_str(), value, *range, fieldMixed)
+      : ImGui::DragFloat(row.label.c_str(), &value, 0.1f);
+    ImGui::PopItemFlag();
+    if (changed && gc::acceptFinite(row.name.c_str(), &value, previous))
+    {
+      row.field["value"] = value;
+      return row.edited();
+    }
+
+    return false;
+  }
+
+  bool drawIntField(const FieldRow& row)
+  {
+    int value = row.field.at("value");
+    const auto range = scriptFieldRange<int>(row.field);
+    const bool fieldMixed = row.isMixed();
+    ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, fieldMixed);
+    const bool changed = range
+      ? drawScriptFieldSlider(row.label.c_str(), value, *range, fieldMixed)
+      : ImGui::DragInt(row.label.c_str(), &value);
+    ImGui::PopItemFlag();
+    if (changed)
+    {
+      row.field["value"] = value;
+      return row.edited();
+    }
+
+    return false;
+  }
+
+  bool drawBoolField(const FieldRow& row)
+  {
+    bool value = row.field.at("value");
+    const bool fieldMixed = row.isMixed();
+    ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, fieldMixed);
+    const bool changed = ImGui::Checkbox(row.label.c_str(), &value);
+    ImGui::PopItemFlag();
+    if (changed)
+    {
+      // ImGui's MixedValue only changes the rendering (the dash) - a click still flips whichever
+      // value the primary object happened to hold, which can land on false. A click on a mixed
+      // checkbox resolves the whole selection to true, matching accentCheckbox's own rule.
+      row.field["value"] = fieldMixed ? true : value;
+      return row.edited();
+    }
+
+    return false;
+  }
+
+  bool drawAssetField(const FieldRow& row, const AssetType assetType, const AssetRegistry* registry,
+                      const std::shared_ptr<GpuAssetCache>& cache)
+  {
+    const std::string kind = scriptFieldLabel(row.field);
+    const AssetSlotStyle slot{ "assetSlot", kind.c_str(), assetDragDrop::payloadId(assetType),
+                               assetDisplay::hasThumbnail(assetType), assetDisplay::icon(assetType),
+                               assetDisplay::color(assetType) };
+    const bool fieldMixed = row.isMixed();
+    uuids::uuid dropped;
+    bool edited = false;
+
+    if (drawAssetSlot(cache, registry, slot, scriptFieldUUID(row.field.at("value")), dropped, fieldMixed))
+    {
+      row.field["value"] = uuids::to_string(dropped);
+      edited = row.edited();
+    }
+
+    if (ImGui::BeginPopupContextItem("assetSlotMenu"))
+    {
+      const auto& value = row.field.at("value");
+      const bool empty = value.is_string() && value.get<std::string>().empty();
+      if (ImGui::MenuItem("Clear", nullptr, false, fieldMixed || !empty))
+      {
+        row.field["value"] = "";
+        edited = row.edited();
+      }
+
+      ImGui::EndPopup();
+    }
+
+    return edited;
+  }
+
+  bool drawStringField(const FieldRow& row)
+  {
+    std::string text;
+    const auto change = drawScriptFieldString(row.label.c_str(), row.field.at("value"), row.isMixed(), text);
+    if (change == ScriptStringEdit::none)
+    {
+      return false;
+    }
+
+    row.field["value"] = std::move(text);
+    return change == ScriptStringEdit::reverted ? row.mixed.reverted(row.key) : row.edited();
+  }
+
+  bool drawVector3Field(const FieldRow& row)
+  {
+    const auto& value = row.field.at("value");
+    const bool valid = value.is_array() && value.size() == 3;
+    float vec[3] = {
+      valid ? value.at(0).get<float>() : 0.0f,
+      valid ? value.at(1).get<float>() : 0.0f,
+      valid ? value.at(2).get<float>() : 0.0f
+    };
+    const float previous[3] = { vec[0], vec[1], vec[2] };
+    ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, row.isMixed());
+    const bool changed = scriptFieldIsColor(row.field)
+      ? ImGui::ColorEdit3(row.label.c_str(), vec)
+      : ImGui::DragFloat3(row.label.c_str(), vec, 0.1f);
+    ImGui::PopItemFlag();
+    if (changed && gc::acceptFinite3(row.name.c_str(), vec, previous))
+    {
+      row.field["value"] = { vec[0], vec[1], vec[2] };
+      return row.edited();
+    }
+
+    return false;
+  }
+
+  bool drawFieldValue(const FieldRow& row, const AssetRegistry* registry, const std::shared_ptr<GpuAssetCache>& cache)
+  {
+    const std::string type = row.field.at("type");
+    if (type == "float")
+    {
+      return drawFloatField(row);
+    }
+
+    if (type == "int")
+    {
+      return drawIntField(row);
+    }
+
+    if (type == "bool")
+    {
+      return drawBoolField(row);
+    }
+
+    if (const auto assetType = scriptFieldAssetType(row.field))
+    {
+      return drawAssetField(row, *assetType, registry, cache);
+    }
+
+    if (type == "string")
+    {
+      return drawStringField(row);
+    }
+
+    if (type == "vector3")
+    {
+      return drawVector3Field(row);
+    }
+
+    const auto& value = row.field.at("value");
+    ImGui::LabelText(row.label.c_str(), "%s", value.is_string() ? value.get<std::string>().c_str() : "");
+    return false;
+  }
+}
+
 bool drawScriptFieldWidgets(nlohmann::json& fields, const MixedFields& mixed, const AssetRegistry* registry,
                             const std::shared_ptr<GpuAssetCache>& cache)
 {
@@ -25,124 +210,26 @@ bool drawScriptFieldWidgets(nlohmann::json& fields, const MixedFields& mixed, co
 
   for (auto& field : fields)
   {
-    if (!field.contains("name") || !field.contains("type") || !field.contains("value"))
+    if (!field.contains("name") || !field.contains("type") || !field.contains("value") || scriptFieldIsHidden(field))
     {
       continue;
     }
 
     const std::string name = field.at("name");
-    const std::string type = field.at("type");
-    const std::string label = scriptFieldLabel(field) + "##" + name;
-    // mixedTopLevelKeys reports a disagreeing script field as "fields.<name>" rather than the whole
-    // "fields" array, so only this one entry's widget shows a mixed state.
-    const bool fieldMixed = mixed.contains("fields." + name);
+    const FieldRow row{ field, mixed, name, scriptFieldLabel(field) + "##" + name, "fields." + name };
 
     ImGui::PushID(name.c_str());
 
-    if (type == "float")
+    if (const auto header = scriptFieldText(field, "header"); !header.empty())
     {
-      float value = field.at("value");
-      const float previous = value;
-      ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, fieldMixed);
-      const bool changed = ImGui::DragFloat(label.c_str(), &value, 0.1f);
-      ImGui::PopItemFlag();
-      if (changed && gc::acceptFinite(name.c_str(), &value, previous))
-      {
-        field["value"] = value;
-        edited = mixed.edited("fields." + name);
-      }
+      ImGui::SeparatorText(header.c_str());
     }
-    else if (type == "int")
-    {
-      int value = field.at("value");
-      ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, fieldMixed);
-      const bool changed = ImGui::DragInt(label.c_str(), &value);
-      ImGui::PopItemFlag();
-      if (changed)
-      {
-        field["value"] = value;
-        edited = mixed.edited("fields." + name);
-      }
-    }
-    else if (type == "bool")
-    {
-      bool value = field.at("value");
-      ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, fieldMixed);
-      const bool changed = ImGui::Checkbox(label.c_str(), &value);
-      ImGui::PopItemFlag();
-      if (changed)
-      {
-        // ImGui's MixedValue only changes the rendering (the dash) - a click still flips whichever
-        // value the primary object happened to hold, which can land on false. A click on a mixed
-        // checkbox resolves the whole selection to true, matching accentCheckbox's own rule.
-        field["value"] = fieldMixed ? true : value;
-        edited = mixed.edited("fields." + name);
-      }
-    }
-    else if (const auto assetType = scriptFieldAssetType(field))
-    {
-      const std::string kind = scriptFieldLabel(field);
-      const AssetSlotStyle slot{ "assetSlot", kind.c_str(), assetDragDrop::payloadId(*assetType),
-                                 assetDisplay::hasThumbnail(*assetType), assetDisplay::icon(*assetType),
-                                 assetDisplay::color(*assetType) };
-      uuids::uuid dropped;
 
-      if (drawAssetSlot(cache, registry, slot, scriptFieldUUID(field.at("value")), dropped, fieldMixed))
-      {
-        field["value"] = uuids::to_string(dropped);
-        edited = mixed.edited("fields." + name);
-      }
+    edited = drawFieldValue(row, registry, cache) || edited;
 
-      if (ImGui::BeginPopupContextItem("assetSlotMenu"))
-      {
-        const bool empty = field.at("value").is_string() && field.at("value").get<std::string>().empty();
-        if (ImGui::MenuItem("Clear", nullptr, false, fieldMixed || !empty))
-        {
-          field["value"] = "";
-          edited = mixed.edited("fields." + name);
-        }
-
-        ImGui::EndPopup();
-      }
-    }
-    else if (type == "string")
+    if (const auto tooltip = scriptFieldText(field, "tooltip"); !tooltip.empty() && ImGui::IsItemHovered())
     {
-      std::string text;
-      const auto change = drawScriptFieldString(label.c_str(), field.at("value"), fieldMixed, text);
-      if (change != ScriptStringEdit::none)
-      {
-        field["value"] = std::move(text);
-        const std::string key = "fields." + name;
-        edited = change == ScriptStringEdit::reverted ? mixed.reverted(key) : mixed.edited(key);
-      }
-    }
-    else if (type == "vector3")
-    {
-      const auto& value = field.at("value");
-      float vec[3] = {
-        value.is_array() && value.size() == 3 ? value.at(0).get<float>() : 0.0f,
-        value.is_array() && value.size() == 3 ? value.at(1).get<float>() : 0.0f,
-        value.is_array() && value.size() == 3 ? value.at(2).get<float>() : 0.0f
-      };
-      const float previous[3] = { vec[0], vec[1], vec[2] };
-      ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, fieldMixed);
-      const bool changed = scriptFieldIsColor(field)
-        ? ImGui::ColorEdit3(label.c_str(), vec)
-        : ImGui::DragFloat3(label.c_str(), vec, 0.1f);
-      ImGui::PopItemFlag();
-      if (changed)
-      {
-        if (gc::acceptFinite3(name.c_str(), vec, previous))
-        {
-          field["value"] = { vec[0], vec[1], vec[2] };
-          edited = mixed.edited("fields." + name);
-        }
-      }
-    }
-    else
-    {
-      ImGui::LabelText(label.c_str(), "%s", field.at("value").is_string()
-        ? std::string(field.at("value")).c_str() : "");
+      ImGui::SetTooltip("%s", tooltip.c_str());
     }
 
     ImGui::PopID();

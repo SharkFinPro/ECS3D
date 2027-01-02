@@ -31,30 +31,6 @@ namespace {
     }
   }
 
-  std::string exposedDisplayName(const nlohmann::json& field)
-  {
-    const auto it = field.find("displayName");
-    if (it == field.end() || !it->is_string())
-    {
-      return {};
-    }
-
-    auto displayName = it->get<std::string>();
-    return displayName == field.at("name").get<std::string>() ? std::string() : displayName;
-  }
-
-  std::string exposedAsset(const nlohmann::json& field)
-  {
-    const auto it = field.find("asset");
-    return it != field.end() && it->is_string() ? it->get<std::string>() : std::string();
-  }
-
-  bool exposedColor(const nlohmann::json& field)
-  {
-    const auto it = field.find("color");
-    return it != field.end() && it->is_boolean() && it->get<bool>();
-  }
-
   // The Script the pair names right now, pending objects included; nullptr when there is none.
   const Component* liveScript(const ObjectManager& objectManager,
                               const uuids::uuid& uuid,
@@ -1085,13 +1061,7 @@ void ScriptSystem::attach(const Object& object, const std::shared_ptr<Script>& s
   m_attachedIndex.attach(uuid, className, handle);
 
   // Cache the instance's exposed fields (name/type) so we can read them back later for snapshots.
-  auto& fields = m_fieldCache[key];
-  fields.clear();
-  for (const auto& f : nlohmann::json::parse(m_engine->getExposedFields(uuidStr.c_str(), className.c_str())))
-  {
-    fields.push_back({ f.at("name").get<std::string>(), f.at("type").get<std::string>(), exposedDisplayName(f),
-                       exposedAsset(f), exposedColor(f) });
-  }
+  m_fieldCache[key] = parseExposedFields(m_engine->getExposedFields(uuidStr.c_str(), className.c_str()));
 
   writeFieldsToInstance(uuid, className, script->getFields());
 }
@@ -1204,13 +1174,7 @@ void ScriptSystem::attachSceneScript(const SceneAsset& scene, const std::shared_
 
   m_attachedSceneScripts.emplace(key, AttachedSceneScript{ uuid, className, script, handle });
 
-  auto& fields = m_fieldCache[key];
-  fields.clear();
-  for (const auto& f : nlohmann::json::parse(m_engine->getExposedFields(uuidStr.c_str(), className.c_str())))
-  {
-    fields.push_back({ f.at("name").get<std::string>(), f.at("type").get<std::string>(), exposedDisplayName(f),
-                       exposedAsset(f), exposedColor(f) });
-  }
+  m_fieldCache[key] = parseExposedFields(m_engine->getExposedFields(uuidStr.c_str(), className.c_str()));
 
   writeFieldsToInstance(uuid, className, script->getFields());
 }
@@ -1285,6 +1249,29 @@ bool ScriptSystem::isSceneScriptAttached(const uuids::uuid& sceneUUID, const std
   return m_attachedSceneScripts.contains(cacheKey(sceneUUID, className));
 }
 
+std::vector<ScriptSystem::ExposedField> ScriptSystem::parseExposedFields(const std::string& json)
+{
+  std::vector<ExposedField> fields;
+
+  for (const auto& entry : nlohmann::json::parse(json))
+  {
+    ExposedField field{ entry.at("name").get<std::string>(), entry.at("type").get<std::string>(), {}, entry };
+    field.formerNames = entry.value("formerNames", std::vector<std::string>{});
+    field.description.erase("formerNames");
+
+    // A label that only repeats the name is not worth saving.
+    const auto displayName = entry.find("displayName");
+    if (displayName != entry.end() && (*displayName == "" || *displayName == field.name))
+    {
+      field.description.erase("displayName");
+    }
+
+    fields.push_back(std::move(field));
+  }
+
+  return fields;
+}
+
 void ScriptSystem::writeFieldsToInstance(const uuids::uuid& uuid,
                                          const std::string& className,
                                          const nlohmann::json& fields,
@@ -1303,7 +1290,13 @@ void ScriptSystem::writeFieldsToInstance(const uuids::uuid& uuid,
 
   const auto uuidStr = uuids::to_string(uuid);
 
-  for (const auto& field : fields)
+  std::vector<scripting::FieldNames> names;
+  for (const auto& exposed : cached->second)
+  {
+    names.push_back({ exposed.name, exposed.formerNames });
+  }
+
+  for (const auto& field : scripting::renameFormerFields(fields, names))
   {
     const std::string* cachedType = nullptr;
     if (field.contains("name") && field.at("name").is_string())
@@ -1379,26 +1372,8 @@ nlohmann::json ScriptSystem::readFieldsFromInstance(const uuids::uuid& uuid,
   {
     const auto fieldName = field.name.c_str();
 
-    nlohmann::json entry = {
-      { "name", field.name },
-      { "type", field.type },
-      { "value", "" }
-    };
-
-    if (!field.displayName.empty())
-    {
-      entry["displayName"] = field.displayName;
-    }
-
-    if (!field.asset.empty())
-    {
-      entry["asset"] = field.asset;
-    }
-
-    if (field.color)
-    {
-      entry["color"] = true;
-    }
+    nlohmann::json entry = field.description;
+    entry["value"] = "";
 
     if (field.type == "float")
     {

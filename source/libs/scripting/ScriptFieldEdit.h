@@ -3,8 +3,20 @@
 
 #include <nlohmann/json_fwd.hpp>
 #include <string>
+#include <vector>
 
 namespace scripting {
+  // The names one exposed field answers to.
+  struct FieldNames {
+    std::string name;
+    std::vector<std::string> formerNames;
+  };
+
+  // A copy of a saved or edited field array with each entry under a former name renamed to its field. An entry
+  // is dropped when the array already has the field's current name, or an earlier declared former name of it.
+  [[nodiscard]] nlohmann::json renameFormerFields(const nlohmann::json& fields,
+                                                  const std::vector<FieldNames>& exposed);
+
   // Why one field of a script edit cannot be written to the live instance. Empty means it can.
   // cachedType is the type the instance actually exposes for that field name, or nullptr when the
   // instance exposes no such field. Kept free of any CLR dependency so it can be tested headless.

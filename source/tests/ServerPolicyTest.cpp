@@ -247,6 +247,14 @@ TEST(ServerPolicyTest, OnlyEditServerForwardsLogToEditors)
   EXPECT_FALSE(forwardsLogToEditors(false));
 }
 
+TEST(ServerPolicyTest, ScriptsSeeThePausesTickOnlyWhilePaused)
+{
+  EXPECT_EQ(scriptTickFor(SceneStatus::paused, 30, 90), 30u);
+  EXPECT_EQ(scriptTickFor(SceneStatus::paused, std::nullopt, 90), 90u);
+  EXPECT_EQ(scriptTickFor(SceneStatus::running, 30, 90), 90u);
+  EXPECT_EQ(scriptTickFor(SceneStatus::stopped, 30, 90), 90u);
+}
+
 TEST(ServerPolicyTest, StartFromStoppedStartsScriptsAndResetsCollisions)
 {
   EXPECT_EQ(planSceneControl(net::SceneControlOp::start, true), plan(true, false, false, true, false, true, true));

@@ -74,6 +74,9 @@ add_library(${PROJECT_NAME}
   AnimatorClipChoices.h
   AudioSourceEdits.h
   HingeJointChoices.h
+  AnimationAssetDetails.h
+  AnimationAssetInspector.cpp
+  AnimationAssetInspector.h
   AssetInspector.cpp
   AssetInspector.h
   ParticleEffectInspector.cpp
@@ -203,7 +206,9 @@ add_library(${PROJECT_NAME}
   components/ScriptEditor.h
   components/ScriptFieldAsset.h
   components/ScriptFieldColor.h
+  components/ScriptFieldDescription.h
   components/ScriptFieldLabel.h
+  components/ScriptFieldSlider.h
   components/ScriptFieldString.h
   components/PlayerControllerEditor.cpp
   components/PlayerControllerEditor.h

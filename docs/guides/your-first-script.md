@@ -186,6 +186,11 @@ To reach other objects, use `World`:
   start, stop or change it, such as `motion.setSpin(0, 90, 0)` or `motion.setVelocity(Vector3.Zero)`. The object
   carries on from where it is, and its travel starts again from there, so a `BackAndForth` platform changed on
   its way back heads forward again. Stopping the scene restores the saved values.
+- `World.tryGetAnimator(uuid, out Animator animator)` reaches an object's Animator. `animator.play("run")` plays a
+  clip of the model's skeleton by the name it was imported with, and `stop`, `setSpeed` and `setPhase` change what
+  plays.
+  `animator.play("run", 0.2f, animator.getPhase())` keeps the feet in step when changing from a walk. Stopping the
+  scene discards what scripts played.
 
 Log with `Log.trace`, `Log.debug`, `Log.info`, `Log.warn` and `Log.error`. The output appears in the
 editor's Console with a "[server] " prefix.
@@ -208,6 +213,28 @@ or animation clip from the Assets panel onto it. Right-click the slot and choose
 
 Put `[Color]` on a `Vector3` field as well and the Inspector draws a color picker for it instead of three number
 boxes. X, Y and Z are red, green and blue, where 1 is full strength. The boxes show 0 to 255.
+
+More attributes describe how the Inspector shows a field:
+
+```csharp
+[ExposeToEditor("Speed")]
+[Header("Movement")]
+[Tooltip("World units per second")]
+[Range(0, 20)]
+[FormerName("m_velocity")]
+private float m_speed = 5.0f;
+
+[ExposeToEditor]
+[HideInInspector]
+private int m_laps;
+```
+
+- `[Range(min, max)]` draws a slider on a `float` or `int` field. It only limits the Inspector: a script or a
+  saved file can still hold a value outside it.
+- `[Tooltip(text)]` shows the text when you hover over the field. `[Header(text)]` draws a titled line above it.
+- `[HideInInspector]` keeps the field out of the Inspector. It is still saved and kept when scripts reload.
+- `[FormerName(name)]` is for a renamed field: a value saved under the old name goes to this one. Give the old
+  field name, not its label. A field renamed more than once can carry several.
 
 The Inspector widget shows the field's label. In these guides the field name matches its label. Values you
 set in the Inspector are saved with the scene and are kept when scripts reload. Other fields reset.
