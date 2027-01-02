@@ -3,6 +3,8 @@ project(ECS3DRender)
 # The sources that need neither Vulkan nor the engine library (only some of its headers), so the test suite links
 # them without a window or GPU.
 add_library(ECS3DRenderCore
+  AnimationPose.cpp
+  AnimationPose.h
   AnimationTimeline.h
   AtlasPageWriter.cpp
   AtlasPageWriter.h

@@ -202,7 +202,9 @@ TEST_F(AnimationSystemTest, AFadeToRestAndAGlideAtSpeedZeroNeedTheClock)
 {
   const auto animator = addAnimator(true, 0.0f);
   step(10);
-  EXPECT_FALSE(m_system.needsClock(10));
+  step(11);
+  step(12);
+  EXPECT_FALSE(m_system.needsClock(12 + tailTicks));
 
   animator->stop(1.0f, 100);
   step(100 + clipTicks - 1);
@@ -216,6 +218,21 @@ TEST_F(AnimationSystemTest, AFadeToRestAndAGlideAtSpeedZeroNeedTheClock)
   animator->setPhase(0.5f, 1.0f, 301);
   step(302);
   EXPECT_TRUE(m_system.needsClock(302));
+}
+
+TEST_F(AnimationSystemTest, AStateThatDoesNotAnimateNeedsTheClockUntilViewsReachIt)
+{
+  const auto animator = addAnimator();
+  static_cast<void>(finishTicks(10, 200));
+  ASSERT_FALSE(m_system.needsClock(200));
+
+  // Set after the step of 200, and the next one is late.
+  animator->stop(0.0f, 200);
+  step(205);
+  EXPECT_TRUE(m_system.needsClock(205 + tailTicks));
+
+  step(206);
+  EXPECT_FALSE(m_system.needsClock(206 + tailTicks));
 }
 
 TEST_F(AnimationSystemTest, AClipThatIsNotRegisteredNeitherPlaysNorFinishes)

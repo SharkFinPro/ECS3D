@@ -1,0 +1,254 @@
+#include "AnimationPose.h"
+#include "RigImport.h"
+#include <animation/AnimationPlayback.h>
+#include <animation/Skeleton.h>
+#include <assets/AssetRegistry.h>
+#include <objects/components/Animator.h>
+#include <objects/components/FiniteCheck.h>
+#include <algorithm>
+#include <cstddef>
+
+namespace {
+  BoneTransform toData(const vke::BoneTransform& bone)
+  {
+    return { .rotation = bone.rotation, .translation = bone.translation, .scale = bone.scale };
+  }
+
+  vke::BoneTransform toEngine(const BoneTransform& bone)
+  {
+    return { .rotation = bone.rotation, .translation = bone.translation, .scale = bone.scale };
+  }
+
+  bool isFiniteBone(const vke::BoneTransform& bone)
+  {
+    const auto& rotation = bone.rotation;
+
+    return finiteCheck::isFinite(rotation.w) && finiteCheck::isFinite(rotation.x) &&
+           finiteCheck::isFinite(rotation.y) && finiteCheck::isFinite(rotation.z) &&
+           finiteCheck::isFinite(bone.translation) && finiteCheck::isFinite(bone.scale);
+  }
+
+  // The bone's own rest on its parent's transform; parents come first.
+  vke::BoneTransform restOn(const std::vector<vke::BoneTransform>& pose, const std::size_t bone, const int32_t parent,
+                            const vke::BoneTransform& rest)
+  {
+    if (parent < 0 || static_cast<std::size_t>(parent) >= bone)
+    {
+      return rest;
+    }
+
+    return toEngine(compose(toData(pose[static_cast<std::size_t>(parent)]), toData(rest)));
+  }
+}
+
+RigSkeleton matchRigSkeleton(std::shared_ptr<const SkeletonAsset> asset, const std::span<const vke::RigBone> bones)
+{
+  RigSkeleton rig{ .asset = std::move(asset), .boneOf = {} };
+  rig.boneOf.reserve(bones.size());
+
+  for (const auto& name : rigBoneNames(bones))
+  {
+    rig.boneOf.push_back(rig.asset ? rig.asset->skeleton.findBone(name) : -1);
+  }
+
+  return rig;
+}
+
+std::shared_ptr<const BoundClip> ClipBindings::get(const std::shared_ptr<const AnimationClipAsset>& clip,
+                                                   const std::shared_ptr<const SkeletonAsset>& skeleton)
+{
+  if (!clip || !skeleton)
+  {
+    return nullptr;
+  }
+
+  const std::scoped_lock lock(m_mutex);
+
+  auto& bound = m_bound[{ clip.get(), skeleton.get() }];
+  if (!bound)
+  {
+    bound = std::make_shared<const BoundClip>(BoundClip{ clip, skeleton, bindClip(clip->clip, skeleton->skeleton) });
+  }
+
+  return bound;
+}
+
+void ClipBindings::clear()
+{
+  const std::scoped_lock lock(m_mutex);
+  m_bound.clear();
+}
+
+void RigPlayback::update(const AnimationFrame& frame, Animator* animator, const AssetRegistry& assets,
+                         ClipBindings& bindings, const RigSkeleton& skeleton,
+                         const std::span<const vke::RigBone> bones)
+{
+  Source source{ .skeleton = skeleton.asset, .clip = nullptr };
+
+  if (frame.stopped || !animator)
+  {
+    if (animator)
+    {
+      // Dropped, so that none of them plays once the scene runs.
+      static_cast<void>(animator->takeArrivedStates());
+    }
+
+    m_timeline.clear();
+    m_held.reset();
+  }
+  else
+  {
+    follow(frame, *animator);
+    source = playingSource(assets, bindings, skeleton.asset);
+  }
+
+  const bool otherBones = takeModelBones(skeleton, bones);
+  if (!otherBones && source == m_source)
+  {
+    return;
+  }
+
+  m_source = std::move(source);
+
+  // In order: sample, fade and glide, solve, resolve.
+  sample(*m_source);
+  resolve(*m_source);
+  accept(otherBones);
+}
+
+std::span<const vke::BoneTransform> RigPlayback::pose() const
+{
+  return m_pose;
+}
+
+void RigPlayback::follow(const AnimationFrame& frame, Animator& animator)
+{
+  const auto arrived = animator.takeArrivedStates();
+
+  // With nothing shown only the newest counts, so a joiner or a new object uses it at once.
+  if (m_timeline.newest())
+  {
+    for (const auto& state : arrived)
+    {
+      m_timeline.receive(state);
+    }
+  }
+
+  // Also covers a state that did not come through unpack.
+  m_timeline.receive(animator.getState());
+
+  if (frame.shown)
+  {
+    m_timeline.advance(frame.shown->tick);
+    m_held = frame.shown;
+  }
+}
+
+RigPlayback::Source RigPlayback::playingSource(const AssetRegistry& assets, ClipBindings& bindings,
+                                               const std::shared_ptr<const SkeletonAsset>& skeleton) const
+{
+  Source source{ .skeleton = skeleton, .clip = nullptr };
+  const auto& state = *m_timeline.shown();
+  const auto clip = state.clip.is_nil() ? nullptr : assets.animationClip(state.clip);
+
+  if (!clip || !skeleton)
+  {
+    return source;
+  }
+
+  const bool bound = m_source && m_source->clip && m_source->clip->clip == clip &&
+                     m_source->clip->skeleton == skeleton;
+  source.clip = bound ? m_source->clip : bindings.get(clip, skeleton);
+
+  const auto held = m_held.value_or(ShownTick{ .tick = static_cast<double>(state.startTick) });
+  source.phase = phaseAt(state, held.tick, held.tickSeconds, clip->clip.duration);
+  source.loop = state.loop;
+
+  return source;
+}
+
+bool RigPlayback::takeModelBones(const RigSkeleton& skeleton, const std::span<const vke::RigBone> bones)
+{
+  bool changed = m_bones.size() != bones.size();
+  m_bones.resize(bones.size());
+
+  for (std::size_t i = 0; i < bones.size(); ++i)
+  {
+    const ModelBone bone{ .skeletonBone = i < skeleton.boneOf.size() ? skeleton.boneOf[i] : -1,
+                          .parent = bones[i].parent,
+                          .rest = bones[i].rest };
+
+    if (bone != m_bones[i])
+    {
+      m_bones[i] = bone;
+      changed = true;
+    }
+  }
+
+  return changed;
+}
+
+void RigPlayback::sample(const Source& source)
+{
+  if (source.clip)
+  {
+    const auto& clip = source.clip->clip->clip;
+    samplePose(clip, source.clip->binding, source.phase * clip.duration, source.loop, m_local);
+    return;
+  }
+
+  m_local.clear();
+
+  if (source.skeleton)
+  {
+    for (const auto& bone : source.skeleton->skeleton.getBones())
+    {
+      m_local.push_back(bone.rest);
+    }
+  }
+}
+
+void RigPlayback::resolve(const Source& source)
+{
+  m_model.clear();
+
+  if (source.skeleton)
+  {
+    resolveModelPose(source.skeleton->skeleton, m_local, m_model);
+  }
+
+  m_next.resize(m_bones.size());
+
+  for (std::size_t i = 0; i < m_bones.size(); ++i)
+  {
+    const auto& bone = m_bones[i];
+    const bool matched = bone.skeletonBone >= 0 && static_cast<std::size_t>(bone.skeletonBone) < m_model.size();
+
+    m_next[i] = matched ? toEngine(m_model[static_cast<std::size_t>(bone.skeletonBone)])
+                        : restOn(m_next, i, bone.parent, bone.rest);
+  }
+}
+
+void RigPlayback::accept(const bool otherBones)
+{
+  // The engine throws for a pose that is not finite, which would close the app.
+  if (std::ranges::all_of(m_next, isFiniteBone))
+  {
+    m_pose.assign(m_next.begin(), m_next.end());
+    return;
+  }
+
+  // The previous pose stays only if it was built for these bones.
+  if (!otherBones)
+  {
+    return;
+  }
+
+  m_pose.resize(m_bones.size());
+
+  for (std::size_t i = 0; i < m_bones.size(); ++i)
+  {
+    const auto rest = restOn(m_pose, i, m_bones[i].parent, m_bones[i].rest);
+    m_pose[i] = isFiniteBone(rest) ? rest : vke::BoneTransform{};
+  }
+}
