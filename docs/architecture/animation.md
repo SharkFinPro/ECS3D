@@ -156,8 +156,10 @@ import without a rig.
 - **What is imported:** the rig of a file with animations or a skin, as a skeleton and its clips. Any other file gets
   only its model record. A file of clips without a mesh gets the record and a warning.
 - **The model record waits** for the read. A read that fails, or a rig that cannot be converted or planned, still adds
-  the model and says why. A change of project folder or a reopened project drops pending reads, and so does a server
-  that stops being editable.
+  the model and says why. Opening or creating another project drops pending reads, and so does a server that stops
+  being editable. Save As keeps them. A model that had a record and is removed meanwhile is not added again.
+- **A pending import counts as unsaved**, so closing or replacing the project asks first. An import that finishes after
+  Play was pressed is recorded in the play history, so its undo step is discarded at Stop.
 - **Importing again** finds the record by its path and keeps its uuid. A model that has a skeleton is read as a rig
   whatever the file holds, so it stays one. A shared skeleton is kept while the file's bones still match it, and
   otherwise the model gets its own, with a warning. Of two imports of one path, only the newer is published.

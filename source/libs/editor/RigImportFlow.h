@@ -56,7 +56,7 @@ public:
     const bool always = held && (!held->skeleton.is_nil() || skeletonForModel(registry, held->uuid).has_value());
 
     const auto ticket = newUuid();
-    m_newest[path] = ticket;
+    m_newest[path] = { ticket, held && held->type == AssetType::Model };
     m_reads.request(ticket, path, [read = m_actions.read, file, always] { return read(file, always); }, 1,
                     [this](auto job) { m_actions.submit(std::move(job)); });
   }
@@ -68,16 +68,23 @@ public:
     m_reads.takeFinished([&result] { return result.has_value(); },
       [&](const uuids::uuid& ticket, const std::string& path, const auto& load) {
         const auto newest = m_newest.find(path);
-        if (newest == m_newest.end() || newest->second != ticket)
+        if (newest == m_newest.end() || newest->second.ticket != ticket)
         {
           return;
         }
 
+        const bool hadRecord = newest->second.hadRecord;
         m_newest.erase(newest);
-        result = editable ? finish(registry, path, load) : dropped(path);
+        result = editable ? finish(registry, path, hadRecord, load) : dropped(path);
       });
 
     return result;
+  }
+
+  // Whether an import has yet to change the project, or to turn out to change nothing.
+  [[nodiscard]] bool hasPending() const
+  {
+    return !m_newest.empty();
   }
 
   // For a project that is gone: nothing pending is added to the next one.
@@ -85,7 +92,7 @@ public:
   {
     if (!m_newest.empty())
     {
-      Log::warn(LogCategory::editor, "The project changed while " + std::to_string(m_newest.size()) +
+      Log::warn(LogCategory::editor, "Another project was opened while " + std::to_string(m_newest.size()) +
                 " model(s) were being read, so they were not added.");
     }
 
@@ -94,10 +101,15 @@ public:
   }
 
 private:
+  struct Pending {
+    uuids::uuid ticket;
+    bool hadRecord;  // whether the path had a model when the read was asked for
+  };
+
   Actions m_actions;
   BackgroundReads<RigRead> m_reads;
   // By path, so that an earlier read of a file imported again is not published.
-  std::unordered_map<std::string, uuids::uuid> m_newest;
+  std::unordered_map<std::string, Pending> m_newest;
 
   [[nodiscard]] static std::string fileName(const std::string& path)
   {
@@ -121,13 +133,22 @@ private:
   }
 
   template <typename Load>
-  [[nodiscard]] static Result finish(const AssetRegistry& registry, const std::string& path, const Load& load)
+  [[nodiscard]] static Result finish(const AssetRegistry& registry, const std::string& path, const bool hadRecord,
+                                     const Load& load)
   {
     const auto* held = registry.getByPath(path);
     // Another kind of asset has the path, which leaves the file without a record, as for any other import.
     if (held && held->type != AssetType::Model)
     {
       return {};
+    }
+
+    if (hadRecord && !held)
+    {
+      Result removed{ { {}, { "It was removed while its file was read, so nothing was imported." } } };
+      nameWarnings(path, removed.plan.warnings);
+
+      return removed;
     }
 
     edits::RigModel model{ .uuid = held ? held->uuid : newUuid(), .path = path,

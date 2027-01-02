@@ -324,3 +324,83 @@ TEST_F(RigImportFlowTest, AJobMayRunAfterTheFlowIsGone)
 
   EXPECT_TRUE(m_always.empty());
 }
+
+TEST_F(RigImportFlowTest, AModelRemovedWhileItsReimportIsReadIsNotAddedAgain)
+{
+  for (const auto& read : { rigged(), RigRead{} })
+  {
+    assets().clear();
+    m_read = read;
+    const auto uuid = addModel(assets());
+    request();
+    assets().removeAsset(uuid);
+    runJobs();
+    const auto result = poll();
+
+    ASSERT_TRUE(result.has_value());
+    EXPECT_TRUE(result->plan.ops.empty());
+    EXPECT_EQ(result->plan.warnings, std::vector<std::string>{
+      "Model 'knight.glb': It was removed while its file was read, so nothing was imported." });
+  }
+}
+
+TEST_F(RigImportFlowTest, AModelImportedAgainAfterItsRemovalIsAdded)
+{
+  const auto uuid = addModel(assets());
+  request();
+  assets().removeAsset(uuid);
+  request();
+  runJobs();
+  const auto result = poll();
+
+  ASSERT_TRUE(result.has_value());
+  EXPECT_EQ(countOf(result->plan, edits::AssetOp::Kind::add), 3u);   // model, skeleton and clip
+}
+
+TEST_F(RigImportFlowTest, ANewModelImportedTwiceBeforeItsReadIsAdded)
+{
+  request();
+  import();
+
+  EXPECT_NE(assets().getByPath(knightPath), nullptr);
+}
+
+TEST_F(RigImportFlowTest, AnImportIsPendingUntilItEndsOneWayOrAnother)
+{
+  EXPECT_FALSE(m_flow->hasPending());
+  const auto endsAfterPoll = [this](const bool editable) {
+    EXPECT_TRUE(m_flow->hasPending());
+    runJobs();
+    EXPECT_TRUE(m_flow->hasPending());
+    static_cast<void>(poll(editable));
+    EXPECT_FALSE(m_flow->hasPending());
+  };
+
+  m_read = RigRead{};
+  request();
+  endsAfterPoll(true);
+
+  addModel(assets());
+  request();   // nothing to change
+  endsAfterPoll(true);
+
+  m_read.reset();
+  request();   // fails
+  endsAfterPoll(true);
+
+  m_read = rigged();
+  request();
+  request();   // replaces the first
+  endsAfterPoll(true);
+
+  request();
+  endsAfterPoll(false);
+
+  request();
+  assets().clear();   // removed meanwhile
+  endsAfterPoll(true);
+
+  request();
+  m_flow->cancel();
+  EXPECT_FALSE(m_flow->hasPending());
+}

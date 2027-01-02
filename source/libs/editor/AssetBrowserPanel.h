@@ -80,6 +80,9 @@ public:
   // Drops the models still being read, for a project that is gone.
   void cancelImports();
 
+  // Whether an import is still being read, so that it has yet to change the project.
+  [[nodiscard]] bool hasPendingImports() const;
+
   void displayMenuItems();
 
 private:
