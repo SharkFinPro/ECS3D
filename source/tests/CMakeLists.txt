@@ -836,8 +836,9 @@ endfunction()
 
 ecs3d_add_test_setup(${PROJECT_NAME} unit 0)
 
-# The long simulations, in their own executable so a build that does not run them does not compile them either.
-option(ECS3D_INTEGRATION_TESTS "Build and register ECS3DIntegrationTests" ON)
+# The slow tests. The native ones have their own executable, so a build that does not run them does not compile them
+# either. The option also registers the managed tests, below.
+option(ECS3D_INTEGRATION_TESTS "Build and register ECS3DIntegrationTests and register the managed tests" ON)
 if(ECS3D_INTEGRATION_TESTS)
   add_subdirectory(integration)
 endif()
