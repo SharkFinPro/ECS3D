@@ -3,6 +3,7 @@
 #include "TestScene.h"
 #include "objects/Object.h"
 #include "objects/ObjectManager.h"
+#include "objects/components/Animator.h"
 #include "objects/components/Component.h"
 #include "objects/components/Transform.h"
 
@@ -195,6 +196,25 @@ TEST(StructuralChanges, RunsInTheContractedOrder)
   EXPECT_TRUE(harness.sentFor(net::MessageType::objectSpawned, spawned->getUUID()));
   EXPECT_TRUE(harness.sentFor(net::MessageType::objectDestroyed, doomed->getUUID()));
   EXPECT_TRUE(harness.sentFor(net::MessageType::objectComponentsChanged, live->getUUID()));
+}
+
+TEST(StructuralChanges, AnAnimatorKeepsItsFadeUntilItsRecordedEditIsBroadcast)
+{
+  const auto scene = makeScene();
+  const auto live = addObject(scene, "Live");
+  const auto animator = std::make_shared<Animator>();
+  live->addComponent(animator);
+  animator->play(uuids::uuid{}, 0.3f, 0.0f, 10);
+  animator->setSpeed(2.0f, 11, 0.02f, 1.0f);
+  EXPECT_EQ(animator->getState().blendSeconds, 0.3f);
+
+  Harness harness;
+  harness.componentEdits.emplace_back(live->getUUID(), animator);
+  harness.run(scene.objectManager.get());
+  ASSERT_TRUE(harness.sentFor(net::MessageType::editComponent, live->getUUID()));
+
+  animator->setSpeed(1.0f, 11, 0.02f, 1.0f);
+  EXPECT_EQ(animator->getState().blendSeconds, 0.0f);
 }
 
 TEST(StructuralChanges, SpawnsAreBroadcastWhilePendingAndAreMembersAfter)

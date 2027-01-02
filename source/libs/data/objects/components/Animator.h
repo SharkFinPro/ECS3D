@@ -47,6 +47,8 @@ public:
   void stop(float blendSeconds, std::uint64_t tick);
   void setSpeed(float speed, std::uint64_t tick, float tickSeconds, float duration);
   void setPhase(float phase, float seconds, std::uint64_t tick);
+  // The server has packed the state for every view, so later changes may replace its fade or glide time.
+  void markStateSent();
 
   // Calls resetForStart unless the component has started already; true when it did.
   bool startIfNeeded(std::uint64_t tick);
@@ -84,8 +86,9 @@ private:
   ComponentVariable<bool> m_loop{true};
   ComponentVariable<AnimationState> m_state{AnimationState{}};
 
-  // Whether the state's startTick is the tick play or stop raised its sequence.
+  // Whether blendSeconds is a fade (of play or stop) or a glide (of setPhase) that is not sent yet.
   bool m_sequenceRaised = false;
+  bool m_glideUnsent = false;
 
   std::vector<AnimationState> m_arrivedStates;
 

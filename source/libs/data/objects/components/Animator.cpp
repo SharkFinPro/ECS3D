@@ -111,7 +111,7 @@ void Animator::resetForStart(const std::uint64_t tick)
   state.startPhase = state.speed < 0.0f ? 1.0f : 0.0f;
 
   m_state.set(state);
-  m_sequenceRaised = false;
+  markStateSent();
   m_started = true;
   m_finishedTaken = false;
 }
@@ -139,8 +139,8 @@ bool Animator::resume(const std::uint64_t pausedAt, const std::uint64_t tick)
   state.startTick = state.startTick > pausedAt ? tick : state.startTick + (tick - pausedAt);
 
   m_state.set(state);
-  // The moved start may land on this tick without the sequence having been raised in it.
-  m_sequenceRaised = false;
+  // The snapshot that follows a resume carries the state.
+  markStateSent();
 
   return true;
 }
@@ -160,6 +160,7 @@ bool Animator::takeFinished(const std::uint64_t tick, const float tickSeconds, c
 void Animator::continueFrom(const Animator& source)
 {
   m_sequenceRaised = source.m_sequenceRaised;
+  m_glideUnsent = source.m_glideUnsent;
   m_started = source.m_started;
   m_finishedTaken = source.m_finishedTaken;
 }
@@ -198,7 +199,16 @@ void Animator::setPhase(const float phase, const float seconds, const std::uint6
     return;
   }
 
+  // Replaces a glide that is not sent yet, but not a fade.
+  m_glideUnsent = false;
   adjust(m_state.get(), phase, seconds, tick);
+  m_glideUnsent = true;
+}
+
+void Animator::markStateSent()
+{
+  m_sequenceRaised = false;
+  m_glideUnsent = false;
 }
 
 void Animator::raise(AnimationState state, const float startPhase, const float blendSeconds, const std::uint64_t tick)
@@ -210,16 +220,16 @@ void Animator::raise(AnimationState state, const float startPhase, const float b
 
   m_state.set(state);
   m_sequenceRaised = true;
+  m_glideUnsent = false;
   m_finishedTaken = false;
 }
 
 void Animator::adjust(AnimationState state, const float startPhase, const float glideSeconds, const std::uint64_t tick)
 {
-  // Only a tick's last state is sent, so the fade of a sequence raised in this tick must not be overwritten.
-  if (!m_sequenceRaised || state.startTick != tick)
+  // Only the last state before a send goes out, so a fade or glide time not sent yet must not be overwritten.
+  if (!m_sequenceRaised && !m_glideUnsent)
   {
     state.blendSeconds = fadeTime(glideSeconds);
-    m_sequenceRaised = false;
   }
 
   state.startTick = tick;
@@ -290,7 +300,7 @@ void Animator::unpack(net::MessageReader& messageReader)
 
   noteArrived(state);
   m_state.set(state);
-  m_sequenceRaised = false;
+  markStateSent();
 }
 
 AnimationState Animator::unpackAuthored(net::MessageReader& messageReader)

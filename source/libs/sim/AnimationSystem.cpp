@@ -7,6 +7,7 @@
 #include <objects/ObjectOrder.h>
 #include <objects/components/Animator.h>
 #include <objects/components/Component.h>
+#include <algorithm>
 #include <cmath>
 #include <utility>
 
@@ -25,18 +26,12 @@ namespace {
     }
   }
 
-  // clip is null for one that is not registered, which only a fade or a glide can animate.
-  bool isAnimating(const AnimationState& state, const AnimationClipAsset* clip, const uint64_t tick,
-                   const float tickSeconds)
+  // clip is null for one that is not registered, which does not play.
+  bool isPlaying(const AnimationState& state, const AnimationClipAsset* clip, const uint64_t tick,
+                 const float tickSeconds)
   {
-    const auto now = static_cast<double>(tick);
-    const double elapsed = (now - static_cast<double>(state.startTick)) * tickSeconds;
-    if (elapsed < state.blendSeconds)
-    {
-      return true;
-    }
-
-    return clip && state.speed != 0.0f && !finishedAt(state, now, tickSeconds, clip->clip.duration);
+    return clip && state.speed != 0.0f
+      && !finishedAt(state, static_cast<double>(tick), tickSeconds, clip->clip.duration);
   }
 }
 
@@ -62,8 +57,9 @@ AnimationSystem::Changed AnimationSystem::fixedUpdate(const ObjectManager& objec
   m_finished.clear();
   m_clockTailTicks = tickSeconds > 0.0f ? static_cast<uint64_t>(std::llround(clockTailSeconds / tickSeconds)) : 0;
 
-  // A state set since the last step is new, and a view shows it only once the clock reached its start.
-  const uint64_t newSince = std::exchange(m_steppedAt, tick).value_or(tick);
+  // A state set since the last step is new, and a view shows it only once the clock reached its start. Every state
+  // is new to the first step: a scene's start stamps them an earlier tick, by more than one after a slow start.
+  const uint64_t newSince = std::exchange(m_steppedAt, tick).value_or(0);
 
   forEachAnimator(objectManager, [&](const uuids::uuid& uuid, const std::shared_ptr<Animator>& animator)
   {
@@ -79,7 +75,8 @@ AnimationSystem::Changed AnimationSystem::fixedUpdate(const ObjectManager& objec
       m_finished.push_back({ uuid, clip->clip.name });
     }
 
-    if (state.startTick >= newSince || isAnimating(state, clip.get(), tick, tickSeconds))
+    noteBlend(state, tick, tickSeconds);
+    if (state.startTick >= newSince || isPlaying(state, clip.get(), tick, tickSeconds))
     {
       m_animatedAt = tick;
     }
@@ -90,7 +87,21 @@ AnimationSystem::Changed AnimationSystem::fixedUpdate(const ObjectManager& objec
 
 bool AnimationSystem::needsClock(const uint64_t tick) const
 {
-  return m_animatedAt && tick <= *m_animatedAt + m_clockTailTicks;
+  const bool tail = m_animatedAt && tick <= *m_animatedAt + m_clockTailTicks;
+  const bool blending = m_blendingUntil
+    && static_cast<double>(tick) < *m_blendingUntil + static_cast<double>(m_clockTailTicks);
+
+  return tail || blending;
+}
+
+void AnimationSystem::noteBlend(const AnimationState& state, const uint64_t tick, const float tickSeconds)
+{
+  // In double, which holds the end of any float time.
+  const double end = static_cast<double>(state.startTick) + static_cast<double>(state.blendSeconds) / tickSeconds;
+  if (end > static_cast<double>(tick))
+  {
+    m_blendingUntil = std::max(m_blendingUntil.value_or(end), end);
+  }
 }
 
 void AnimationSystem::pause(const uint64_t tick)
@@ -117,6 +128,11 @@ AnimationSystem::Changed AnimationSystem::resume(const ObjectManager& objectMana
     }
   });
 
+  if (m_blendingUntil)
+  {
+    *m_blendingUntil += static_cast<double>(tick - *m_pausedAt);
+  }
+
   m_pausedAt.reset();
 
   return resumed;
@@ -127,5 +143,6 @@ void AnimationSystem::reset()
   m_finished.clear();
   m_pausedAt.reset();
   m_animatedAt.reset();
+  m_blendingUntil.reset();
   m_steppedAt.reset();
 }

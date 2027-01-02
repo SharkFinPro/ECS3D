@@ -286,6 +286,7 @@ TEST(Animator, SetSpeedKeepsTheSequenceAndThePhase)
     animator.setLoop(c.loop);
     animator.resetForStart(0);
     animator.play(walk, 0.5f, c.startPhase, 100);
+    animator.markStateSent();
 
     const std::uint64_t tick = 100 + c.ticks;
     const auto before = animator.getState();
@@ -318,6 +319,7 @@ TEST(Animator, SetPhaseKeepsTheSequenceAndCarriesTheGlideTime)
 {
   Animator animator;
   animator.play(walk, 0.5f, 0.0f, 10);
+  animator.markStateSent();
 
   animator.setPhase(0.75f, 0.2f, 20);
 
@@ -325,40 +327,88 @@ TEST(Animator, SetPhaseKeepsTheSequenceAndCarriesTheGlideTime)
                                                   .blendSeconds = 0.2f, .sequence = 1 }));
 }
 
-TEST(Animator, AFadeRaisedThisTickSurvivesLaterChangesInTheTick)
+TEST(Animator, AFadeOrGlideTimeNotSentYetSurvivesLaterChanges)
 {
-  const auto speed = [](Animator& animator, const std::uint64_t tick) { animator.setSpeed(2.0f, tick, 0.25f, 1.0f); };
-  const auto phase = [](Animator& animator, const std::uint64_t tick) { animator.setPhase(0.5f, 0.1f, tick); };
-  const auto both = [&speed, &phase](Animator& animator, const std::uint64_t tick)
+  using Change = std::function<void(Animator&)>;
+
+  const auto speedAt = [](const std::uint64_t tick) -> Change
   {
-    speed(animator, tick);
-    phase(animator, tick);
+    return [tick](Animator& animator) { animator.setSpeed(2.0f, tick, 0.25f, 1.0f); };
+  };
+  const auto phaseFor = [](const float seconds) -> Change
+  {
+    return [seconds](Animator& animator) { animator.setPhase(0.5f, seconds, 10); };
+  };
+  const Change speed = speedAt(10);
+  const Change glide = phaseFor(0.2f);
+  const Change play = [](Animator& animator) { animator.play(run, 0.5f, 0.0f, 10); };
+  const Change stop = [](Animator& animator) { animator.stop(0.5f, 10); };
+  const Change send = [](Animator& animator) { animator.markStateSent(); };
+  const Change pack = [](Animator& animator) { static_cast<void>(packed(animator)); };
+  const Change resume = [](Animator& animator) { static_cast<void>(animator.resume(10, 10)); };
+  const Change receive = [](Animator& animator)
+  {
+    unpackInto(animator, payload(1.0f, AnimationState{ .startTick = 10, .blendSeconds = 0.4f }));
   };
 
   struct Case {
     const char* what;
-    bool stops;
-    std::function<void(Animator&, std::uint64_t)> change;
-    float laterBlend;
+    std::vector<Change> changes;
+    float blend;
   };
 
   const Case cases[] = {
-    { "play, speed", false, speed, 0.0f }, { "play, phase", false, phase, 0.1f },
-    { "play, both", false, both, 0.1f }, { "stop, speed", true, speed, 0.0f }
+    { "speed", { speed }, 0.0f },
+    { "glide, speed", { glide, speed }, 0.2f },
+    { "speed, glide", { speed, glide }, 0.2f },
+    { "glide, speed, speed", { glide, speed, speed }, 0.2f },
+    { "glide, shorter glide, speed", { glide, phaseFor(0.1f), speed }, 0.1f },
+    { "glide, jump, speed", { glide, phaseFor(0.0f), speed }, 0.0f },
+    { "play, speed", { play, speed }, 0.5f },
+    { "stop, speed", { stop, speed }, 0.5f },
+    { "play, glide, speed", { play, glide, speed }, 0.5f },
+    { "play, speed, glide", { play, speed, glide }, 0.5f },
+    { "glide, play, speed", { glide, play, speed }, 0.5f },
+    { "glide, next tick's speed", { glide, speedAt(11) }, 0.2f },
+    { "play, next tick's speed", { play, speedAt(11) }, 0.5f },
+    { "glide, packed, speed", { glide, pack, speed }, 0.2f },
+    { "glide, sent, speed", { glide, send, speed }, 0.0f },
+    { "play, sent, speed", { play, send, speed }, 0.0f },
+    { "play, sent, glide, speed", { play, send, glide, speed }, 0.2f },
+    { "glide, received, speed", { glide, receive, speed }, 0.0f },
+    { "play, received, speed", { play, receive, speed }, 0.0f },
+    { "glide, resumed, speed", { glide, resume, speed }, 0.0f },
+    { "play, resumed, speed", { play, resume, speed }, 0.0f }
   };
 
   for (const auto& c : cases)
   {
-    for (const std::uint64_t tick : { std::uint64_t{ 10 }, std::uint64_t{ 11 } })
+    Animator animator;
+    animator.resetForStart(1);
+
+    for (const auto& change : c.changes)
     {
-      Animator animator;
-      animator.play(walk, 0.0f, 0.0f, 1);
-      c.stops ? animator.stop(0.5f, 10) : animator.play(run, 0.5f, 0.0f, 10);
-
-      c.change(animator, tick);
-
-      EXPECT_EQ(animator.getState().blendSeconds, tick == 10 ? 0.5f : c.laterBlend) << c.what << " " << tick;
+      change(animator);
     }
+
+    EXPECT_EQ(animator.getState().blendSeconds, c.blend) << c.what;
+  }
+}
+
+TEST(Animator, ALiveCopyKeepsATimeNotSentYet)
+{
+  for (const bool glides : { true, false })
+  {
+    Animator source;
+    source.resetForStart(1);
+    glides ? source.setPhase(0.5f, 0.2f, 10) : source.play(run, 0.2f, 0.0f, 10);
+
+    Animator copy;
+    unpackInto(copy, payload(1.0f, source.getState()));
+    copy.continueFrom(source);
+    copy.setSpeed(2.0f, 10, 0.25f, 1.0f);
+
+    EXPECT_EQ(copy.getState().blendSeconds, 0.2f) << glides;
   }
 }
 
@@ -537,7 +587,7 @@ TEST(Animator, ResumeMovesTheStartByThePauseAndKeepsTheRest)
   EXPECT_TRUE(animator.resume(60, 90));
   EXPECT_EQ(animator.getState().startTick, 90u);
 
-  // Its sequence was not raised on this tick, so a change writes its own time.
+  // The resume counts as sent, so a change writes its own time.
   animator.setPhase(0.5f, 0.125f, 90);
   EXPECT_EQ(animator.getState().blendSeconds, 0.125f);
 }
