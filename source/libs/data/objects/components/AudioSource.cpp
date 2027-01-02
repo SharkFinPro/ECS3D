@@ -151,6 +151,11 @@ void AudioSource::setMaxDistance(const float maxDistance)
   setClamped(m_maxDistance, maxDistance, shortestDistance, longestDistance);
 }
 
+float AudioSource::getStoredMaxDistance() const
+{
+  return m_maxDistance.get();
+}
+
 bool AudioSource::getPlayOnStart() const
 {
   return m_playOnStart.get();
