@@ -160,6 +160,8 @@ add_library(${PROJECT_NAME}
   PhysicsMaterialEdits.h
   PhysicsMaterialUse.h
   RagdollEdits.h
+  RagdollInspector.cpp
+  RagdollInspector.h
   ModelImportCheck.h
   ModelMeshWarnings.cpp
   ModelMeshWarnings.h

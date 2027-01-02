@@ -361,9 +361,9 @@ void EditorApp::setupInspectorPanel()
                                                        const std::string& body) {
     onUpdatePrefabBody(assetUUID, name, body);
   });
-  m_inspectorPanel->setPhysicsMaterialCallback([this](const uuids::uuid& assetUUID, const std::string& name,
-                                                      const std::string& body) {
-    onUpdatePhysicsMaterial(assetUUID, name, body);
+  m_inspectorPanel->setAssetBodyCallback([this](const AssetType type, const uuids::uuid& assetUUID,
+                                                const std::string& name, const std::string& body) {
+    onUpdateAssetBody(type, assetUUID, name, body);
   });
   m_inspectorPanel->setParticleEffectCallbacks(
     [this](const uuids::uuid& assetUUID, const std::string& name, const std::string& body) {

@@ -191,7 +191,8 @@ A skeleton, a clip and a ragdoll are body-carrying assets (`AssetType::Skeleton`
   `<skeleton uuid>/<clip name>` or `<model uuid>/ragdoll`. A clip name may hold `/`.
 - **A skeleton has one ragdoll** (`ragdollForSkeleton`), so every object and model that uses the skeleton shares it.
   Its model is the one in the skeleton's body, and it is not keyed under the skeleton, where a clip named `ragdoll`
-  would take the key. Importing a model or clips leaves it alone. No import or editor action makes one yet.
+  would take the key. Importing a model or clips leaves it alone. No import makes one; the editor does on request
+  ([editor.md](editor.md#ragdoll-editing)).
 - **Bodies** are the codec's JSON ([File format](#file-format)) plus `"model"` for a skeleton and `"skeleton"` for a
   clip or a ragdoll.
 - **A model may name its skeleton** (`AssetRecord::skeleton`, the optional `"skeleton"` of a model), so that several

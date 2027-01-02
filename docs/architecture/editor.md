@@ -382,6 +382,14 @@ batch of them, and a cut is `removeSubtree`, so each is one undo step ([undo-red
 do nothing without an object selection, a read-only view only copies, and a cut removes nothing unless the clipboard
 reads back the copied text.
 
+## Ragdoll editing
+
+A ragdoll ([animation.md](animation.md#ragdolls)) is made and opened from its skeleton's tile menu: "Create ragdoll"
+adds the starter as one addAsset and undo step, and "Edit ragdoll" selects it. The Asset Inspector
+(`RagdollInspector`) only draws; `RagdollEdits.h` clamps each edit into what `ragdollProblem` accepts and commits like
+a physics material, through the same `onUpdateAssetBody`. Rotations show as degrees, which `RagdollRotationField`
+keeps while the rotation is unchanged. Nothing draws the bodies in the viewport.
+
 ## Asset names
 
 A physics material asset is created from "New Physics Material" and edited in the Asset Inspector: friction and

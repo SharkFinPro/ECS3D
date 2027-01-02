@@ -9,6 +9,7 @@
 #include "GuiComponents.h"
 #include "ImportBatch.h"
 #include "ModelMeshWarnings.h"
+#include "RagdollEdits.h"
 #include "RigImportFlow.h"
 #include "Selection.h"
 #include "SkeletonShareDialog.h"
@@ -270,6 +271,7 @@ void AssetBrowserPanel::displayGui()
   displayTiles({ origin, columns, tileWidth, cellHeight, gap, available }, shown);
 
   startRequestedImport();
+  openRequestedRagdoll();
 
   if (!ImGui::GetDragDropPayload())
   {
@@ -485,10 +487,7 @@ void AssetBrowserPanel::displayAsset(const uuids::uuid& uuid, const AssetRecord&
     }
   }
 
-  if (m_editable)
-  {
-    displayImportMenu(uuid, record);
-  }
+  displayTileMenu(uuid, record);
 
   // Drag source for every type with a payload id, tagged by type so only the right drop target accepts it. Only
   // when editable: assigning an asset to a component is a mutation, and ImGui::BeginDisabled does not
@@ -508,28 +507,65 @@ void AssetBrowserPanel::displayAsset(const uuids::uuid& uuid, const AssetRecord&
   gc::assetCardLabel(name.c_str(), cellSize);
 }
 
-void AssetBrowserPanel::displayImportMenu(const uuids::uuid& uuid, const AssetRecord& record) const
+void AssetBrowserPanel::displayTileMenu(const uuids::uuid& uuid, const AssetRecord& record) const
 {
-  constexpr const char* menu = "##assetImportMenu";
+  constexpr const char* menu = "##assetTileMenu";
   // Asked only of the tile it concerns: telling whether a model is rigged hashes its uuid.
   if (!ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByPopup) && !ImGui::IsPopupOpen(menu))
   {
     return;
   }
 
-  const bool clips = record.type == AssetType::Skeleton;
-  if (!clips && !RigImportFlow::canImportAsRig(*m_assetRegistry, uuid))
+  const bool skeleton = record.type == AssetType::Skeleton;
+  if (!skeleton && !(m_editable && RigImportFlow::canImportAsRig(*m_assetRegistry, uuid)))
   {
     return;
   }
 
   if (ImGui::BeginPopupContextItem(menu))
   {
-    if (ImGui::MenuItem(clips ? "Import clips..." : "Import as rig"))
+    if (ImGui::MenuItem(skeleton ? "Import clips..." : "Import as rig", nullptr, false, m_editable))
     {
       m_importRequest = uuid;
     }
+    if (skeleton)
+    {
+      displayRagdollMenuItem(uuid);
+    }
     ImGui::EndPopup();
+  }
+}
+
+void AssetBrowserPanel::displayRagdollMenuItem(const uuids::uuid& skeleton) const
+{
+  const bool exists = ragdollForSkeleton(*m_assetRegistry, skeleton).has_value();
+
+  // Looking at a ragdoll changes nothing, so a read-only view may.
+  if (ImGui::MenuItem(exists ? "Edit ragdoll" : "Create ragdoll", nullptr, false, exists || m_editable))
+  {
+    m_ragdollRequest = skeleton;
+  }
+}
+
+void AssetBrowserPanel::openRequestedRagdoll()
+{
+  const auto uuid = std::exchange(m_ragdollRequest, std::nullopt);
+  const auto skeleton = uuid ? m_assetRegistry->skeleton(*uuid) : nullptr;
+  if (!skeleton)
+  {
+    return;
+  }
+
+  auto ragdoll = ragdollForSkeleton(*m_assetRegistry, *uuid);
+  if (!ragdoll && m_editable && m_onAddAsset)
+  {
+    m_onAddAsset(newRagdollAsset(skeleton->model, skeleton->skeleton));
+    ragdoll = ragdollForSkeleton(*m_assetRegistry, *uuid);
+  }
+
+  if (ragdoll && m_selection)
+  {
+    m_selection->selectAsset(*ragdoll);
   }
 }
 

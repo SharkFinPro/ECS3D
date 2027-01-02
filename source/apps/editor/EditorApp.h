@@ -92,6 +92,7 @@ class InspectorPanel;
 class ModelPreview;
 class EditorThumbnails;
 class AssetBrowserPanel;
+enum class AssetType;
 class SaveUI;
 class FileDropDialog;
 class EditorSelection;
@@ -522,7 +523,9 @@ private:
 
   void onUpdatePrefabBody(const uuids::uuid& assetUUID, const std::string& name, const std::string& body);
 
-  void onUpdatePhysicsMaterial(const uuids::uuid& assetUUID, const std::string& name, const std::string& body);
+  // A physics material or a ragdoll, which has no preview.
+  void onUpdateAssetBody(AssetType type, const uuids::uuid& assetUUID, const std::string& name,
+                         const std::string& body);
 
   void onPreviewParticleEffect(const uuids::uuid& assetUUID, const std::string& name, const std::string& body);
 

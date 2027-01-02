@@ -17,6 +17,7 @@
 
 struct AssetRecord;
 class AssetRegistry;
+enum class AssetType;
 class ComponentRegistry;
 class ComponentEditor;
 class GpuAssetCache;
@@ -24,6 +25,7 @@ class ModelPreview;
 class ObjectInspector;
 class ParticleEffectInspector;
 class PrefabBodyEdits;
+class RagdollInspector;
 class TexturePreview;
 
 // The Inspector's renderer for the Asset selection kind: a common header (type chip, display name, uuid,
@@ -54,6 +56,10 @@ public:
   using CommitParticleEffectCallback = std::function<void(const uuids::uuid& assetUUID, const std::string& name,
                                                           const std::string& before, const std::string& after)>;
 
+  // A finished edit of a physics material or a ragdoll.
+  using AssetBodyCallback = std::function<void(AssetType type, const uuids::uuid& assetUUID, const std::string& name,
+                                               const std::string& body)>;
+
   AssetInspector(std::shared_ptr<GpuAssetCache> assetCache,
                  std::shared_ptr<ComponentRegistry> componentRegistry,
                  std::shared_ptr<ComponentEditor> componentEditor);
@@ -72,8 +78,8 @@ public:
 
   void setParticleEffectCallbacks(PreviewParticleEffectCallback preview, CommitParticleEffectCallback commit);
 
-  // Sends an edited physics material's body, once per finished edit.
-  void setPhysicsMaterialCallback(PhysicsMaterialEdits::CommitCallback callback);
+  // Sends an edited physics material's or ragdoll's body, once per finished edit.
+  void setAssetBodyCallback(const AssetBodyCallback& callback);
 
   // Draws the live view of a selected model; without one the type icon stands in.
   void setModelPreview(std::shared_ptr<ModelPreview> preview);
@@ -134,6 +140,7 @@ private:
   std::unique_ptr<ObjectInspector> m_prefabInspector;
   std::unique_ptr<ParticleEffectInspector> m_particleEffectInspector;
   PhysicsMaterialEdits m_physicsMaterialEdits;
+  std::unique_ptr<RagdollInspector> m_ragdollInspector;
   std::unique_ptr<TexturePreview> m_texturePreview;
   std::shared_ptr<ModelPreview> m_modelPreview;
   bool m_shown = true;

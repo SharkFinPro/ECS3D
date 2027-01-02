@@ -10,6 +10,7 @@
 #include "components/ModelShapeFromCache.h"
 #include "ParticleEffectInspector.h"
 #include "PrefabBodyEdits.h"
+#include "RagdollInspector.h"
 #include "components/AssetSlot.h"
 #include <GpuAssetCache.h>
 #include <ProjectPaths.h>
@@ -42,6 +43,7 @@ AssetInspector::AssetInspector(std::shared_ptr<GpuAssetCache> assetCache,
     m_prefabEdits(std::make_unique<PrefabBodyEdits>(m_componentRegistry)),
     m_prefabInspector(std::make_unique<ObjectInspector>(std::move(componentEditor))),
     m_particleEffectInspector(std::make_unique<ParticleEffectInspector>(m_assetCache)),
+    m_ragdollInspector(std::make_unique<RagdollInspector>()),
     // The thumbnails' page loader, which loads any image file and releases it through the engine.
     m_texturePreview(std::make_unique<TexturePreview>(makeThumbnailPageLoader(m_assetCache->getRenderer())))
 {
@@ -101,7 +103,8 @@ void AssetInspector::setModelPreview(std::shared_ptr<ModelPreview> preview)
 
 bool AssetInspector::hasUnsentEdit() const
 {
-  return m_particleEffectInspector->hasPendingEdit() || m_physicsMaterialEdits.hasPendingChange();
+  return m_particleEffectInspector->hasPendingEdit() || m_physicsMaterialEdits.hasPendingChange() ||
+         m_ragdollInspector->hasPendingEdit();
 }
 
 void AssetInspector::setParticleEffectCallbacks(PreviewParticleEffectCallback preview,
@@ -111,15 +114,23 @@ void AssetInspector::setParticleEffectCallbacks(PreviewParticleEffectCallback pr
   m_particleEffectInspector->setCommitCallback(std::move(commit));
 }
 
-void AssetInspector::setPhysicsMaterialCallback(PhysicsMaterialEdits::CommitCallback callback)
+void AssetInspector::setAssetBodyCallback(const AssetBodyCallback& callback)
 {
-  m_physicsMaterialEdits.setCommitCallback(std::move(callback));
+  const auto ofType = [&callback](const AssetType type) {
+    return [callback, type](const uuids::uuid& assetUUID, const std::string& name, const std::string& body) {
+      callback(type, assetUUID, name, body);
+    };
+  };
+
+  m_physicsMaterialEdits.setCommitCallback(ofType(AssetType::PhysicsMaterial));
+  m_ragdollInspector->setCommitCallback(ofType(AssetType::Ragdoll));
 }
 
 void AssetInspector::setAssetRegistry(const AssetRegistry* registry)
 {
   m_assetRegistry = registry;
   m_particleEffectInspector->setAssetRegistry(registry);
+  m_ragdollInspector->setAssetRegistry(registry);
   m_prefabInspector->setAssetRegistry(registry);
 }
 
@@ -144,6 +155,7 @@ void AssetInspector::setEditable(const bool editable)
   m_editable = editable;
   m_prefabInspector->setEditable(editable);
   m_particleEffectInspector->setEditable(editable);
+  m_ragdollInspector->setEditable(editable);
 }
 
 void AssetInspector::setSceneStopped(const bool stopped)
@@ -182,6 +194,11 @@ void AssetInspector::display(const AssetRecord& record, const std::optional<uuid
     m_physicsMaterialEdits.settle();
   }
 
+  if (record.type != AssetType::Ragdoll)
+  {
+    m_ragdollInspector->settle();
+  }
+
   // Recompute the file metadata only when the selection changes, not every frame.
   if (!m_metaLoaded || m_metaUUID != record.uuid)
   {
@@ -203,8 +220,8 @@ void AssetInspector::display(const AssetRecord& record, const std::optional<uuid
     case AssetType::PhysicsMaterial: displayPhysicsMaterialBody(record); break;
     case AssetType::Terrain:
     case AssetType::Skeleton:
-    case AssetType::AnimationClip:
-    case AssetType::Ragdoll: break;
+    case AssetType::AnimationClip: break;
+    case AssetType::Ragdoll: m_ragdollInspector->display(record); break;
     case AssetType::Audio: displayAudioBody(); break;
     default: break;
   }
@@ -727,6 +744,7 @@ void AssetInspector::commitPendingEdit()
   m_prefabEdits->settle();
   m_particleEffectInspector->settle();
   m_physicsMaterialEdits.settle();
+  m_ragdollInspector->settle();
 }
 
 size_t AssetInspector::sceneCount() const
