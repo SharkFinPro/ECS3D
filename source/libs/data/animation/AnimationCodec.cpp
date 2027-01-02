@@ -189,6 +189,19 @@ namespace {
            readChannel(body, "scales", track.scales);
   }
 
+  std::optional<std::string> readTracks(const json& entries, std::vector<BoneTrack>& tracks)
+  {
+    for (const auto& entry : entries)
+    {
+      if (!readTrack(entry, tracks.emplace_back()))
+      {
+        return "track " + std::to_string(tracks.size() - 1) + " has a missing or unusable value";
+      }
+    }
+
+    return std::nullopt;
+  }
+
   // A clip without the key has no events.
   std::optional<std::string> readEvents(const json& body, std::vector<ClipEvent>& events)
   {
@@ -289,12 +302,9 @@ std::optional<AnimationClip> clipFromJSON(const json& body, std::string* problem
     return refuse(problem, "not a version " + std::to_string(formatVersion) + " clip");
   }
 
-  for (const auto& entry : *tracks)
+  if (auto wrong = readTracks(*tracks, clip.tracks))
   {
-    if (!readTrack(entry, clip.tracks.emplace_back()))
-    {
-      return refuse(problem, "track " + std::to_string(clip.tracks.size() - 1) + " has a missing or unusable value");
-    }
+    return refuse(problem, std::move(*wrong));
   }
 
   if (auto wrong = readEvents(body, clip.events))
