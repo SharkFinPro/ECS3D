@@ -14,6 +14,7 @@
 #include <nlohmann/json.hpp>
 #include <optional>
 #include <stdexcept>
+#include <string>
 #include <uuid.h>
 #include <vector>
 
@@ -426,4 +427,49 @@ TEST(EditHistoryBatch, AGroupsKindIsItsLastCommandsKindOnBothStacks)
   ASSERT_TRUE(history.undo(*scene.objectManager).ok());
   ASSERT_TRUE(history.nextRedoKind().has_value());
   EXPECT_EQ(*history.nextRedoKind(), edits::CommandKind::duplicateObject);
+}
+
+// Asset commands group together, renames and terrains aside, and never with scene edits.
+TEST(EditHistoryBatch, AnAssetGroupTakesReplacesAndSkeletonChangesButNoTerrainOrSceneEdit)
+{
+  auto scene = makeScene();
+  const auto model = someOtherUUID();
+  const auto replace = [](const AssetType type) {
+    return edits::EditCommand::replaceAsset(anotherUUID(), type, "a", "", "{}", "a", "", "{ }");
+  };
+  const auto setSkeleton = edits::EditCommand::setModelSkeleton(model, {}, anotherUUID());
+
+  for (const auto& other : { replace(AssetType::Terrain),
+                             edits::EditCommand::renameAsset(model, "", "Stone"),
+                             edits::EditCommand::renameObject(scene.object->getUUID(), "Object", "B") })
+  {
+    edits::EditHistory history;
+    EXPECT_THROW(history.recordBatch({ setSkeleton, other }), std::invalid_argument);
+    EXPECT_FALSE(history.canUndo());
+  }
+
+  edits::EditHistory history;
+  history.recordBatch({ setSkeleton, replace(AssetType::Skeleton) });
+  EXPECT_TRUE(history.canUndo());
+}
+
+// A group of asset commands is named after its last command on a model, else on a skeleton, else its last.
+TEST(EditHistoryBatch, AnAssetGroupIsNamedAfterItsModelThenItsSkeleton)
+{
+  auto scene = makeScene();
+  const auto add = [](const AssetType type, const std::string& path) {
+    return edits::EditCommand::addAsset(someOtherUUID(), type, path, "", "");
+  };
+  const auto model = add(AssetType::Model, "models/rock.glb");
+  const auto skeleton = add(AssetType::Skeleton, "11111111-1111-4111-8111-111111111111/skeleton");
+  const auto clip = add(AssetType::AnimationClip, "11111111-1111-4111-8111-111111111111/walk");
+  const auto labelOf = [&](std::vector<edits::EditCommand> commands) {
+    edits::EditHistory history;
+    history.recordBatch(std::move(commands));
+    return history.nextUndoLabel(*scene.objectManager).value_or("");
+  };
+
+  EXPECT_EQ(labelOf({ model, skeleton, clip }), "Add Asset rock.glb");
+  EXPECT_EQ(labelOf({ skeleton, clip }), "Add Asset Skeleton 11111111");
+  EXPECT_EQ(labelOf({ clip, add(AssetType::Texture, "a.png") }), "Add Asset a.png");
 }
