@@ -38,7 +38,10 @@ namespace {
 
   std::string skeletonDisplayName(const std::string& label)
   {
-    std::string name = label + " skeleton";
+    // The label can come from a file name that is not UTF-8, which a project save refuses.
+    const auto replaced = nlohmann::json(label + " skeleton")
+                            .dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
+    auto name = nlohmann::json::parse(replaced).get<std::string>();
     if (name.size() > maxAssetNameLength)
     {
       std::size_t cut = maxAssetNameLength;
@@ -166,6 +169,14 @@ namespace {
     }
   }
 
+  bool refuseSkeleton(const AssetRegistry& registry, const RigModel& model, const std::string& reason, RigPlan& plan)
+  {
+    const auto* also = registry.getByUUID(model.uuid) ? "" : " The model was not added either.";
+    plan.warnings.push_back("The skeleton was not imported: " + reason + "." + also);
+
+    return false;
+  }
+
   // False, with a warning, when the skeleton cannot be planned, and so neither can anything that needs it.
   bool planSkeleton(const AssetRegistry& registry, const RigModel& model, const Skeleton& skeleton, RigPlan& plan)
   {
@@ -176,14 +187,12 @@ namespace {
     }
     catch (const nlohmann::json::exception&)
     {
-      plan.warnings.emplace_back("The skeleton was not imported: a bone name is not UTF-8.");
-      return false;
+      return refuseSkeleton(registry, model, "a bone name is not UTF-8", plan);
     }
 
     if (record.body.size() > maxRigBodyBytes)
     {
-      plan.warnings.emplace_back("The skeleton was not imported: it is too large.");
-      return false;
+      return refuseSkeleton(registry, model, "it is too large", plan);
     }
 
     const auto* held = registry.getByUUID(record.uuid);
@@ -324,6 +333,10 @@ RigPlan planClipImport(const AssetRegistry& registry, const uuids::uuid& skeleto
   if (const auto asset = registry.skeleton(skeleton))
   {
     planClips(registry, asset->model, clips, ClipSource::clipFile, plan);
+  }
+  else
+  {
+    plan.warnings.emplace_back("Nothing was imported: the skeleton is not in the project.");
   }
 
   return plan;

@@ -322,6 +322,57 @@ TEST(RigEdits, ANewModelMayBeAddedWithASharedSkeleton)
   EXPECT_EQ(sorted(editing.assets()), after);
 }
 
+TEST(RigEdits, RedoIsRefusedWholeWhenTheSharedSkeletonIsGone)
+{
+  Editing editing;
+  editing.import({});
+  const edits::RigModel model{ .uuid = squire(), .path = "models/squire.glb", .label = "squire",
+                               .sharedSkeleton = knightRig() };
+  editing.run(edits::planRigImport(editing.assets(), model, bones(), { clip("wave") }));
+  editing.step(true);
+  editing.assets().removeAsset(knightRig());
+
+  const auto outcome = editing.history.redo(*editing.scene.objectManager, &editing.assets());
+
+  EXPECT_EQ(outcome.result, edits::HistoryResult::targetMissing);
+  EXPECT_EQ(outcome.conflict, knightRig());
+  EXPECT_TRUE(outcome.messagePayloads.empty());
+  EXPECT_FALSE(outcome.messagePayload.has_value());
+}
+
+TEST(RigEdits, ABoneNameThatIsNotUtf8PlansNothing)
+{
+  Editing editing;
+
+  const auto plan = edits::planRigImport(editing.assets(), knightModel(), bones("\xff"), { clip("walk") });
+
+  EXPECT_TRUE(plan.ops.empty());
+  ASSERT_EQ(plan.warnings.size(), 1u);
+  EXPECT_NE(plan.warnings[0].find("model was not added"), std::string::npos);
+}
+
+TEST(RigEdits, ALabelThatIsNotUtf8CanStillBeSaved)
+{
+  Editing editing;
+  auto model = knightModel();
+  model.label = "kni\xff";
+  editing.run(edits::planRigImport(editing.assets(), model, bones(), {}));
+
+  EXPECT_EQ(editing.assets().getByUUID(knightRig())->displayName, "kni\xef\xbf\xbd skeleton");
+  EXPECT_NO_THROW(static_cast<void>(editing.assets().serialize().dump()));
+}
+
+TEST(RigEdits, AClipThatTurnsUnsoundKeepsItsOldRecord)
+{
+  Editing editing;
+  editing.import({ clip("walk") });
+
+  const auto plan = edits::planRigImport(editing.assets(), knightModel(), bones(), { clip("walk", -1.0f) });
+
+  EXPECT_TRUE(plan.ops.empty());
+  EXPECT_EQ(plan.warnings.size(), 1u);
+}
+
 TEST(RigEdits, ATooLargeClipIsSkippedAndTheOldOneStays)
 {
   Editing editing;
@@ -382,7 +433,9 @@ TEST(RigEdits, AModelThatCannotBeAddedPlansNothing)
     EXPECT_EQ(plan.warnings.size(), 1u);
   }
 
-  EXPECT_TRUE(edits::planClipImport(editing.assets(), anotherUUID(), { clip("walk") }).ops.empty());
+  const auto unknown = edits::planClipImport(editing.assets(), anotherUUID(), { clip("walk") });
+  EXPECT_TRUE(unknown.ops.empty());
+  EXPECT_EQ(unknown.warnings.size(), 1u);
 }
 
 TEST(RigEdits, ChangingASharedSkeletonWarns)

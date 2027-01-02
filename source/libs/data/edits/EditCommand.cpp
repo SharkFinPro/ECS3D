@@ -1751,6 +1751,12 @@ Validation EditCommand::validateForRedo(const ObjectManager& objectManager,
         return { ValidationFailure::targetChanged, data.assetUUID };
       }
 
+      if (!data.skeleton.is_nil() &&
+          !(assetRegistry && assetRegistry->getByUUIDOfType(data.skeleton, AssetType::Skeleton)))
+      {
+        return { ValidationFailure::targetMissing, data.skeleton };
+      }
+
       return data.terrain ? validateTerrainReAdd(data.assetUUID, terrains) : Validation{};
     }
     case CommandKind::replaceAsset:
