@@ -101,7 +101,7 @@ void Animator::noteArrived(const AnimationState& state)
   m_arrivedStates.push_back(state);
 }
 
-void Animator::resetForStart(const std::uint64_t tick)
+AnimationState Animator::startState(const std::uint64_t tick) const
 {
   AnimationState state;
   state.clip = getPlayOnStart() ? getClip() : uuids::uuid{};
@@ -110,7 +110,12 @@ void Animator::resetForStart(const std::uint64_t tick)
   state.loop = getLoop();
   state.startPhase = state.speed < 0.0f ? 1.0f : 0.0f;
 
-  m_state.set(state);
+  return state;
+}
+
+void Animator::resetForStart(const std::uint64_t tick)
+{
+  m_state.set(startState(tick));
   m_sequenceRaised = false;
   m_started = true;
   m_finishedTaken = false;

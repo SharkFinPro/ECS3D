@@ -60,6 +60,12 @@ namespace {
     return animator;
   }
 
+  // What the getters answer from: in an unstarted scene, what Play would start with.
+  AnimationState stateOf(const Animator& animator)
+  {
+    return sceneStarted() ? animator.getState() : animator.startState(BindingContext::getTick());
+  }
+
   template <typename Change>
   void changeState(const std::shared_ptr<Object>& object, const Change& change)
   {
@@ -188,7 +194,7 @@ namespace {
   {
     const auto animator = started(objectOf(uuid));
 
-    return animator ? animator->getRequestedSpeed().value_or(animator->getState().speed) : 0.0f;
+    return animator ? animator->getRequestedSpeed().value_or(stateOf(*animator).speed) : 0.0f;
   }
 
   void setPhase(const char* uuid, const float phase, const float seconds)
@@ -221,13 +227,20 @@ namespace {
     const auto animator = started(objectOf(uuid));
 
     // Without a clip a state that does not loop counts as at its end, where the next play must not begin.
-    return animator && clipOf(animator->getState()) ? phaseNow(animator->getState()) : 0.0f;
+    if (!animator)
+    {
+      return 0.0f;
+    }
+
+    const auto state = stateOf(*animator);
+
+    return clipOf(state) ? phaseNow(state) : 0.0f;
   }
 
   const char* getClipName(const char* uuid)
   {
     const auto animator = started(objectOf(uuid));
-    const auto clip = animator ? clipOf(animator->getState()) : nullptr;
+    const auto clip = animator ? clipOf(stateOf(*animator)) : nullptr;
     s_returnBuffer = clip ? clip->clip.name : std::string();
 
     return s_returnBuffer.c_str();
@@ -235,7 +248,7 @@ namespace {
 
   bool isFinished(const char* uuid)
   {
-    const auto animator = started(objectOf(uuid));
+    const auto animator = sceneStarted() ? started(objectOf(uuid)) : nullptr;
     if (!animator)
     {
       return false;

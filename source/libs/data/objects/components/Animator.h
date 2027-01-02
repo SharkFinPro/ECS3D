@@ -41,6 +41,9 @@ public:
   // The states unpacked since the last take, oldest first, so that a view misses none that arrived between two frames.
   [[nodiscard]] std::vector<AnimationState> takeArrivedStates();
 
+  // The state a start at `tick` gives, from the authored fields.
+  [[nodiscard]] AnimationState startState(std::uint64_t tick) const;
+
   // These rewrite the state from `tick`, the server's current one.
   void resetForStart(std::uint64_t tick);
   void play(const uuids::uuid& clip, float blendSeconds, float startPhase, std::uint64_t tick);

@@ -33,7 +33,8 @@ public unsafe struct AnimatorBindings
 // clients. Only views fade between clips and glide to a phase: getPhase() is the server's, which is the new one at
 // once.
 //
-// In a stopped scene or its preview nothing changes: play() returns false and the setters do nothing.
+// In a stopped scene or its preview nothing changes: play() returns false and the setters do nothing. The getters give
+// what Play would start with, and isFinished() false.
 public unsafe class Animator
 {
     private readonly IntPtr _uuid;

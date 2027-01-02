@@ -555,10 +555,16 @@ TEST_F(AnimatorBindingsTest, AStoppedSceneIsReadButNeitherStartedNorChanged)
   m_bindings.stop(uuid, 0.0f);
   m_bindings.setSpeed(uuid, 3.0f);
   m_bindings.setPhase(uuid, 0.5f, 0.0f);
-  static_cast<void>(m_bindings.getSpeed(uuid));
-  static_cast<void>(m_bindings.getPhase(uuid));
-  static_cast<void>(m_bindings.getClipName(uuid));
-  static_cast<void>(m_bindings.isFinished(uuid));
+  animator->setSpeed(-2.0f);
+  animator->setLoop(false);
+  EXPECT_EQ(m_bindings.getSpeed(uuid), -2.0f);
+  EXPECT_STREQ(m_bindings.getClipName(uuid), "walk");
+  EXPECT_EQ(m_bindings.getPhase(uuid), 1.0f);
+  EXPECT_FALSE(m_bindings.isFinished(uuid));
+  animator->setPlayOnStart(false);
+  EXPECT_STREQ(m_bindings.getClipName(uuid), "");
+  EXPECT_EQ(m_bindings.getPhase(uuid), 0.0f);
+  animator->setPlayOnStart(true);
   EXPECT_TRUE(m_bindings.has(uuid));
   EXPECT_EQ(edits(), 0u);
 

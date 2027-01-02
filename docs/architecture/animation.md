@@ -105,7 +105,8 @@ authored fields, at the server's tick.
 
 - Every call but `tryGetAnimator` starts a component that has not started, and records it for the views.
 - In an unstarted `ObjectManager` (a stopped scene, a scene script preview) nothing starts or changes, so Play uses
-  the authored values: getters read, setters do nothing, `play` and `playClip` return false.
+  the authored values: getters answer what a start would give (`Animator::startState`), `isFinished` false, setters do
+  nothing, `play` and `playClip` return false.
 - `play(name)` takes a clip of the skeleton of the object's `ModelRenderer` model by the name it was imported with,
   not one given to the asset in the editor (`clipNamed`; a skeleton has one clip of a name). `playClip(uuid)` takes
   any clip record, without asking about the skeleton. Both return false and change nothing when there is none.
