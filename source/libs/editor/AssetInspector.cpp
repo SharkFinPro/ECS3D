@@ -203,7 +203,8 @@ void AssetInspector::display(const AssetRecord& record, const std::optional<uuid
     case AssetType::PhysicsMaterial: displayPhysicsMaterialBody(record); break;
     case AssetType::Terrain:
     case AssetType::Skeleton:
-    case AssetType::AnimationClip: break;
+    case AssetType::AnimationClip:
+    case AssetType::Ragdoll: break;
     case AssetType::Audio: displayAudioBody(); break;
     default: break;
   }

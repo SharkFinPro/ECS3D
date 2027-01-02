@@ -1898,7 +1898,8 @@ bool applyAddAsset(AssetRegistry& assetRegistry,
       .body = asset.value("body", std::string{}), .displayName = displayName }, refusals);
   }
 
-  if (type == "particleEffect" || type == "physicsMaterial" || type == "skeleton" || type == "animationClip")
+  if (type == "particleEffect" || type == "physicsMaterial" || type == "skeleton" || type == "animationClip"
+      || type == "ragdoll")
   {
     // Name-keyed like a prefab: an existing name updates that record's body in place, keeping its uuid.
     const AssetType assetType = edits::assetTypeFromWireString(type);

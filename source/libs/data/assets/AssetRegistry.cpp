@@ -35,6 +35,16 @@ namespace {
            && record.body.empty();
   }
 
+  const char* animationKind(const AssetType type)
+  {
+    switch (type)
+    {
+      case AssetType::Skeleton: return "skeleton";
+      case AssetType::Ragdoll: return "ragdoll";
+      default: return "animation clip";
+    }
+  }
+
   const char* bodyListName(const AssetType type)
   {
     switch (type)
@@ -42,6 +52,7 @@ namespace {
       case AssetType::ParticleEffect: return "particleEffects";
       case AssetType::PhysicsMaterial: return "physicsMaterials";
       case AssetType::Skeleton: return "skeletons";
+      case AssetType::Ragdoll: return "ragdolls";
       default: return "animationClips";
     }
   }
@@ -98,7 +109,7 @@ void AssetRegistry::registerAsset(const AssetRecord& record, RefusalLog* refusal
   if (const auto problem = isAnimationAsset(record.type) ? animationRecordProblem(*this, record, &parsed)
                                                          : std::nullopt)
   {
-    const std::string kind = record.type == AssetType::Skeleton ? "skeleton" : "animation clip";
+    const std::string kind = animationKind(record.type);
     refuseOrWarn(refusals, LogCategory::assets,
                  "Refused " + kind + " '" + printableText(record.path) + "': " + printableText(*problem) + ".");
 
@@ -173,7 +184,7 @@ void AssetRegistry::registerAsset(const AssetRecord& record, RefusalLog* refusal
 
 void AssetRegistry::keepParsed(const uuids::uuid& uuid, ParsedAnimationAsset parsed)
 {
-  if (parsed.skeleton || parsed.clip)
+  if (parsed.skeleton || parsed.clip || parsed.ragdoll)
   {
     m_animations.insert_or_assign(uuid, std::move(parsed));
   }
@@ -357,6 +368,13 @@ std::shared_ptr<const AnimationClipAsset> AssetRegistry::animationClip(const uui
   return it != m_animations.end() ? it->second.clip : nullptr;
 }
 
+std::shared_ptr<const RagdollAsset> AssetRegistry::ragdoll(const uuids::uuid& uuid) const
+{
+  const auto it = m_animations.find(uuid);
+
+  return it != m_animations.end() ? it->second.ragdoll : nullptr;
+}
+
 nlohmann::json AssetRegistry::serialize() const
 {
   // Scenes are NOT serialized here - they carry their object tree and belong to the SceneManager.
@@ -370,6 +388,7 @@ nlohmann::json AssetRegistry::serialize() const
     { "physicsMaterials", nlohmann::json::array() },
     { "skeletons", nlohmann::json::array() },
     { "animationClips", nlohmann::json::array() },
+    { "ragdolls", nlohmann::json::array() },
     { "terrains", nlohmann::json::array() },
     { "audio", nlohmann::json::array() }
   };
@@ -432,6 +451,7 @@ nlohmann::json AssetRegistry::serialize() const
       case AssetType::PhysicsMaterial:
       case AssetType::Skeleton:
       case AssetType::AnimationClip:
+      case AssetType::Ragdoll:
       {
         auto body = nlohmann::json::parse(record.body, nullptr, false);
 
@@ -542,9 +562,9 @@ void AssetRegistry::loadFromJSON(const nlohmann::json& assetsData)
     }
   }
 
-  // Skeletons before clips, which need theirs.
+  // Skeletons before clips and ragdolls, which need theirs.
   for (const auto type : { AssetType::ParticleEffect, AssetType::PhysicsMaterial, AssetType::Skeleton,
-                           AssetType::AnimationClip })
+                           AssetType::AnimationClip, AssetType::Ragdoll })
   {
     const char* list = bodyListName(type);
     if (!assetsData.contains(list))
@@ -583,8 +603,9 @@ void AssetRegistry::pack(net::Message& message) const
     }
   }
 
-  std::partition(records.begin(), records.end(),
-                 [](const AssetRecord* record) { return record->type != AssetType::AnimationClip; });
+  std::partition(records.begin(), records.end(), [](const AssetRecord* record) {
+    return record->type != AssetType::AnimationClip && record->type != AssetType::Ragdoll;
+  });
 
   message.write(static_cast<uint32_t>(records.size()));
   for (const auto* record : records)

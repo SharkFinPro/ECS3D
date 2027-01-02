@@ -382,7 +382,7 @@ dangle** — `removeAsset` drops the record; `GpuAssetCache`/`AssetRegistry` loo
 missing uuid so referencing slots just show "None" in the inspector and the viewport draws the missing-asset
 placeholder (a magenta and black checker; see `GpuAssetCache::getDrawnObject`). The editor warns before
 deleting by scanning its replicated scenes + prefab bodies for the uuid ("referenced by N objects", `editor/AssetReferences.{h,cpp}`, headless); no server-side refusal or
-cascade exists (a known gap, not yet scheduled). The skeletons and clips that go with a model or skeleton are one
+cascade exists (a known gap, not yet scheduled). The skeletons, clips and ragdolls that go with a model or skeleton are one
 `removeAsset` each from the editor ([animation.md](animation.md#asset-records)). A Scene record is regenerated from the `SceneManager` on every
 snapshot, so a display override on it would not survive; that is why a scene rename changes the name itself and a
 scene delete removes the scene from the `SceneManager`. Undoing a delete re-adds the whole
@@ -426,8 +426,8 @@ A sound is a file-backed record like a texture: a uuid and a project-relative pa
 A particle effect is a name-keyed record like a prefab, with its JSON body inline and the wire type `particleEffect`; `AssetRegistry::particleEffect(uuid)` returns the parsed effect, cached against the body string. Projects save effects in a `particleEffects` array beside `prefabs`, and the snapshot carries them with the other flat assets. A project record whose effect body no longer loads is refused on load and so dropped on the next save, the same as a prefab.
 A physics material is carried the same way, with the wire type `physicsMaterial` and a `physicsMaterials` array, and
 its body is refused rather than clamped when a value is out of range.
-Skeletons and animation clips are carried the same way (wire types `skeleton` and `animationClip`), a snapshot writing
-every skeleton before any clip; their ids and refusals are in [animation.md](animation.md#asset-records).
+Skeletons, animation clips and ragdolls are carried the same way (wire types `skeleton`, `animationClip` and
+`ragdoll`), a snapshot writing every skeleton before any clip or ragdoll; their ids and refusals are in [animation.md](animation.md#asset-records).
 
 ## Project identity
 

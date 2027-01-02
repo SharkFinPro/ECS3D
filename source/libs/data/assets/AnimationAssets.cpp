@@ -2,6 +2,7 @@
 #include "AssetRecordValidation.h"
 #include "AssetRegistry.h"
 #include "../animation/AnimationCodec.h"
+#include "../animation/RagdollCodec.h"
 #include <nlohmann/json.hpp>
 #include <algorithm>
 #include <cstddef>
@@ -12,6 +13,7 @@ namespace {
   using json = nlohmann::json;
 
   constexpr std::string_view skeletonRole = "skeleton";
+  constexpr std::string_view ragdollRole = "ragdoll";
   constexpr const char* separateKey = "separate";
   constexpr std::size_t uuidLength = 36;
   constexpr std::size_t shownUuidLength = 8;
@@ -126,6 +128,40 @@ namespace {
     return std::nullopt;
   }
 
+  std::optional<std::string> ragdollRecordProblem(const AssetRegistry& registry, const AssetRecord& record,
+                                                  const json& body, ParsedAnimationAsset& parsed)
+  {
+    std::string problem;
+    auto ragdoll = ragdollFromJSON(body, &problem);
+    if (!ragdoll)
+    {
+      return problem;
+    }
+
+    const auto skeletonId = ownerOf(body, "skeleton");
+    if (!skeletonId)
+    {
+      return "its body names no skeleton";
+    }
+
+    const auto skeleton = registry.skeleton(*skeletonId);
+    if (!skeleton)
+    {
+      return "there is no skeleton " + uuids::to_string(*skeletonId);
+    }
+
+    // Not keyed under the skeleton, where a clip named "ragdoll" would take the key.
+    if (auto wrong = identityProblem(record, animationAssetId(skeleton->model, ragdollRole),
+                                     assetKey(skeleton->model, ragdollRole)))
+    {
+      return wrong;
+    }
+
+    parsed.ragdoll = std::make_shared<const RagdollAsset>(RagdollAsset{ *skeletonId, std::move(*ragdoll) });
+
+    return std::nullopt;
+  }
+
   bool usedByAnotherModel(const AssetRegistry& registry, const uuids::uuid& skeleton, const uuids::uuid& model)
   {
     return std::ranges::any_of(registry.getAssets(), [&](const auto& entry) {
@@ -134,11 +170,15 @@ namespace {
     });
   }
 
-  void addWithClips(const AssetRegistry& registry, const uuids::uuid& skeleton, std::vector<uuids::uuid>& removed)
+  void addDependents(const AssetRegistry& registry, const uuids::uuid& skeleton, std::vector<uuids::uuid>& removed)
   {
     const auto clips = clipsForSkeleton(registry, skeleton);
     removed.insert(removed.end(), clips.begin(), clips.end());
-    removed.push_back(skeleton);
+
+    if (const auto ragdoll = ragdollForSkeleton(registry, skeleton))
+    {
+      removed.push_back(*ragdoll);
+    }
   }
 }
 
@@ -166,6 +206,15 @@ AssetRecord makeClipRecord(const uuids::uuid& model, const AnimationClip& clip)
            .path = assetKey(skeleton, clip.name), .body = body.dump() };
 }
 
+AssetRecord makeRagdollRecord(const uuids::uuid& model, const RagdollDefinition& definition)
+{
+  json body = ragdollToJSON(definition);
+  body["skeleton"] = uuids::to_string(animationAssetId(model, skeletonRole));
+
+  return { .uuid = animationAssetId(model, ragdollRole), .type = AssetType::Ragdoll,
+           .path = assetKey(model, ragdollRole), .body = body.dump() };
+}
+
 void markSeparateClip(AssetRecord& record)
 {
   json body = json::parse(record.body);
@@ -187,6 +236,11 @@ std::string animationAssetLabel(const AssetType type, const std::string& path)
     return "Skeleton " + path.substr(0, shownUuidLength);
   }
 
+  if (type == AssetType::Ragdoll)
+  {
+    return "Ragdoll " + path.substr(0, shownUuidLength);
+  }
+
   return path.size() > uuidLength + 1 ? path.substr(uuidLength + 1) : path;
 }
 
@@ -200,8 +254,13 @@ std::optional<std::string> animationRecordProblem(const AssetRegistry& registry,
   }
 
   ParsedAnimationAsset read;
-  auto problem = record.type == AssetType::Skeleton ? skeletonProblem(record, body, read)
-                                                    : clipRecordProblem(registry, record, body, read);
+  std::optional<std::string> problem;
+  switch (record.type)
+  {
+    case AssetType::Skeleton: problem = skeletonProblem(record, body, read); break;
+    case AssetType::Ragdoll: problem = ragdollRecordProblem(registry, record, body, read); break;
+    default: problem = clipRecordProblem(registry, record, body, read); break;
+  }
   if (!problem && parsed)
   {
     *parsed = std::move(read);
@@ -247,15 +306,33 @@ std::vector<uuids::uuid> clipsForSkeleton(const AssetRegistry& registry, const u
   return uuids;
 }
 
+std::optional<uuids::uuid> ragdollForSkeleton(const AssetRegistry& registry, const uuids::uuid& skeleton)
+{
+  const auto asset = registry.skeleton(skeleton);
+  if (!asset)
+  {
+    return std::nullopt;
+  }
+
+  const auto uuid = animationAssetId(asset->model, ragdollRole);
+  if (!registry.getByUUIDOfType(uuid, AssetType::Ragdoll))
+  {
+    return std::nullopt;
+  }
+
+  return uuid;
+}
+
 std::vector<uuids::uuid> assetsRemovedWith(const AssetRegistry& registry, const uuids::uuid& asset)
 {
   const auto* record = registry.getByUUID(asset);
+  std::vector<uuids::uuid> removed;
   if (record && record->type == AssetType::Skeleton)
   {
-    return clipsForSkeleton(registry, asset);
+    addDependents(registry, asset, removed);
+    return removed;
   }
 
-  std::vector<uuids::uuid> removed;
   if (!record || record->type != AssetType::Model)
   {
     return removed;
@@ -266,7 +343,8 @@ std::vector<uuids::uuid> assetsRemovedWith(const AssetRegistry& registry, const 
     if (registry.getByUUIDOfType(skeleton, AssetType::Skeleton) && !usedByAnotherModel(registry, skeleton, asset) &&
         std::ranges::find(removed, skeleton) == removed.end())
     {
-      addWithClips(registry, skeleton, removed);
+      addDependents(registry, skeleton, removed);
+      removed.push_back(skeleton);
     }
   }
 
