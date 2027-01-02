@@ -76,6 +76,8 @@ repeat number that names no `MotionRepeat` is ignored. A change while the scene 
 [starts a new motion segment](replication.md#constant-motion) from the current pose, so the object does not jump,
 but the travel that `period` and `repeat` measure starts over from there, forward. A script that changes a value
 every tick sends one component edit and one segment per tick.
+`AnimatorBindings` plays, stops and adjusts the [`Animator`](animation.md#scripts), reached via
+`World.tryGetAnimator`, with the same replication and stop rules. A change is recorded only when the state differs.
 `WorldBindings::playSound` queues a one-shot [sound](replication.md) on `BindingContext` rather than changing the
 scene: it takes the clip uuid, position, volume (clamped to [0, 1]) and group, and returns false, queuing nothing, for a
 clip that is no `AssetType::Audio` record, a non-finite number, an unknown group, a stopped scene or a full tick.

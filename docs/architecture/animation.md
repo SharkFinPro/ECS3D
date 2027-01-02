@@ -91,13 +91,39 @@ reads only the state and the clip's duration and name, and evaluates no pose.
 
 - **Starting:** every Animator that has not started gets `resetForStart`, before the scripts start and on each
   tick. `BindingContext::takeSpawned` does the same for spawned ones, so a spawn message carries their state.
-  `Animator::startIfNeeded` does it once, so an earlier `play` holds.
+  `Animator::startIfNeeded` does it once, and [every script call](#scripts) does it first, so an earlier `play`
+  holds.
 - **Copies:** duplicating a running object carries over whether it has started and reported its end.
-- **Pause:** a resume moves every `startTick` by the time paused (`Animator::resume`), so no phase jumps.
+- **Pause:** a resume moves every `startTick` by the time paused (`Animator::resume`), so no phase jumps. While
+  paused, the tick scripts' handlers and spawns use is the one the pause began (`ServerApp::setScriptTick`), so
+  what they set or start is as of then.
 - **Finishing:** a clip that does not loop raises one event per `sequence`, which calls `onAnimationFinished` on
-  the object's scripts. A clip that is not registered never finishes and does not count as playing.
+  the object's scripts. An event is dropped when, before its turn, the object goes or its Animator plays or stops
+  (`AnimationSystem::stillFinished`). A clip that is not registered never finishes and does not count as playing.
 - **Clock:** views read the server's tick from state deltas. A running scene's delta is sent even when empty
   while a clip plays or a fade or glide runs, when a state is new, and for half a second after.
+
+## Scripts
+
+`World.tryGetAnimator(uuid, out Animator)` reaches an object's Animator
+(`../../source/libs/scripting/bindings/AnimatorBindings.{h,cpp}`). The methods change the running state, never the
+authored fields, at the server's tick.
+
+- Every call but `tryGetAnimator` starts a component that has not started, and records it for the views.
+- In an unstarted `ObjectManager` (a stopped scene, a scene script preview) nothing starts or changes, so Play uses
+  the authored values: getters answer what a start would give (`Animator::startState`), `isFinished` false, setters do
+  nothing, `play` and `playClip` return false.
+- `play(name)` takes a clip of the skeleton of the object's `ModelRenderer` model by the name it was imported with,
+  not one given to the asset in the editor (`clipNamed`; a skeleton has one clip of a name). `playClip(uuid)` takes
+  any clip record, without asking about the skeleton. Both return false and change nothing when there is none.
+- Without a start phase a clip begins at 0, or at 1 under a negative speed. So a clip that does not loop, played and
+  then turned backward, is at its beginning and finishes at once: set the speed first.
+- A script may call these every tick. `setSpeed` leaves out a change under 2% of the speed playing, which can rest
+  that far from what was asked; the Animator keeps the asked speed (`requestSpeed`) for `getSpeed`, so a ramp adds
+  up. `setPhase` ignores a change under 1/500 of the clip (the shorter way round a loop), or at speed 0 only an
+  unchanged phase. `stop` does nothing without a clip.
+- `getPhase` and `isFinished` answer for the server's tick: only views fade and glide. A handler's `play` while the
+  scene is paused counts from the resume.
 
 ## Drawing
 
