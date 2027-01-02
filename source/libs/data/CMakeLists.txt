@@ -86,6 +86,8 @@ add_library(${PROJECT_NAME}
   animation/Ragdoll.h
   animation/RagdollCodec.cpp
   animation/RagdollCodec.h
+  animation/RagdollStarter.cpp
+  animation/RagdollStarter.h
   animation/Skeleton.cpp
   animation/Skeleton.h
   animation/SkeletonMatch.cpp
