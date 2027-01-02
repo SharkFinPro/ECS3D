@@ -10,6 +10,7 @@
 #include "objects/components/Animator.h"
 
 #include <NewUuid.h>
+#include <glm/vec3.hpp>
 #include <cstdint>
 #include <memory>
 #include <string>

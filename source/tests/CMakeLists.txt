@@ -105,7 +105,6 @@ add_executable(${PROJECT_NAME}
   FixedJointTest.cpp
   ParticleEffectTest.cpp
   AnimationPlaybackTest.cpp
-  AnimationSystemTest.cpp
   AnimatorTest.cpp
   SkeletonTest.cpp
   SkeletonMatchTest.cpp
@@ -332,6 +331,7 @@ add_executable(${PROJECT_NAME}
   ThumbnailWorkerTest.cpp
   LightGizmoVisibilityTest.cpp
   LightPlacementTest.cpp
+  AnimationSystemTest.cpp
   ParticleLifetimeSystemTest.cpp
   ParticlePlaybackTest.cpp
   ParticleDescriptionTest.cpp
