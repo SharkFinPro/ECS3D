@@ -5,6 +5,7 @@
 #include <memory>
 #include <string>
 #include <unordered_set>
+#include <utility>
 
 template <typename Model, typename Texture>
 struct RenderAssets {
@@ -36,6 +37,23 @@ template <typename Model, typename Texture>
   return sameUUIDs && cachedResolved == nowResolved;
 }
 
+template <typename Model, typename Texture>
+[[nodiscard]] RenderAssets<Model, Texture> withPlaceholderTextures(RenderAssets<Model, Texture> assets,
+                                                                   const std::shared_ptr<Texture>& placeholderTexture)
+{
+  if (!assets.texture)
+  {
+    assets.texture = placeholderTexture;
+  }
+
+  if (!assets.specularMap)
+  {
+    assets.specularMap = placeholderTexture;
+  }
+
+  return assets;
+}
+
 // Fills each missing slot with a placeholder. A missing model draws the placeholder model wearing the placeholder
 // texture, so it reads as missing whatever its own texture is. A placeholder that is itself null leaves its slot null.
 template <typename Model, typename Texture>
@@ -49,17 +67,7 @@ template <typename Model, typename Texture>
     assets.texture = placeholderTexture;
   }
 
-  if (!assets.texture)
-  {
-    assets.texture = placeholderTexture;
-  }
-
-  if (!assets.specularMap)
-  {
-    assets.specularMap = placeholderTexture;
-  }
-
-  return assets;
+  return withPlaceholderTextures(std::move(assets), placeholderTexture);
 }
 
 // Logs each missing asset once per key, so a placeholder drawn every frame does not flood the log.

@@ -171,3 +171,13 @@ TEST_F(MissingAssetFallbackTest, DifferentUUIDsAlwaysRebuild)
   EXPECT_TRUE(canReuseAfterResolving(true, cached, cached));
   EXPECT_FALSE(canReuseAfterResolving(false, cached, cached));
 }
+
+TEST_F(MissingAssetFallbackTest, PlaceholderTexturesLeaveAnEmptyModelSlot)
+{
+  // A rig's model takes no slot here.
+  const auto result = withPlaceholderTextures(Assets{ nullptr, nullptr, m_specular }, m_placeholderTexture);
+
+  EXPECT_EQ(result.model, nullptr);
+  EXPECT_EQ(result.texture, m_placeholderTexture);
+  EXPECT_EQ(result.specularMap, m_specular);
+}
