@@ -132,6 +132,20 @@ namespace {
     EXPECT_EQ(valueOf(group.root, 0), text(group.child));
   }
 
+  // A hand-edited prefab can repeat a uuid.
+  TEST(ScriptObjectReference, AReferenceToARepeatedUuidNamesTheFirstObjectHoldingIt)
+  {
+    const Group group;
+    fixtures::addChildObject(group.scene, "Twin", group.root);
+    auto body = group.root->serialize();
+    body["children"][1]["uuid"] = body["children"][0]["uuid"];
+
+    const auto spawned = group.scene.objectManager->instantiate(body);
+
+    ASSERT_NE(spawned, nullptr);
+    EXPECT_EQ(valueOf(spawned, 0), text(spawned->getChildren().at(0)));
+  }
+
   TEST(ScriptObjectReference, RenamingAnObjectKeepsTheReference)
   {
     const Group group;

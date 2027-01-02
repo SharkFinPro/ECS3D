@@ -483,7 +483,8 @@ void ObjectManager::assignFreshUUIDs(nlohmann::json& objectData, const std::size
 
   const auto freshUUID = uuids::to_string(uuid);
 
-  if (authored.has_value())
+  // References keep to the first node of a repeated uuid, as a lookup by uuid does.
+  if (isUnique)
   {
     assignment.renamed[*authored] = freshUUID;
   }

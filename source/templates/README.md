@@ -57,9 +57,10 @@ Unknown fields are ignored. The parser is `parseTemplateManifest` in `source/lib
 ## Uuid rules on create
 
 Object uuids are regenerated, so two projects made from one template never share them. Asset, prefab and
-scene uuids are kept, because scripts and spawners hardcode prefab uuids. Joints, those in prefab bodies included,
-follow the scene objects they name to the new uuids. Script fields are not followed, so no shipped one may hold an
-object uuid: reference objects by name instead.
+scene uuids are kept, because scripts and spawners hardcode prefab uuids. Joints and `[ObjectReference]`
+script fields (in lists and structs too), those of scene scripts and prefab bodies included, follow the scene objects
+they name to the new uuids. Any other string holding an object uuid is left as it is, so no shipped one may: mark the
+field, or reference the object by name.
 
 A project file needs the top-level `"formatVersion"` the engine writes. Without it the file counts as an old one, and
 its collider offsets are read as world-axis offsets and converted.
