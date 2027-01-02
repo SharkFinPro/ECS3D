@@ -5,6 +5,7 @@
 #include <TestScript.h>
 #include <objects/Object.h>
 #include <objects/ObjectManager.h>
+#include <objects/components/Animator.h>
 #include <objects/components/Transform.h>
 
 #include <filesystem>
@@ -101,6 +102,49 @@ TEST(ScriptedPlayerParse, ReadsTheAssetCommands)
   EXPECT_EQ(script.commands[2].seconds, 2.0);
 }
 
+TEST(ScriptedPlayerParse, ReadsTheAnimationExpectation)
+{
+  const std::string clip = "22222222-2222-4222-8222-222222222222";
+  const auto script = parseScript("expect animation \"Big Box\" " + clip + " within 2\n");
+
+  ASSERT_EQ(script.error, "");
+  ASSERT_EQ(script.commands.size(), 1u);
+  EXPECT_EQ(script.commands[0].kind, CommandKind::expectAnimation);
+  EXPECT_EQ(script.commands[0].text, "Big Box");
+  EXPECT_EQ(uuids::to_string(script.commands[0].asset), clip);
+  EXPECT_EQ(script.commands[0].seconds, 2.0);
+}
+
+TEST(ScriptedPlayerRunner, AnAnimationExpectationWaitsForThatClip)
+{
+  const std::string clip = "22222222-2222-4222-8222-222222222222";
+  const std::string other = "33333333-3333-4333-8333-333333333333";
+  const fixtures::Scene scene;
+  const auto box = fixtures::addObject(scene, "Box", glm::vec3(0.0f));
+  const testplayer::View view { scene.objectManager.get(), 0 };
+  const std::string line = "expect animation \"Box\" " + clip + " within 1\n";
+
+  Timed without(line);
+  EXPECT_EQ(without.updateAt(1.0, view), Status::running);
+  EXPECT_EQ(without.updateAt(2.0, view), Status::failed);
+  EXPECT_EQ(without.runner.failure(), "line 1: there is no object \"Box\" with an Animator within 1 s");
+
+  const auto animator = std::make_shared<Animator>();
+  box->addComponent(animator);
+  animator->play(uuids::uuid::from_string(other).value(), 0.0f, 0.0f, 0);
+  Timed timed(line);
+  EXPECT_EQ(timed.runner.update(view), Status::running);
+  animator->play(uuids::uuid::from_string(clip).value(), 0.0f, 0.0f, 0);
+  EXPECT_EQ(timed.runner.update(view), Status::passed) << timed.runner.failure();
+
+  animator->play(uuids::uuid::from_string(other).value(), 0.0f, 0.0f, 0);
+  Timed late(line);
+  EXPECT_EQ(late.updateAt(0.0, view), Status::running);
+  EXPECT_EQ(late.updateAt(1.0, view), Status::failed);
+  EXPECT_EQ(late.runner.failure(),
+            "line 1: \"Box\" did not play clip " + clip + " (it plays " + other + ") within 1 s");
+}
+
 TEST(ScriptedPlayerParse, SkipsAByteOrderMark)
 {
   const auto script = parseScript("\xEF\xBB\xBFpress W\n");
@@ -125,7 +169,9 @@ TEST(ScriptedPlayerParse, NamesTheLineOfAnError)
     { "expect smell", "unknown expectation" },
     { "log", "missing the text" },
     { "skeleton 1 2", "must be a uuid" },
-    { "expect asset", "missing the asset" }
+    { "expect asset", "missing the asset" },
+    { "expect animation \"Box\" walk", "must be a uuid" },
+    { "expect animation \"Box\" 22222222-2222-4222-8222-222222222222 within", "missing the within time" }
   };
 
   for (const auto& [line, reason] : cases)
