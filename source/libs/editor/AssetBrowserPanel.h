@@ -156,10 +156,10 @@ private:
   void displayAsset(const uuids::uuid& uuid, const AssetRecord& record, float cellSize, const std::string& name,
                     bool shown) const;
 
-  // "Import as rig" on a model tile and "Import clips..." on a skeleton tile.
   // What a hovered skeleton or clip tile holds.
   void displaySummaryTooltip(const uuids::uuid& uuid) const;
 
+  // "Import as rig" on a model tile and "Import clips..." on a skeleton tile.
   void displayImportMenu(const uuids::uuid& uuid, const AssetRecord& record) const;
 
   void startRequestedImport();

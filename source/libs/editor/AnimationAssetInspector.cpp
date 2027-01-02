@@ -71,10 +71,10 @@ void AnimationAssetInspector::displaySkeleton(const uuids::uuid& uuid) const
   displayRow("Model", assetName(asset->model));
 
   ImGui::Spacing();
-  displayBoneTree(asset->skeleton);
+  displayBoneTree(uuid, asset->skeleton);
 }
 
-void AnimationAssetInspector::displayBoneTree(const Skeleton& skeleton) const
+void AnimationAssetInspector::displayBoneTree(const uuids::uuid& uuid, const Skeleton& skeleton) const
 {
   if (!ImGui::CollapsingHeader("Bone tree", ImGuiTreeNodeFlags_DefaultOpen))
   {
@@ -83,7 +83,7 @@ void AnimationAssetInspector::displayBoneTree(const Skeleton& skeleton) const
 
   const auto tree = animationAssetDetails::boneTree(skeleton);
 
-  ImGui::PushID("boneTree");
+  ImGui::PushID(uuids::to_string(uuid).c_str());
   for (const auto root : tree.roots)
   {
     displayBone(skeleton, tree, root, ImGuiTreeNodeFlags_DefaultOpen);

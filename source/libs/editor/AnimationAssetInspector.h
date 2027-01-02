@@ -18,7 +18,7 @@ public:
 private:
   void displaySkeleton(const uuids::uuid& uuid) const;
 
-  void displayBoneTree(const Skeleton& skeleton) const;
+  void displayBoneTree(const uuids::uuid& uuid, const Skeleton& skeleton) const;
 
   void displayClip(const uuids::uuid& uuid) const;
 
