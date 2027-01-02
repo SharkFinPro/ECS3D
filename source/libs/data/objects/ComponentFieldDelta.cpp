@@ -149,10 +149,6 @@ namespace componentFieldDelta {
       }
     }
 
-    // A script's null is a number that is not finite, which one object does not take from another: each keeps its
-    // own part there, or 0 where it has none.
-    nlohmann::json keepOwnParts(const nlohmann::json* own, const nlohmann::json& source);
-
     nlohmann::json keepOwnElements(const nlohmann::json* own, const nlohmann::json& source)
     {
       auto result = source;
@@ -175,21 +171,6 @@ namespace componentFieldDelta {
       }
 
       return result;
-    }
-
-    nlohmann::json keepOwnParts(const nlohmann::json* own, const nlohmann::json& source)
-    {
-      if (source.is_null())
-      {
-        return own ? *own : nlohmann::json(0.0);
-      }
-
-      if (source.is_array())
-      {
-        return keepOwnElements(own, source);
-      }
-
-      return source.is_object() ? keepOwnMembers(own, source) : source;
     }
 
     // Only the value crosses over; an entry `target` doesn't have is left alone rather than added.
@@ -216,6 +197,21 @@ namespace componentFieldDelta {
         }
       }
     }
+  }
+
+  nlohmann::json keepOwnParts(const nlohmann::json* own, const nlohmann::json& source)
+  {
+    if (source.is_null())
+    {
+      return own ? *own : nlohmann::json(0.0);
+    }
+
+    if (source.is_array())
+    {
+      return keepOwnElements(own, source);
+    }
+
+    return source.is_object() ? keepOwnMembers(own, source) : source;
   }
 
   std::vector<std::string> commonComponentSignatures(const std::vector<std::shared_ptr<Object>>& objects)

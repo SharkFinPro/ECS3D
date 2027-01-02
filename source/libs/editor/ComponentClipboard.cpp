@@ -1,5 +1,6 @@
 #include "ComponentClipboard.h"
 #include "ClipboardText.h"
+#include <objects/ComponentFieldDelta.h>
 #include <objects/components/Component.h>
 #include <algorithm>
 #include <array>
@@ -130,10 +131,12 @@ namespace {
              && member(entry, "fields") == member(field, "fields");
     });
 
+    // Fit is judged with the nulls filled in, since the target's own parts go there.
     if (match != sourceFields.end() && field.contains("value") && match->contains("value")
-        && fitsField(field, (*match)["value"]))
+        && fitsField(field, componentFieldDelta::keepOwnParts(nullptr, (*match)["value"])))
     {
-      field["value"] = (*match)["value"];
+      auto pasted = componentFieldDelta::keepOwnParts(&field["value"], (*match)["value"]);
+      field["value"] = std::move(pasted);
     }
   }
 
