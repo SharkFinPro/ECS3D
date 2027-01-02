@@ -164,6 +164,7 @@ add_library(${PROJECT_NAME}
   AssetRemovalNote.h
   PhysicsMaterialEdits.h
   PhysicsMaterialUse.h
+  RagdollEdits.h
   ModelImportCheck.h
   ModelMeshWarnings.cpp
   ModelMeshWarnings.h
