@@ -275,19 +275,19 @@ public class BridgeFieldMarshallingTests
 
     [ExposeToEditor]
     [Range(2f, 1f)]
-    public float inverted = 0f;
+    public float inverted = 1f;
 
     [ExposeToEditor]
     [Range(0f, float.PositiveInfinity)]
-    public float endless = 0f;
+    public float endless = 1f;
 
     [ExposeToEditor]
     [Range(1.2f, 1.8f)]
-    public int narrow = 0;
+    public int narrow = 1;
 
     [ExposeToEditor]
     [Range(0f, 1e10f)]
-    public int wide = 0;
+    public int wide = 1;
   }
 
   private static System.Collections.Generic.Dictionary<string, JsonElement> Described(object instance)
