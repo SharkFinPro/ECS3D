@@ -387,7 +387,7 @@ public class LauncherProjectCreatorTests : IDisposable
       {"name":"spawn","type":"struct","value":{"at":"{{target}}","note":"{{target}}"},
        "fields":[{"name":"at","type":"string","object":true},{"name":"note","type":"string"}]},
       {"name":"waves","type":"list","value":[{"at":"{{target}}"},{}],
-       "element":{"type":"struct","fields":[{"name":"at","type":"string","object":true}]}}
+       "element":{"type":"struct","fields":[{"name":"at","type":"string","object":true}]} }
     ]}]
     """;
 
