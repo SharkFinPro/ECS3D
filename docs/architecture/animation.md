@@ -18,6 +18,8 @@ one mesh with its node transforms baked into the vertices. The [server](#server)
 | `AnimationState`, `phaseAt`, `finishedAt`, `phaseStep`, `movePhase` | `AnimationPlayback.{h,cpp}` | what an object plays, where in the clip that is, and its wire form |
 | `BoneTransform`, `Pose` | `BoneTransform.h` | a rotation, translation and uniform scale; a pose is one local transform per bone |
 | `Bone`, `Skeleton` | `Skeleton.{h,cpp}` | the named bones, their parents and their rest transforms |
+| `AnimationLayer`, `AnimationLayers` | `AnimationLayer.h` | what is authored of a [layer](#layers) over an Animator's base |
+| `bonesUnder` | `BoneMask.{h,cpp}` | the bones of a skeleton at and below a named one |
 | `skeletonToJSON`, `clipFromJSON` and their kin | `AnimationCodec.{h,cpp}` | the JSON bodies of a skeleton and a clip |
 | `AnimationClip`, `BoneTrack`, `clipProblem` | `AnimationClip.{h,cpp}` | the samples over time, and the test of whether they can be used |
 | `ClipBinding`, `samplePose`, `blendPoses`, `resolveModelPose` | `PoseMath.{h,cpp}` | sampling, blending and placing bones in model space |
@@ -43,8 +45,8 @@ follows from the state and a tick, so every side computes the same one.
 - A tick before the start tick reads as the start tick. A looping phase is always below 1. **A clip that does not loop
   holds the end it plays toward**: its last pose, or its first with a negative speed (1e-6 short of it counts).
   `finishedAt` asks `phaseAt`, so that the two cannot disagree.
-- The packed form starts with a layer count, always 1, so that a later version can carry several layers.
-  `unpackAnimationState` throws `RefusedPayload` for another count or a value out of bounds.
+- `unpackAnimationState` throws `RefusedPayload` for a value out of bounds. How many states there are is the
+  [Animator](#layers)'s to say.
 
 ## Animator
 
@@ -75,6 +77,24 @@ method below rewrites the state from the server's current tick and sets `startTi
   is 0. A non-finite speed or phase does nothing, except in `play`, where the phase is 0 so that the clip plays.
 - `unpack` refuses an authored speed out of range rather than clamping it, because the drift checksum hashes the
   packed bytes.
+
+### Layers
+
+An Animator's fields and state above are its base, layer 0. It has up to 3 further layers, numbered 1 to 3.
+**Nothing draws or plays them yet.**
+
+- **Authored** (`AnimationLayer`): `maskBone`, the bone the layer moves along with everything below it (empty: every
+  bone; unknown: none, see `bonesUnder`), `weight` (0 to 1) and `syncToBase`, for a layer that takes the base's phase
+  and loop. `setLayers` cuts to 3 and clamps weights. `getLayers` gives a list that is replaced and never changed, so
+  reading it costs no allocation.
+- **Running:** each further layer has its own `AnimationState`, finished flag and arrived states. `playOnLayer` and
+  `stopLayer` raise its sequence as `play` and `stop` do for the base, and its speed is 1. `resetForStart` blanks the
+  states, `resume` moves them, and a dropped layer's runtime goes back to blank.
+- **Wire:** after the authored base fields come a `uint8` count of 1 to 4, the base's state, then per further layer
+  `maskBone`, `weight`, `syncToBase` and its state. `unpack` refuses another count, a weight out of range and a name
+  that is not UTF-8.
+- An editor's edit keeps the state of each layer that remains, by position.
+- A script or timeline cannot write the list by name.
 
 ## Playing a state in a view
 

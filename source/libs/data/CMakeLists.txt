@@ -93,8 +93,11 @@ add_library(${PROJECT_NAME}
   animation/Skeleton.h
   animation/SkeletonMatch.cpp
   animation/SkeletonMatch.h
+  animation/AnimationLayer.h
   animation/AnimationPlayback.cpp
   animation/AnimationPlayback.h
+  animation/BoneMask.cpp
+  animation/BoneMask.h
   assets/AnimationAssets.cpp
   assets/AnimationAssets.h
   assets/AssetRecordValidation.cpp

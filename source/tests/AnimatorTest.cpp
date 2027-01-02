@@ -48,6 +48,7 @@ namespace {
     EXPECT_EQ(actual.getPlayOnStart(), expected.getPlayOnStart());
     EXPECT_EQ(actual.getSpeed(), expected.getSpeed());
     EXPECT_EQ(actual.getLoop(), expected.getLoop());
+    EXPECT_EQ(*actual.getLayers(), *expected.getLayers());
   }
 
   // The fields in pack order after the discriminator.
@@ -58,7 +59,26 @@ namespace {
     message.write(false);
     message.write(speed);
     message.write(false);
+    message.write(std::uint8_t{ 1 });
     packAnimationState(message, state);
+
+    return message;
+  }
+
+  // A payload with `count` layers claimed and one further layer written.
+  net::Message layeredPayload(const std::uint8_t count, const float weight, const std::string& maskBone = "spine")
+  {
+    net::Message message(net::MessageType::undefined);
+    message.write(walk);
+    message.write(false);
+    message.write(2.0f);
+    message.write(false);
+    message.write(count);
+    packAnimationState(message, AnimationState{ .clip = walk });
+    message.writeString(maskBone);
+    message.write(weight);
+    message.write(true);
+    packAnimationState(message, AnimationState{ .clip = run });
 
     return message;
   }
@@ -75,6 +95,15 @@ namespace {
     component.pack(message);
 
     return message;
+  }
+
+  // What a view does with a packed component.
+  void receive(Animator& view, const Animator& source)
+  {
+    const auto message = packed(source);
+    net::MessageReader reader(message);
+    static_cast<void>(reader.read<ComponentType>());
+    view.unpack(reader);
   }
 
   std::vector<std::uint8_t> bytesOf(const net::Message& message)
@@ -145,13 +174,21 @@ TEST(Animator, ItsJsonRoundTripsTheAuthoredFieldsAndNeverTheState)
 
 TEST(Animator, ItsJsonLoadRefusesMalformedFieldsClampsSpeedAndSkipsNonNumbers)
 {
+  const auto layer = [](const char* key, const nlohmann::json& value)
+  {
+    return nlohmann::json::array({ nlohmann::json{ { key, value } } });
+  };
   const std::pair<const char*, nlohmann::json> bad[] = {
-    { "clip", "not-a-uuid" }, { "clip", 7 }, { "playOnStart", "yes" }, { "loop", nullptr }
+    { "clip", "not-a-uuid" }, { "clip", 7 }, { "playOnStart", "yes" }, { "loop", nullptr },
+    { "layers", nlohmann::json::object() }, { "layers", nlohmann::json::array({ 1 }) },
+    { "layers", nlohmann::json::array({ {}, {}, {}, {} }) }, { "layers", layer("maskBone", 1) },
+    { "layers", layer("weight", "half") }, { "layers", layer("syncToBase", 1) }
   };
 
   for (const auto& [key, value] : bad)
   {
     auto data = customized()->serialize();
+    data["layers"] = layer("maskBone", "spine");
     data[key] = value;
 
     Animator animator;
@@ -228,6 +265,132 @@ TEST(Animator, TheWireRefusesBadPayloadsAndAssignsNothing)
   EXPECT_EQ(animator.getClip(), walk);
   EXPECT_EQ(animator.getSpeed(), 2.0f);
   EXPECT_EQ(animator.getState(), goodState);
+}
+
+TEST(Animator, ItsLayersRoundTripTheWireAndTheJson)
+{
+  for (const std::size_t further : { 0, 2 })
+  {
+    const auto source = customized();
+    const AnimationLayers layers{ { .maskBone = "spine", .weight = 0.25f, .syncToBase = true }, { .weight = 0.0f } };
+    source->setLayers(AnimationLayers(layers.begin(), layers.begin() + static_cast<std::ptrdiff_t>(further)));
+    source->playOnLayer(2, walk, 0.5f, 0.75f, false, 50);
+
+    Animator received;
+    receive(received, *source);
+    expectSameFields(received, *source);
+    EXPECT_EQ(bytesOf(packed(received)), bytesOf(packed(*source))) << further;
+    EXPECT_EQ(received.getLayerState(2), source->getLayerState(2));
+
+    Animator loaded;
+    loaded.loadFromJSON(source->serialize());
+    expectSameFields(loaded, *source);
+    loaded.loadFromJSON(nlohmann::json::object());
+    expectSameFields(loaded, *source);
+  }
+}
+
+TEST(Animator, OneLayerIsPackedAsAStateAlwaysWas)
+{
+  Animator animator;
+  animator.setClip(walk);
+  animator.play(run, 0.5f, 0.25f, 42);
+
+  net::Message expected(net::MessageType::undefined);
+  // The authored fields, then the count and the state.
+  expected.write(ComponentType::animator).write(walk).write(true).write(1.0f).write(true);
+  expected.write(std::uint8_t{ 1 }).write(run).write(std::uint64_t{ 42 }).write(0.25f).write(1.0f).write(true);
+  expected.write(0.5f).write(std::uint16_t{ 1 });
+
+  EXPECT_EQ(bytesOf(packed(animator)), bytesOf(expected));
+}
+
+TEST(Animator, TheWireRefusesBadLayersAndAssignsNothing)
+{
+  const std::pair<const char*, net::Message> bad[] = {
+    { "no layers", layeredPayload(0, 0.5f) }, { "too many layers", layeredPayload(5, 0.5f) },
+    { "low weight", layeredPayload(2, -0.1f) }, { "high weight", layeredPayload(2, 1.1f) },
+    { "NaN weight", layeredPayload(2, notANumber) }, { "bone not UTF-8", layeredPayload(2, 0.5f, "\xff") }
+  };
+
+  for (const auto& [what, message] : bad)
+  {
+    Animator animator;
+    EXPECT_THROW(unpackInto(animator, message), RefusedPayload) << what;
+    expectSameFields(animator, Animator());
+    EXPECT_EQ(animator.getState(), AnimationState{}) << what;
+  }
+
+  Animator animator;
+  unpackInto(animator, layeredPayload(2, 0.5f));
+  EXPECT_EQ(animator.getLayerState(1).clip, run);
+}
+
+TEST(Animator, ALayerPlaysStopsAndResumesApartFromTheBase)
+{
+  Animator animator;
+  animator.setLayers({ {} });
+  animator.resetForStart(1);
+  const auto base = animator.getState();
+
+  animator.playOnLayer(1, run, 0.5f, 0.25f, false, 10);
+  const AnimationState played{ .clip = run, .startTick = 10, .startPhase = 0.25f, .loop = false, .blendSeconds = 0.5f,
+                               .sequence = 1 };
+  EXPECT_EQ(animator.getLayerState(1), played);
+  EXPECT_EQ(animator.getState(), base);
+
+  Animator view;
+  receive(view, animator);
+  EXPECT_EQ(view.takeArrivedStates(1), std::vector<AnimationState>{ played });
+
+  animator.stopLayer(1, 0.75f, 12);
+  EXPECT_EQ(animator.getLayerState(1),
+            (AnimationState{ .startTick = 12, .loop = false, .blendSeconds = 0.75f, .sequence = 2 }));
+
+  EXPECT_TRUE(animator.resume(20, 50));
+  EXPECT_EQ(animator.getLayerState(1).startTick, 42u);
+  EXPECT_EQ(animator.getState().startTick, 31u);
+
+  // Neither a layer that does not exist nor a dropped one has anything playing.
+  animator.playOnLayer(2, run, 0.0f, 0.0f, true, 60);
+  EXPECT_EQ(animator.getLayerState(2), AnimationState{});
+  animator.setLayers({});
+  animator.setLayers({ {} });
+  EXPECT_EQ(animator.getLayerState(1), AnimationState{});
+}
+
+TEST(Animator, ADuplicateKeepsThatALayerHasFinished)
+{
+  const auto scene = fixtures::makeScene();
+  const auto object = fixtures::addObject(scene, "Hero");
+  const auto source = std::make_shared<Animator>();
+  object->addComponent(source);
+  scene.objectManager->start();
+  source->setLayers({ {} });
+  source->resetForStart(1);
+  source->playOnLayer(1, run, 0.0f, 0.0f, false, 1);
+  ASSERT_TRUE(source->takeLayerFinished(1, 5, 0.25f, 1.0f));
+
+  scene.objectManager->duplicateObject(object);
+  const auto copy = animatorOf(scene.objectManager->getObjects().back());
+  ASSERT_EQ(copy->getLayerState(1), source->getLayerState(1));
+  EXPECT_FALSE(copy->takeLayerFinished(1, 6, 0.25f, 1.0f));
+}
+
+TEST(Animator, LayerWeightsAreClampedAndAnUnchangedOneKeepsTheList)
+{
+  Animator animator;
+  animator.setLayers({ { .weight = 7.0f }, { .weight = notANumber }, {}, {} });
+  ASSERT_EQ(*animator.getLayers(), AnimationLayers(maxAnimationLayers - 1));
+
+  const auto held = animator.getLayers();
+  animator.setLayerWeight(1, 2.0f);
+  animator.setLayerWeight(1, notANumber);
+  animator.setLayerWeight(4, 0.5f);
+  EXPECT_EQ(animator.getLayers(), held);
+
+  animator.setLayerWeight(2, -1.0f);
+  EXPECT_EQ((*animator.getLayers())[1].weight, 0.0f);
 }
 
 TEST(Animator, PlayAndStopRaiseTheSequenceAndKeepSpeedAndLoop)

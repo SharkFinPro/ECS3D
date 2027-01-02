@@ -5,9 +5,6 @@
 #include <cmath>
 
 namespace {
-  // Later versions may carry several layers.
-  constexpr uint8_t layerCount = 1;
-
   // tickSeconds as a float can fall a little short, and a clip must finish on the same tick in both directions.
   double snapToEnd(const double raw)
   {
@@ -89,7 +86,6 @@ float movePhase(const float phase, const float by, const bool loop)
 
 void packAnimationState(net::Message& message, const AnimationState& state)
 {
-  message.write(layerCount);
   message.write(state.clip);
   message.write(state.startTick);
   message.write(state.startPhase);
@@ -101,8 +97,6 @@ void packAnimationState(net::Message& message, const AnimationState& state)
 
 AnimationState unpackAnimationState(net::MessageReader& reader)
 {
-  const auto layers = reader.read<uint8_t>();
-
   AnimationState state;
   state.clip = reader.read<uuids::uuid>();
   state.startTick = reader.read<uint64_t>();
@@ -112,7 +106,7 @@ AnimationState unpackAnimationState(net::MessageReader& reader)
   state.blendSeconds = reader.read<float>();
   state.sequence = reader.read<uint16_t>();
 
-  if (layers != layerCount || !isSound(state))
+  if (!isSound(state))
   {
     throw RefusedPayload("animation state out of bounds");
   }

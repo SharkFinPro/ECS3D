@@ -122,6 +122,11 @@ namespace liveComponentFields {
         return "does not change what an Animator plays";
       }
 
+      if (kind == ComponentType::animator && name == "layers")
+      {
+        return "is a list of layers, which is not written by name";
+      }
+
       return nullptr;
     }
 

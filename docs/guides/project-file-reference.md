@@ -301,6 +301,10 @@ Plays a clip on the object's model, which needs a skeleton, while the scene runs
 | `playOnStart` | bool | | `true` | |
 | `speed` | number | factor | `1` | -10 to 10. Negative plays backward. |
 | `loop` | bool | | `true` | |
+| `layers` | array | | `[]` | At most 3 layers over the clip above. Not played yet. |
+
+A layer has `maskBone` (a bone name: that bone and those below it; default `""`, every bone), `weight` (0 to 1,
+default `1`) and `syncToBase` (bool, default `false`: follow the phase and loop of the clip above).
 
 ### AudioSource
 
