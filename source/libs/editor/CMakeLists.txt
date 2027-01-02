@@ -73,6 +73,7 @@ add_library(${PROJECT_NAME}
   NameInput.h
   AddComponentOffer.h
   AnimatorClipChoices.h
+  AnimatorPreview.h
   AudioSourceEdits.h
   AnimationAssetDetails.h
   AnimationAssetInspector.cpp
@@ -164,6 +165,7 @@ add_library(${PROJECT_NAME}
   AssetRemovalNote.h
   PhysicsMaterialEdits.h
   PhysicsMaterialUse.h
+  RagdollEdits.h
   ModelImportCheck.h
   ModelMeshWarnings.cpp
   ModelMeshWarnings.h
@@ -217,6 +219,8 @@ add_library(${PROJECT_NAME}
   components/PlayerControllerEditor.h
   components/AnimatorEditor.cpp
   components/AnimatorEditor.h
+  components/AnimatorPreviewControls.cpp
+  components/AnimatorPreviewControls.h
   components/AudioListenerEditor.cpp
   components/AudioListenerEditor.h
   components/AudioSourceEditor.cpp

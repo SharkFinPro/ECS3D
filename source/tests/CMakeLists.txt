@@ -111,6 +111,7 @@ add_executable(${PROJECT_NAME}
   AnimatorClipChoicesTest.cpp
   AnimatorBindingsTest.cpp
   AnimatorEditTest.cpp
+  AnimatorPreviewTest.cpp
   AnimatorTest.cpp
   SkeletonTest.cpp
   SkeletonMatchTest.cpp
@@ -122,6 +123,7 @@ add_executable(${PROJECT_NAME}
   RagdollStarterTest.cpp
   RagdollTest.cpp
   RagdollAssetTest.cpp
+  RagdollEditsTest.cpp
   BoneTransformTest.cpp
   PoseMathTest.cpp
   HingeJointFixtures.h
@@ -678,6 +680,7 @@ add_executable(${PROJECT_NAME}
   # The real handler, driven by HingeJointEditorTest.
   ../libs/editor/ComponentEditor.cpp
   ../libs/editor/components/HingeJointEditor.cpp
+  ../libs/editor/components/AnimatorPreviewControls.cpp
 
   # Drawn by ScriptFieldWidgetsTest, which stands in for the asset slot and its renderer.
   ../libs/editor/components/ScriptEditor.cpp

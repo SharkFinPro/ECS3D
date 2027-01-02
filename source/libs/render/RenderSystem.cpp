@@ -147,6 +147,11 @@ void RenderSystem::setAnimationFrame(const AnimationFrame& frame)
   m_animationFrame = frame;
 }
 
+void RenderSystem::setAnimationPreview(const std::optional<AnimatorPreviewPose>& preview)
+{
+  m_animationPreview = preview;
+}
+
 void RenderSystem::setLimits(const RenderLimits& limits)
 {
   m_limits = limits;
@@ -286,8 +291,8 @@ void RenderSystem::prepareModel(const RenderSceneCache::Entry& entry, const Rend
 
   if (reusable.rig)
   {
-    pushRigState(**reusable.rig, reusable.playback, modelRenderer->getModelUUID(), pushesTransform, components,
-                 assetCache);
+    pushRigState(**reusable.rig, reusable.playback, modelRenderer->getModelUUID(), pushesTransform, entry.uuid,
+                 components, assetCache);
     prepared.rig = reusable.rig;
     return;
   }
@@ -481,15 +486,16 @@ void RenderSystem::addRigDraw(const std::size_t index, const std::shared_ptr<vke
 }
 
 void RenderSystem::pushRigState(vke::RiggedObject& rig, RigPlayback* playback, const uuids::uuid& rigModel,
-                                const bool pushesTransform, const RenderComponents& components,
-                                GpuAssetCache& assetCache) const
+                                const bool pushesTransform, const uuids::uuid& owner,
+                                const RenderComponents& components, GpuAssetCache& assetCache) const
 {
   pushModelState(rig, pushesTransform, *components.transform, *components.modelRenderer);
 
   // Without one the rig's kind is outdated, and it keeps the pose it has.
   if (playback)
   {
-    assetCache.poseRig(rigModel, rig, *playback, m_animationFrame, components.animator);
+    assetCache.poseRig(rigModel, rig, *playback, frameFor(m_animationFrame, m_animationPreview, owner),
+                       components.animator);
   }
 }
 
@@ -512,7 +518,7 @@ std::shared_ptr<vke::RenderObject> RenderSystem::resolveDrawn(const std::size_t 
 
   if (drawn.rig)
   {
-    pushRigState(*drawn.rig, drawn.playback, drawn.rigModel, pushesTransform, components, assetCache);
+    pushRigState(*drawn.rig, drawn.playback, drawn.rigModel, pushesTransform, entry.uuid, components, assetCache);
     addRigDraw(index, drawn.rig);
   }
   else

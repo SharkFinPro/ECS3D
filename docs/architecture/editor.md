@@ -307,6 +307,13 @@ skeleton of the edited model, which the headless `AnimatorClipChoices.h` works o
 selected object with an Animator needs a model with that same skeleton. Otherwise a warning says why, Choose... is
 disabled and the slot refuses a drop (`AssetSlotStyle::accepts`), while Clear still works.
 
+Below the fields are Play/Pause, Stop and a time slider that preview the clip on the object in the stopped viewport
+(`components/AnimatorPreviewControls.cpp`). They are only a view, so they make no edit and work on a read-only server.
+The headless `AnimatorPreview.h` holds the state: it follows the primary selected object, shows nothing before Play or a
+scrub, and ends when that selection changes, its clip can no longer be shown, the scene leaves stopped or a project
+loads. `EditorAppAnimatorPreview.cpp` updates it each frame and hands `RenderSystem::setAnimationPreview` what it shows,
+which only that object's rig is posed with.
+
 The Audio Source section (`components/AudioSourceEditor.cpp`) has a Clip asset slot (drop a sound; Clear resets it to
 none), a Group combo, Play On Start, a read-only Playing box as on the emitter, Loop, Volume, Pitch, Spatial, and Min
 and Max Distance while spatial (or while a multi-selection disagrees about it). Distances are world units, like the

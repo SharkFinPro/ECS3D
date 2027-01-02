@@ -72,6 +72,9 @@ public:
   // The time rigged models are posed at; the app sets it before each variableUpdate.
   void setAnimationFrame(const AnimationFrame& frame);
 
+  // One object's rig to show in another clip while stopped, from the next variableUpdate. Nothing: none.
+  void setAnimationPreview(const std::optional<AnimatorPreviewPose>& preview);
+
   // Caps what the scene asks for, from the next variableUpdate. The isolated particle preview is not capped.
   void setLimits(const RenderLimits& limits);
 
@@ -297,7 +300,7 @@ private:
   // Pushes the entry's state to its rig and poses it with rigModel, which the rig was made from. May run for
   // different rigs at once.
   void pushRigState(vke::RiggedObject& rig, RigPlayback* playback, const uuids::uuid& rigModel, bool pushesTransform,
-                    const RenderComponents& components, GpuAssetCache& assetCache) const;
+                    const uuids::uuid& owner, const RenderComponents& components, GpuAssetCache& assetCache) const;
 
   // Resolves the entry's model through the asset cache and gives it the entry's state. A rig is added to the draws;
   // otherwise returns the render object, or null.
@@ -312,6 +315,7 @@ private:
   std::vector<RigDraw> m_rigDraws;
   bool m_drewRigs = false;
   AnimationFrame m_animationFrame;
+  std::optional<AnimatorPreviewPose> m_animationPreview;   // workers only read it
 
   // Releases the per-uuid resources of objects that left the scene.
   void pruneRemovedObjects(GpuAssetCache& assetCache);

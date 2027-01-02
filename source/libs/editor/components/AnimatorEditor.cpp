@@ -1,4 +1,5 @@
 #include "AnimatorEditor.h"
+#include "AnimatorPreviewControls.h"
 #include "AssetSlot.h"
 #include "../AnimatorClipChoices.h"
 #include "../AssetDisplay.h"
@@ -169,17 +170,25 @@ namespace {
 
 void registerAnimatorEditor(ComponentEditor& componentEditor,
                             std::shared_ptr<GpuAssetCache> assetCache,
-                            const AssetRegistry* assetRegistry)
+                            const AssetRegistry* assetRegistry,
+                            AnimatorPreview* preview)
 {
   componentEditor.registerHandler("Animator",
-    [cache = std::move(assetCache), registry = assetRegistry](const std::shared_ptr<Component>& component,
-                                                               const MixedFields& mixed) -> bool {
+    [cache = std::move(assetCache), registry = assetRegistry, preview](const std::shared_ptr<Component>& component,
+                                                                       const MixedFields& mixed) -> bool {
     const auto animator = std::dynamic_pointer_cast<Animator>(component);
     if (!animator || !ComponentEditor::displayHeader(component))
     {
       return false;
     }
 
-    return drawAnimator(*animator, cache, registry, mixed);
+    const bool edited = drawAnimator(*animator, cache, registry, mixed);
+
+    if (preview)
+    {
+      drawAnimatorPreviewControls(*preview, animator->getOwner(), mixed.selected());
+    }
+
+    return edited;
   });
 }
