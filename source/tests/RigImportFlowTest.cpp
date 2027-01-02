@@ -115,6 +115,27 @@ namespace {
       return m_flow->poll(assets(), editable);
     }
 
+    // Applies every plan ready now, as the editor does, and gives them as one.
+    edits::RigPlan applyReady()
+    {
+      edits::RigPlan all;
+      while (const auto result = poll())
+      {
+        auto applied = edits::applyAssetOps(assets(), m_scenes, m_scene.componentRegistry, result->plan.ops);
+        EXPECT_EQ(applied.messages.size(), result->plan.ops.size());
+        m_history.recordBatch(std::move(applied.commands));
+        all.ops.insert(all.ops.end(), result->plan.ops.begin(), result->plan.ops.end());
+        all.warnings.insert(all.warnings.end(), result->plan.warnings.begin(), result->plan.warnings.end());
+      }
+
+      return all;
+    }
+
+    std::optional<RigImportFlow::Question> question()
+    {
+      return m_flow->question(assets());
+    }
+
     // Reads the file and applies the plan as the editor does.
     edits::RigPlan import()
     {
@@ -312,7 +333,7 @@ TEST_F(RigImportFlowTest, AServerThatStoppedBeingEditableDropsTheResult)
   ASSERT_TRUE(result.has_value());
   EXPECT_TRUE(result->plan.ops.empty());
   ASSERT_EQ(result->plan.warnings.size(), 1u);
-  EXPECT_EQ(result->plan.warnings.front(), "Model 'knight.glb': Not added: the server is no longer editable.");
+  EXPECT_EQ(result->plan.warnings.front(), "Model 'knight.glb': Not imported: the server is no longer editable.");
   EXPECT_FALSE(poll().has_value());
 }
 
@@ -323,4 +344,257 @@ TEST_F(RigImportFlowTest, AJobMayRunAfterTheFlowIsGone)
   runJobs();
 
   EXPECT_TRUE(m_always.empty());
+}
+
+TEST_F(RigImportFlowTest, ARigWithoutAMatchingSkeletonAsksNothing)
+{
+  addSkeleton(assets(), "tail");
+  import();
+
+  EXPECT_TRUE(knight().skeleton.is_nil());
+  EXPECT_EQ(m_history.undoDepth(), 1u);
+}
+
+TEST_F(RigImportFlowTest, SharingIsAskedAndAddsTheModelNamingTheSkeleton)
+{
+  const auto shared = addSkeleton(assets(), "hip");
+  request();
+  runJobs();
+
+  EXPECT_FALSE(poll().has_value());
+  const auto asked = question();
+  ASSERT_TRUE(asked.has_value());
+  EXPECT_EQ(asked->file, "knight.glb");
+  ASSERT_EQ(asked->skeletons.size(), 1u);
+  EXPECT_EQ(asked->skeletons.front().skeleton, shared);
+  EXPECT_EQ(assets().getByPath(knightPath), nullptr);
+
+  m_flow->answer(asked->id, shared);
+  EXPECT_FALSE(question().has_value());
+  applyReady();
+
+  EXPECT_EQ(knight().skeleton, shared);
+  EXPECT_EQ(assets().getByUUID(animationAssetId(knight().uuid, "skeleton")), nullptr);
+  EXPECT_EQ(clipsForSkeleton(assets(), shared).size(), 1u);
+  EXPECT_EQ(m_history.undoDepth(), 1u);
+}
+
+TEST_F(RigImportFlowTest, KeepingSeparateGivesTheModelItsOwnSkeleton)
+{
+  const auto other = addSkeleton(assets(), "hip");
+  request();
+  runJobs();
+  static_cast<void>(poll());
+  ASSERT_TRUE(question().has_value());
+
+  m_flow->answer(question()->id, std::nullopt);
+  applyReady();
+
+  EXPECT_TRUE(knight().skeleton.is_nil());
+  EXPECT_NE(skeletonForModel(assets(), knight().uuid), std::optional(other));
+  EXPECT_TRUE(clipsForSkeleton(assets(), other).empty());
+}
+
+TEST_F(RigImportFlowTest, SeveralMatchesAreSortedByShownName)
+{
+  const auto first = addSkeleton(assets(), "hip");
+  const auto second = makeSkeletonRecord(addModel(assets(), "assets/models/page.glb"), bones());
+  assets().registerAsset(second);
+  assets().renameAsset(first, "b");
+  assets().renameAsset(second.uuid, "a");
+  request();
+  runJobs();
+  static_cast<void>(poll());
+
+  const auto asked = question();
+  ASSERT_TRUE(asked.has_value());
+  ASSERT_EQ(asked->skeletons.size(), 2u);
+  EXPECT_EQ(asked->skeletons[0].name, "a");
+  EXPECT_EQ(asked->skeletons[1].name, "b");
+
+  m_flow->answer(asked->id, first);
+  applyReady();
+  EXPECT_EQ(knight().skeleton, first);
+}
+
+TEST_F(RigImportFlowTest, QuestionsComeOneAtATime)
+{
+  const auto shared = addSkeleton(assets(), "hip");
+  request();
+  request("assets/models/page.glb");
+  runJobs();
+  static_cast<void>(poll());
+
+  ASSERT_TRUE(question().has_value());
+  EXPECT_EQ(question()->file, "knight.glb");
+  m_flow->answer(question()->id, shared);
+  applyReady();
+
+  ASSERT_TRUE(question().has_value());
+  EXPECT_EQ(question()->file, "page.glb");
+  m_flow->answer(question()->id, std::nullopt);
+  applyReady();
+
+  EXPECT_FALSE(question().has_value());
+  EXPECT_NE(assets().getByPath("assets/models/page.glb"), nullptr);
+}
+
+TEST_F(RigImportFlowTest, AVanishedSkeletonIsAskedAgainOrFallsAway)
+{
+  const auto first = addSkeleton(assets(), "hip");
+  const auto second = makeSkeletonRecord(addModel(assets(), "assets/models/page.glb"), bones());
+  assets().registerAsset(second);
+  request();
+  runJobs();
+  static_cast<void>(poll());
+
+  m_flow->answer(question()->id, first);
+  assets().removeAsset(first);
+  EXPECT_FALSE(poll().has_value());
+  ASSERT_TRUE(question().has_value());
+  ASSERT_EQ(question()->skeletons.size(), 1u);
+
+  assets().removeAsset(second.uuid);
+  EXPECT_FALSE(question().has_value());
+  applyReady();
+
+  EXPECT_TRUE(knight().skeleton.is_nil());
+  EXPECT_TRUE(skeletonForModel(assets(), knight().uuid).has_value());
+}
+
+TEST_F(RigImportFlowTest, AQuestionIsDroppedWithItsProjectItsServerAndANewerImport)
+{
+  addSkeleton(assets(), "hip");
+  request();
+  runJobs();
+  static_cast<void>(poll());
+  m_flow->cancel();
+  EXPECT_FALSE(question().has_value());
+  EXPECT_FALSE(poll().has_value());
+
+  request();
+  runJobs();
+  static_cast<void>(poll());
+  request();
+  EXPECT_FALSE(question().has_value());
+  runJobs();
+  static_cast<void>(poll());
+
+  const auto dropped = poll(false);
+  ASSERT_TRUE(dropped.has_value());
+  EXPECT_TRUE(dropped->plan.ops.empty());
+  EXPECT_FALSE(question().has_value());
+}
+
+TEST_F(RigImportFlowTest, OnlyAModelWithoutASkeletonCanBeImportedAsARig)
+{
+  const auto plain = addModel(assets());
+  const auto obj = addModel(assets(), "assets/models/rock.obj");
+  const auto named = addModel(assets(), "assets/models/page.glb", newUuid());
+
+  EXPECT_TRUE(RigImportFlow::canImportAsRig(assets(), plain));
+  EXPECT_FALSE(RigImportFlow::canImportAsRig(assets(), obj));
+  EXPECT_FALSE(RigImportFlow::canImportAsRig(assets(), named));
+  import();
+  EXPECT_FALSE(RigImportFlow::canImportAsRig(assets(), plain));
+}
+
+TEST_F(RigImportFlowTest, ImportAsRigReadsAStaticFileAsARigAndMayShare)
+{
+  const auto uuid = addModel(assets());
+  m_read->rig->clips.clear();
+  m_flow->requestAsRig(knightPath, knightPath);
+  runJobs();
+  applyReady();
+
+  EXPECT_EQ(m_always, std::vector<bool>{ true });
+  EXPECT_TRUE(skeletonForModel(assets(), uuid).has_value());
+  EXPECT_EQ(m_history.undoDepth(), 1u);
+
+  const auto other = addModel(assets(), "assets/models/page.glb");
+  m_flow->requestAsRig("assets/models/page.glb", "assets/models/page.glb");
+  runJobs();
+  static_cast<void>(poll());
+  ASSERT_TRUE(question().has_value());
+  m_flow->answer(question()->id, question()->skeletons.front().skeleton);
+  applyReady();
+
+  EXPECT_EQ(assets().getByUUID(other)->skeleton, *skeletonForModel(assets(), uuid));
+}
+
+TEST_F(RigImportFlowTest, ImportAsRigChangesNothingForAFileThatCannotGiveOne)
+{
+  addModel(assets());
+  const auto attempt = [this] {
+    m_flow->requestAsRig(knightPath, knightPath);
+    runJobs();
+    return applyReady();
+  };
+
+  m_read->hasMeshes = false;
+  const auto noMesh = attempt();
+  EXPECT_TRUE(noMesh.ops.empty());
+  EXPECT_EQ(noMesh.warnings.size(), 1u);
+
+  m_read.reset();
+  const auto unreadable = attempt();
+  EXPECT_TRUE(unreadable.ops.empty());
+  EXPECT_EQ(unreadable.warnings.size(), 1u);
+
+  m_read = rigged();
+  assets().removeAsset(knight().uuid);
+  const auto removed = attempt();
+  EXPECT_TRUE(removed.ops.empty());
+  EXPECT_EQ(removed.warnings.size(), 1u);
+  EXPECT_TRUE(assets().getAssets().empty());
+}
+
+TEST_F(RigImportFlowTest, ClipsGoOntoASkeleton)
+{
+  const auto skeleton = addSkeleton(assets(), "hip");
+  m_read->hasMeshes = false;
+  m_flow->requestClips(skeleton, "elsewhere/dance.glb");
+  runJobs();
+  const auto plan = applyReady();
+
+  EXPECT_EQ(m_always, std::vector<bool>{ true });
+  EXPECT_TRUE(plan.warnings.empty());
+  EXPECT_EQ(clipsForSkeleton(assets(), skeleton).size(), 1u);
+  EXPECT_EQ(m_history.undoDepth(), 1u);
+}
+
+TEST_F(RigImportFlowTest, ClipsThatMoveMissingBonesAreRefusedByName)
+{
+  const auto skeleton = addSkeleton(assets(), "hip");
+  for (const auto* bone : { "a", "b", "c", "d", "e", "f", "g" })
+  {
+    m_read->rig->clips.front().tracks.push_back({ bone, {}, { glm::vec3(1.0f) }, {} });
+  }
+
+  m_flow->requestClips(skeleton, "elsewhere/dance.glb");
+  runJobs();
+  const auto plan = applyReady();
+
+  EXPECT_TRUE(plan.ops.empty());
+  EXPECT_EQ(plan.warnings, std::vector<std::string>{
+    "Clips from 'dance.glb': The skeleton lacks bones they move: a, b, c, d, e and 2 more." });
+}
+
+TEST_F(RigImportFlowTest, AClipImportWithoutClipsOrASkeletonSaysWhy)
+{
+  const auto skeleton = addSkeleton(assets(), "hip");
+  const auto attempt = [this](const uuids::uuid& target) {
+    m_flow->requestClips(target, "elsewhere/dance.glb");
+    runJobs();
+    return applyReady();
+  };
+
+  const auto vanished = attempt(newUuid());
+  EXPECT_TRUE(vanished.ops.empty());
+  EXPECT_EQ(vanished.warnings.size(), 1u);
+
+  m_read->rig->clips.clear();
+  const auto empty = attempt(skeleton);
+  EXPECT_TRUE(empty.ops.empty());
+  EXPECT_EQ(empty.warnings, std::vector<std::string>{ "Clips from 'dance.glb': It has no animation clips." });
 }

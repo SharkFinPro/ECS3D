@@ -154,6 +154,13 @@ import without a rig.
 
 - **What is imported:** the rig of a file with animations or a skin, as a skeleton and its clips. Any other file gets
   only its model record. A file of clips without a mesh gets the record and a warning.
+- **Sharing is asked** about when a model without a skeleton brings a rig whose bones match skeletons of the project
+  (`bonesMatch`): the model names the one picked and adds only the clips it lacks, or keeps its own. Questions queue,
+  and one whose skeletons are all deleted meanwhile falls away.
+- **"Import as rig"** on a `.glb` or `.gltf` model without a skeleton reads the project's file as a rig, static parts
+  included, then adds or shares as above. A file without a mesh, or one that cannot be read, changes nothing.
+- **"Import clips..."** on a skeleton reads a file that is not copied into the project and adds its clips
+  (`planClipImport`). A file without clips is refused, and so is one whose clips move bones the skeleton lacks.
 - **The model record waits** for the read. A read that fails, or a rig that cannot be converted or planned, still adds
   the model and says why. A change of project folder or a reopened project drops pending reads, and so does a server
   that stops being editable.

@@ -16,6 +16,7 @@ class AssetCreateFlow;
 class AssetRegistry;
 enum class ImportClashChoice;
 class RigImportFlow;
+class SkeletonShareDialog;
 class TerrainCreateFlow;
 struct GeneratedTerrain;
 class GpuAssetCache;
@@ -74,10 +75,11 @@ public:
   // Makes the asset record for an imported file, or reloads the assets when the path already has one.
   void publishImport(const ImportedFile& file);
 
-  // Adds the models whose files have been read. Called every frame, hidden GUI or not.
+  // Adds what has been read of imported files, and asks about a skeleton to share. Called every frame, hidden GUI or
+  // not.
   void pollImports();
 
-  // Drops the models still being read, for a project that is gone.
+  // Drops the imports still pending, for a project that is gone.
   void cancelImports();
 
   void displayMenuItems();
@@ -108,6 +110,10 @@ private:
   std::unique_ptr<AssetCreateFlow> m_flow;
 
   std::unique_ptr<RigImportFlow> m_rigImports;
+  std::unique_ptr<SkeletonShareDialog> m_shareDialog;
+
+  // The tile whose import item was picked, acted on once the grid is drawn.
+  mutable std::optional<uuids::uuid> m_importRequest;
 
   std::unique_ptr<TerrainCreateFlow> m_terrainFlow;
   char m_terrainName[128] = {};
@@ -146,6 +152,11 @@ private:
   // shown is false while the panel is hidden, so that no thumbnail is asked for.
   void displayAsset(const uuids::uuid& uuid, const AssetRecord& record, float cellSize, const std::string& name,
                     bool shown) const;
+
+  // "Import as rig" on a model tile and "Import clips..." on a skeleton tile.
+  void displayImportMenu(const uuids::uuid& uuid, const AssetRecord& record) const;
+
+  void startRequestedImport();
 
   // The search row ("+", search, sort) and the type filter chips above the grid.
   void displaySearchRow();
