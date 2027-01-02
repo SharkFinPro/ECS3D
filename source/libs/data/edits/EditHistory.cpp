@@ -47,20 +47,41 @@ namespace {
   bool isAssetGroup(const std::vector<EditCommand>& entry)
   {
     return std::ranges::all_of(entry, [](const EditCommand& command) {
-      const bool addsOrRemoves = command.kind() == CommandKind::addAsset || command.kind() == CommandKind::removeAsset;
-
       // A terrain is restored or dropped beside its message, which a group has no room for.
-      return addsOrRemoves && !command.terrainToRestore(true) && !command.terrainToRestore(false);
+      const auto type = command.assetType();
+
+      return type && *type != AssetType::Terrain;
     });
+  }
+
+  // The last command on a model, else on a skeleton, else the last one.
+  const EditCommand& namingCommand(const std::vector<EditCommand>& group)
+  {
+    for (const auto type : { AssetType::Model, AssetType::Skeleton })
+    {
+      const auto found = std::find_if(group.rbegin(), group.rend(), [type](const EditCommand& command) {
+        return command.assetType() == type;
+      });
+      if (found != group.rend())
+      {
+        return *found;
+      }
+    }
+
+    return group.back();
   }
 
   std::string describeGroup(const std::vector<EditCommand>& entry, const ObjectManager& objectManager,
                             const AssetRegistry* assetRegistry)
   {
-    // A group of assets is named after the one the user picked, which is recorded last.
-    if (entry.size() == 1 || isAssetGroup(entry))
+    if (entry.size() == 1)
     {
       return entry.back().describeForMenu(objectManager, assetRegistry);
+    }
+
+    if (isAssetGroup(entry))
+    {
+      return namingCommand(entry).describeForMenu(objectManager, assetRegistry);
     }
 
     const auto allOfKind = [&entry](const CommandKind kind) {
@@ -311,7 +332,7 @@ void EditHistory::recordBatch(std::vector<EditCommand> commands)
   if (!allObjectSceneEdits && !isComponentGroup(commands) && !isAssetGroup(commands))
   {
     throw std::invalid_argument("EditHistory::recordBatch: the commands must all be object sceneEdits, all "
-                                "component edits or all asset adds and removes without a terrain");
+                                "component edits or all asset commands other than renames, none on a terrain");
   }
 
   pushUndo(std::move(commands));

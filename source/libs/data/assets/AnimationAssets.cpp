@@ -12,6 +12,7 @@ namespace {
   using json = nlohmann::json;
 
   constexpr std::string_view skeletonRole = "skeleton";
+  constexpr const char* separateKey = "separate";
   constexpr std::size_t uuidLength = 36;
   constexpr std::size_t shownUuidLength = 8;
 
@@ -163,6 +164,20 @@ AssetRecord makeClipRecord(const uuids::uuid& model, const AnimationClip& clip)
 
   return { .uuid = animationAssetId(model, clipRole(clip.name)), .type = AssetType::AnimationClip,
            .path = assetKey(skeleton, clip.name), .body = body.dump() };
+}
+
+void markSeparateClip(AssetRecord& record)
+{
+  json body = json::parse(record.body);
+  body[separateKey] = true;
+  record.body = body.dump();
+}
+
+bool isSeparateClip(const AssetRecord& record)
+{
+  const auto body = json::parse(record.body, nullptr, false);
+
+  return body.is_object() && body.value(separateKey, json(false)) == true;
 }
 
 std::string animationAssetLabel(const AssetType type, const std::string& path)

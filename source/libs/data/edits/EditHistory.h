@@ -112,10 +112,11 @@ public:
   // terrain bytes exceed the byte budget (the entry just recorded is always kept).
   void record(EditCommand command);
 
-  // Groups several commands into one undo/redo entry (a multi-object delete, duplicate or Inspector change, or an
-  // asset removed with others): one Ctrl+Z reverses the whole group. Empty is ignored; one command behaves exactly
+  // Groups several commands into one undo/redo entry (a multi-object delete, duplicate or Inspector change, or
+  // several asset changes): one Ctrl+Z reverses the whole group. Empty is ignored; one command behaves exactly
   // like record(); otherwise the commands must all be componentEdit (each on its own component, sent as one
-  // editComponent each), all addAsset or removeAsset without a terrain (one asset message each) or all have
+  // editComponent each), all addAsset, replaceAsset, removeAsset or setModelSkeleton, none on a terrain (one asset
+  // message each) or all have
   // payloadForm() == PayloadForm::sceneEdit (sent as one batch sceneEdit) with none targeting scene scripts (a batch
   // refuses those ops), or this throws std::invalid_argument. Same maxDepth/redo-clearing semantics as record(),
   // counting entries rather than commands.
@@ -190,8 +191,8 @@ public:
   // Edit menu that names the next action instead of showing a bare "Undo"/"Redo" - see
   // EditCommand::describeForMenu. nullopt when that stack is empty. A grouped entry (recordBatch) is
   // "Delete N Objects"/"Duplicate N Objects" when every command in it shares that kind, "Edit Transform on N Objects"
-  // when every command edits the same component, the last command's label for a group of asset commands, else
-  // "N Edits".
+  // when every command edits the same component, for a group of asset commands the label of its last command on a
+  // model, else on a skeleton, else its last, and otherwise "N Edits".
   [[nodiscard]] std::optional<std::string> nextUndoLabel(const ObjectManager& objectManager,
                                                          const AssetRegistry* assetRegistry = nullptr) const;
   [[nodiscard]] std::optional<std::string> nextRedoLabel(const ObjectManager& objectManager,
