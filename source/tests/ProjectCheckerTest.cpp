@@ -236,12 +236,12 @@ TEST(ProjectChecker, AcceptsTheKeysThatDescribeAScriptField)
   document["assets"]["scenes"][0]["scripts"] = json::array(
     { { { "className", "A" }, { "fields", json::array({ field }) } } });
 
-  EXPECT_FALSE(reports(check(document), "fields[0]", "unknown", true));
+  EXPECT_FALSE(reports(check(document), "", "unknown key"));
 
   field["formerNames"] = json::array({ "m_y" });
   document["assets"]["scenes"][0]["scripts"][0]["fields"] = json::array({ field });
   const auto problems = check(document);
-  EXPECT_TRUE(reports(problems, "fields[0].formerNames", "unknown key", true)) << describe(problems);
+  EXPECT_TRUE(reports(problems, "fields[0].formerNames", "unknown key")) << describe(problems);
 }
 
 TEST(ProjectChecker, ReportsTextThatIsNoUuidInEveryUuidField)
