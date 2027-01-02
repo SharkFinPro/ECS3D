@@ -71,6 +71,7 @@ add_library(${PROJECT_NAME}
   ObjectNameField.h
   NameInput.h
   AddComponentOffer.h
+  AnimatorClipChoices.h
   AudioSourceEdits.h
   HingeJointChoices.h
   AnimationAssetDetails.h

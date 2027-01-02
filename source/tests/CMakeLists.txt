@@ -107,6 +107,7 @@ add_executable(${PROJECT_NAME}
   AnimationPlaybackTest.cpp
   AnimationPoseTest.cpp
   AnimationTimelineTest.cpp
+  AnimatorClipChoicesTest.cpp
   AnimatorBindingsTest.cpp
   AnimatorEditTest.cpp
   AnimatorTest.cpp
@@ -117,6 +118,7 @@ add_executable(${PROJECT_NAME}
   AnimationAssetDetailsTest.cpp
   AnimationAssetsTest.cpp
   RagdollCodecTest.cpp
+  RagdollStarterTest.cpp
   RagdollTest.cpp
   RagdollAssetTest.cpp
   BoneTransformTest.cpp
