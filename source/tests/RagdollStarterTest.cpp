@@ -97,6 +97,75 @@ namespace {
     return model;
   }
 
+  glm::vec3 modelPosition(const std::vector<Bone>& bones, const std::string& name)
+  {
+    const auto skeleton = skeletonOf(bones);
+
+    return modelPose(skeleton).at(static_cast<std::size_t>(skeleton.findBone(name))).translation;
+  }
+
+  // One side of an Unreal-style arm, with its twist bones and fingers.
+  void addUeArm(std::vector<Bone>& bones, const std::string& side, const float sign, const int chest)
+  {
+    const int clavicle = addBone(bones, "clavicle" + side, chest, {sign * 0.04f, 0.12f, 0.0f});
+    const int upperArm = addBone(bones, "upperarm" + side, clavicle, {sign * 0.15f, 0.0f, 0.0f});
+    bones.back().rest.rotation = glm::angleAxis(glm::radians(sign * 35.0f), glm::vec3(0.0f, 0.0f, 1.0f));
+    const int lowerArm = addBone(bones, "lowerarm" + side, upperArm, {0.0f, -0.28f, 0.0f});
+    addBone(bones, "upperarm_twist" + side, upperArm, {0.0f, -0.14f, 0.0f});
+    const int hand = addBone(bones, "hand" + side, lowerArm, {0.0f, -0.26f, 0.0f});
+    addBone(bones, "lowerarm_twist" + side, lowerArm, {0.0f, -0.13f, 0.0f});
+    for (const float x : {-0.03f, -0.01f, 0.01f, 0.03f})
+    {
+      const std::string name = "finger" + std::to_string(bones.size());
+      const int first = addBone(bones, name + "_01" + side, hand, {x, -0.09f, 0.0f});
+      const int second = addBone(bones, name + "_02" + side, first, {0.0f, -0.035f, 0.0f});
+      addBone(bones, name + "_03" + side, second, {0.0f, -0.025f, 0.0f});
+    }
+  }
+
+  void addUeLeg(std::vector<Bone>& bones, const std::string& side, const float sign, const int pelvis)
+  {
+    const int thigh = addBone(bones, "thigh" + side, pelvis, {sign * 0.1f, -0.04f, 0.0f});
+    const int calf = addBone(bones, "calf" + side, thigh, {0.0f, -0.45f, 0.0f});
+    addBone(bones, "thigh_twist" + side, thigh, {0.0f, -0.22f, 0.0f});
+    const int foot = addBone(bones, "foot" + side, calf, {0.0f, -0.43f, 0.0f});
+    addBone(bones, "ball" + side, foot, {0.0f, -0.06f, 0.13f});
+  }
+
+  // A 1.76 m rig whose inverse kinematics bones come last, each on the floor root, a foot or a hand.
+  std::vector<Bone> unrealRig()
+  {
+    std::vector<Bone> bones;
+    const int root = addBone(bones, "root", -1, {});
+    const int pelvis = addBone(bones, "pelvis", root, {0.0f, 1.0f, 0.0f});
+    int spine = pelvis;
+    const float segments[] = {0.05f, 0.06f, 0.07f, 0.07f, 0.13f};
+    for (int i = 0; i < 5; ++i)
+    {
+      spine = addBone(bones, "spine_0" + std::to_string(i + 1), spine, {0.0f, segments[i], 0.0f});
+    }
+    const int neck = addBone(bones, "neck", spine, {0.0f, 0.2f, 0.0f});
+    addBone(bones, "head", neck, {0.0f, 0.18f, 0.0f});
+    addUeArm(bones, "_l", 1.0f, spine);
+    addUeArm(bones, "_r", -1.0f, spine);
+    addUeLeg(bones, "_l", 1.0f, pelvis);
+    addUeLeg(bones, "_r", -1.0f, pelvis);
+
+    const glm::vec3 leftFoot = modelPosition(bones, "foot_l");
+    const glm::vec3 rightFoot = modelPosition(bones, "foot_r");
+    const glm::vec3 leftHand = modelPosition(bones, "hand_l");
+    const glm::vec3 rightHand = modelPosition(bones, "hand_r");
+    const int feet = addBone(bones, "ik_foot_root", root, {});
+    addBone(bones, "ik_foot_l", feet, leftFoot);
+    addBone(bones, "ik_foot_r", feet, rightFoot);
+    const int hands = addBone(bones, "ik_hand_root", root, {});
+    const int gun = addBone(bones, "ik_hand_gun", hands, rightHand);
+    addBone(bones, "ik_hand_l", gun, leftHand - rightHand);
+    addBone(bones, "ik_hand_r", gun, {});
+
+    return bones;
+  }
+
   const RagdollBody* bodyOn(const RagdollDefinition& definition, const std::string& name)
   {
     const auto found = std::ranges::find(definition.bodies, name, &RagdollBody::bone);
@@ -389,6 +458,60 @@ TEST(RagdollStarterTest, FingersDropAndTheHandStays)
   EXPECT_EQ(bodyOn(definition, "left_hand")->shape.kind, RagdollShapeKind::Sphere);
 }
 
+TEST(RagdollStarterTest, AnUnrealStyleRigGetsNoBodyOnItsHelpers)
+{
+  const auto skeleton = skeletonOf(unrealRig());
+  const auto definition = starterRagdoll(skeleton);
+
+  EXPECT_EQ(problemOf(definition), "");
+  const std::vector<std::string> expected{
+    "pelvis", "spine_04", "spine_05", "neck", "head",
+    "clavicle_l", "upperarm_l", "lowerarm_l", "hand_l",
+    "clavicle_r", "upperarm_r", "lowerarm_r", "hand_r",
+    "thigh_l", "calf_l", "foot_l", "ball_l",
+    "thigh_r", "calf_r", "foot_r", "ball_r"
+  };
+  EXPECT_EQ(boneNames(definition), expected);
+  EXPECT_EQ(bindRagdoll(definition, skeleton).links.front().parentBody, -1);
+}
+
+TEST(RagdollStarterTest, ShapesReachTheNextBodyThroughDroppedBones)
+{
+  const auto bones = unrealRig();
+  const auto skeleton = skeletonOf(bones);
+  const auto definition = starterRagdoll(skeleton);
+
+  const auto* pelvis = bodyOn(definition, "pelvis");
+  ASSERT_NE(pelvis, nullptr);
+  ASSERT_EQ(pelvis->shape.kind, RagdollShapeKind::Box);
+  const auto box = place(*pelvis, skeleton);
+  EXPECT_GE(box.center.y + box.halfExtents.y, modelPosition(bones, "spine_04").y);
+
+  const auto* upperArm = bodyOn(definition, "upperarm_l");
+  ASSERT_NE(upperArm, nullptr);
+  ASSERT_EQ(upperArm->shape.kind, RagdollShapeKind::Capsule);
+  const auto capsule = place(*upperArm, skeleton);
+  expectNear(capsule.center + capsule.direction * (capsule.height / 2.0f), modelPosition(bones, "lowerarm_l"), "elbow");
+}
+
+TEST(RagdollStarterTest, ARobotArmKeepsTheLinksBeforeItsJaws)
+{
+  std::vector<Bone> bones;
+  const int base = addBone(bones, "base", -1, {});
+  const int shoulder = addBone(bones, "shoulder", base, {0.0f, 0.2f, 0.0f});
+  const int upper = addBone(bones, "upper", shoulder, {0.0f, 0.5f, 0.0f});
+  const int fore = addBone(bones, "fore", upper, {0.4f, 0.0f, 0.0f});
+  const int wrist = addBone(bones, "wrist", fore, {0.15f, 0.0f, 0.0f});
+  addBone(bones, "leftJaw", wrist, {0.1f, 0.0f, 0.05f});
+  addBone(bones, "rightJaw", wrist, {0.1f, 0.0f, -0.05f});
+  const auto skeleton = skeletonOf(bones);
+  const auto definition = starterRagdoll(skeleton);
+
+  EXPECT_EQ(definition.bodies.size(), bones.size());
+  ASSERT_NE(bodyOn(definition, "wrist"), nullptr);
+  EXPECT_EQ(bodyOn(definition, "wrist")->shape.kind, RagdollShapeKind::Box);
+}
+
 TEST(RagdollStarterTest, AChainKeepsItsBones)
 {
   const auto definition = starterRagdoll(skeletonOf(chain(6, 0.3f)));
@@ -508,6 +631,13 @@ TEST(RagdollStarterTest, EverySkeletonGivesAUsableDefinition)
   for (int i = 0; i < 500; ++i)
   {
     const auto skeleton = skeletonOf(randomBones(random));
-    ASSERT_EQ(problemOf(starterRagdoll(skeleton)), "") << "skeleton " << i;
+    const auto definition = starterRagdoll(skeleton);
+    ASSERT_EQ(problemOf(definition), "") << "skeleton " << i;
+
+    const float lightest = 0.5f * 70.0f / static_cast<float>(definition.bodies.size());
+    for (const auto& body : definition.bodies)
+    {
+      ASSERT_GE(body.mass, lightest * 0.9999f) << "skeleton " << i;
+    }
   }
 }

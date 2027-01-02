@@ -233,6 +233,9 @@ public:
 
   virtual void stop();
 
+  // Whether start() has run with no stop() since, so that writes land in the live values.
+  [[nodiscard]] bool isStarted() const;
+
   [[nodiscard]] virtual nlohmann::json serialize() = 0;
 
   virtual void loadFromJSON(const nlohmann::json& componentData) = 0;
@@ -248,6 +251,8 @@ protected:
   Object* m_owner = nullptr;
 
   bool m_shouldDelete = false;
+
+  bool m_isStarted = false;
 
   std::vector<ComponentVariableBase*> m_variables;
 

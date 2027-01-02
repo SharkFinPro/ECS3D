@@ -39,8 +39,15 @@ void Component::markAsDeleted()
   m_shouldDelete = true;
 }
 
+bool Component::isStarted() const
+{
+  return m_isStarted;
+}
+
 void Component::start()
 {
+  m_isStarted = true;
+
   for (auto* variable : m_variables)
   {
     variable->start();
@@ -49,6 +56,8 @@ void Component::start()
 
 void Component::stop()
 {
+  m_isStarted = false;
+
   for (auto* variable : m_variables)
   {
     variable->stop();

@@ -83,6 +83,7 @@ TEST(AssetDragDropPayloadIdTest,SceneIdIsDistinctFromEveryOtherType)
 
   EXPECT_EQ(assetDragDrop::payloadId(AssetType::Terrain), nullptr);
   EXPECT_EQ(assetDragDrop::payloadId(AssetType::Skeleton), nullptr);
+  EXPECT_EQ(assetDragDrop::payloadId(AssetType::Ragdoll), nullptr);
   EXPECT_EQ(assetDragDrop::payloadId(AssetType::Unknown), nullptr);
 }
 

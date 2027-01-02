@@ -6,6 +6,7 @@
 #include "particles/ParticleEffect.h"
 #include "scenes/SceneManager.h"
 #include <nlohmann/json.hpp>
+#include <algorithm>
 #include <cctype>
 #include <cstddef>
 #include <exception>
@@ -31,12 +32,17 @@ namespace {
     return ParticleEffect{ { layer } }.serialize();
   }
 
-  // A skeleton or clip record with every optional part set.
+  // A skeleton, clip or ragdoll record with every optional part set.
   [[nodiscard]] AssetRecord animationSample(const AssetType type, const uuids::uuid& model)
   {
     if (type == AssetType::Skeleton)
     {
       return makeSkeletonRecord(model, Skeleton::create({ Bone{ .name = "Sample" } }).value());
+    }
+
+    if (type == AssetType::Ragdoll)
+    {
+      return makeRagdollRecord(model, { { RagdollBody{ .bone = "Sample" } } });
     }
 
     const BoneTrack track{ "Sample", { glm::quat(1.0f, 0.0f, 0.0f, 0.0f) }, { glm::vec3(0.0f) }, { 1.0f } };
@@ -103,7 +109,7 @@ namespace {
       {
         AssetRegistry registry;
         json assets = { { list, json::array({ record }) } };
-        if (list == "animationClips")
+        if (list == "animationClips" || list == "ragdolls")
         {
           assets["skeletons"] = samples().at("skeletons");
         }
@@ -285,7 +291,7 @@ void ProjectAssetChecker::checkRecord(const std::string& list, const json& recor
     error(childPath(path, "skeleton"), "not a uuid: " + projectSchema::describe(record.at("skeleton")));
   }
 
-  if (list == "skeletons" || list == "animationClips")
+  if (list == "skeletons" || list == "animationClips" || list == "ragdolls")
   {
     checkAnimationRecord(list, record, path);
   }
@@ -307,16 +313,37 @@ void ProjectAssetChecker::checkAnimationRecord(const std::string& list, const js
     return;
   }
 
-  const AssetRecord loaded{ .uuid = *uuid,
-                            .type = list == "skeletons" ? AssetType::Skeleton : AssetType::AnimationClip,
-                            .path = record.at("name"), .body = record.at("body").dump() };
-  if (const auto problem = animationRecordProblem(m_skeletons, loaded))
+  const auto entry = std::ranges::find_if(projectAssetLists,
+                                           [&list](const ProjectAssetList& held) { return held.key == list; });
+  const AssetRecord loaded{ .uuid = *uuid, .type = entry->type, .path = record.at("name"),
+                            .body = record.at("body").dump() };
+  ParsedAnimationAsset parsed;
+  if (const auto problem = animationRecordProblem(m_skeletons, loaded, &parsed))
   {
     error(path, *problem);
   }
   else if (loaded.type == AssetType::Skeleton)
   {
     m_skeletons.registerAsset(loaded);
+  }
+  else if (parsed.ragdoll)
+  {
+    warnMissingBones(*parsed.ragdoll, path);
+  }
+}
+
+void ProjectAssetChecker::warnMissingBones(const RagdollAsset& ragdoll, const std::string& path)
+{
+  const auto skeleton = m_skeletons.skeleton(ragdoll.skeleton);
+  const auto links = bindRagdoll(ragdoll.ragdoll, skeleton->skeleton).links;
+  const auto bodies = childPath(childPath(path, "body"), "bodies");
+  for (std::size_t i = 0; i < links.size(); ++i)
+  {
+    if (links[i].bone < 0)
+    {
+      m_problems.push_back({ childPath(itemPath(bodies, i), "bone"),
+                             "the skeleton has no bone of this name, so the body is ignored", true });
+    }
   }
 }
 

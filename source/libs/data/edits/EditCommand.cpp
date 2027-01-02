@@ -205,6 +205,7 @@ namespace {
       case AssetType::PhysicsMaterial:
       case AssetType::Skeleton:
       case AssetType::AnimationClip:
+      case AssetType::Ragdoll:
         asset["name"] = path;
         asset["body"] = body;
         break;
@@ -260,7 +261,8 @@ namespace {
       case AssetType::ParticleEffect:
       case AssetType::PhysicsMaterial: name = path; break;
       case AssetType::Skeleton:
-      case AssetType::AnimationClip: name = animationAssetLabel(type, path); break;
+      case AssetType::AnimationClip:
+      case AssetType::Ragdoll: name = animationAssetLabel(type, path); break;
       case AssetType::Script: name = className; break;
       case AssetType::Terrain: name = "Terrain " + std::filesystem::path(path).filename().string().substr(0, 8); break;
       default: name = std::filesystem::path(path).filename().string(); break;

@@ -21,8 +21,10 @@ namespace {
   constexpr double thickestCapsule = 0.06;
   constexpr double boxPadding = 0.04;
   constexpr double halfTurnTolerance = 1e-6;
-  // Of the average share: a solver handles a light body jointed between heavy ones badly.
-  constexpr double lightestShare = 0.5;
+  constexpr double twistLineTolerance = 0.01;
+  constexpr double leadingReach = 0.5;   // of the leading bones' length, to tell them from the body below
+  // Of the mass, the part split evenly: a solver handles a light body jointed between heavy ones badly.
+  constexpr double evenShare = 0.5;
   constexpr float twistLimit = 20.0f;
   constexpr float swingLimit = 45.0f;
 
@@ -31,7 +33,8 @@ namespace {
   struct Rig {
     const std::vector<Bone>& bones;
     std::vector<BoneTransform> model;
-    std::vector<std::vector<std::size_t>> children;
+    std::vector<std::vector<std::size_t>> children;   // without the bones left out
+    std::vector<bool> leftOut;   // helpers that are not a part of the body
     double size = 0.0;   // the largest side of the box around the bone origins, or 0 when there is none to use
   };
 
@@ -60,6 +63,111 @@ namespace {
     return std::max({sides.x, sides.y, sides.z});
   }
 
+  double distanceBetween(const Rig& rig, const std::size_t a, const std::size_t b)
+  {
+    return glm::distance(glm::dvec3(rig.model[a].translation), glm::dvec3(rig.model[b].translation));
+  }
+
+  void linkChildren(Rig& rig)
+  {
+    rig.children.assign(rig.bones.size(), {});
+    for (std::size_t i = 0; i < rig.bones.size(); ++i)
+    {
+      if (const int parent = rig.bones[i].parent; parent >= 0 && !rig.leftOut[i])
+      {
+        rig.children[parent].push_back(i);
+      }
+    }
+  }
+
+  // On its parent, or on an earlier bone outside the subtree.
+  bool sitsOnAnother(const Rig& rig, const std::vector<bool>& inSubtree, const std::size_t bone)
+  {
+    const double reach = shortestSegment * rig.size;
+    if (distanceBetween(rig, bone, static_cast<std::size_t>(rig.bones[bone].parent)) <= reach)
+    {
+      return true;
+    }
+
+    for (std::size_t i = 0; i < bone; ++i)
+    {
+      if (!inSubtree[i] && distanceBetween(rig, bone, i) <= reach)
+      {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  // Every bone of it sits on another, as the targets of inverse kinematics do.
+  bool isCopy(const Rig& rig, const std::size_t top)
+  {
+    std::vector<bool> inSubtree(rig.bones.size());
+    for (std::size_t i = top; i < rig.bones.size(); ++i)
+    {
+      const int parent = rig.bones[i].parent;
+      inSubtree[i] = i == top || (parent >= 0 && inSubtree[parent]);
+      if (inSubtree[i] && !sitsOnAnother(rig, inSubtree, i))
+      {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  void leaveOutCopies(Rig& rig)
+  {
+    for (std::size_t i = 0; i < rig.bones.size(); ++i)
+    {
+      const int parent = rig.bones[i].parent;
+      rig.leftOut[i] = parent >= 0 && (rig.leftOut[parent] || isCopy(rig, i));
+    }
+  }
+
+  // Strictly between the two bones, and close to the line through them.
+  bool liesBetween(const Rig& rig, const std::size_t from, const std::size_t to, const std::size_t bone)
+  {
+    const glm::dvec3 start(rig.model[from].translation);
+    const glm::dvec3 segment = glm::dvec3(rig.model[to].translation) - start;
+    const double length = glm::length(segment);
+    if (!(length > 0.0))
+    {
+      return false;
+    }
+
+    const glm::dvec3 direction = segment / length;
+    const glm::dvec3 offset = glm::dvec3(rig.model[bone].translation) - start;
+    const double along = glm::dot(offset, direction);
+    const double margin = shortestSegment * rig.size;
+
+    return along > margin && along < length - margin &&
+           glm::length(offset - direction * along) <= twistLineTolerance * rig.size;
+  }
+
+  bool isTwistLeaf(const Rig& rig, const std::size_t bone)
+  {
+    const int parent = rig.bones[bone].parent;
+
+    return parent >= 0 && rig.children[bone].empty() &&
+           std::ranges::any_of(rig.children[parent], [&](const std::size_t sibling)
+           {
+             return sibling != bone && liesBetween(rig, static_cast<std::size_t>(parent), sibling, bone);
+           });
+  }
+
+  void leaveOutTwistLeaves(Rig& rig)
+  {
+    for (std::size_t i = 0; i < rig.bones.size(); ++i)
+    {
+      if (!rig.leftOut[i] && isTwistLeaf(rig, i))
+      {
+        rig.leftOut[i] = true;
+      }
+    }
+  }
+
   Rig readRig(const Skeleton& skeleton)
   {
     Rig rig{.bones = skeleton.getBones()};
@@ -74,21 +182,17 @@ namespace {
     resolveModelPose(skeleton, rest, rig.model);
     rig.size = originsSize(rig.model);
 
-    rig.children.resize(rig.bones.size());
-    for (std::size_t i = 0; i < rig.bones.size(); ++i)
+    rig.leftOut.resize(rig.bones.size());
+    // Without a size there is no telling a helper from the body.
+    if (rig.size > 0.0)
     {
-      if (const int parent = rig.bones[i].parent; parent >= 0)
-      {
-        rig.children[parent].push_back(i);
-      }
+      leaveOutCopies(rig);
+      linkChildren(rig);
+      leaveOutTwistLeaves(rig);
+      linkChildren(rig);
     }
 
     return rig;
-  }
-
-  double distanceBetween(const Rig& rig, const std::size_t a, const std::size_t b)
-  {
-    return glm::distance(glm::dvec3(rig.model[a].translation), glm::dvec3(rig.model[b].translation));
   }
 
   double boneLength(const Rig& rig, const std::size_t bone)
@@ -130,6 +234,11 @@ namespace {
     // Children come after their parents, so going backward has them decided first.
     for (std::size_t i = rig.bones.size(); i-- > 0;)
     {
+      if (rig.leftOut[i])
+      {
+        continue;
+      }
+
       const auto reaching = reachingChildren(rig, selection, i).size();
       const double length = boneLength(rig, i);
       selection.kept[i] = reaching >= 2 || (length > 0.0 && length >= minLength);
@@ -139,19 +248,41 @@ namespace {
     return selection;
   }
 
-  // The bones from a root down to its tree's first branch are not a part of the body. A tree without one is a chain.
+  // How far the farthest bone below this one is from it.
+  double reachBelow(const Rig& rig, const std::size_t bone)
+  {
+    std::vector<bool> below(rig.bones.size());
+    below[bone] = true;
+    double farthest = 0.0;
+    for (std::size_t i = bone + 1; i < rig.bones.size(); ++i)
+    {
+      const int parent = rig.bones[i].parent;
+      below[i] = parent >= 0 && below[parent] && !rig.leftOut[i];
+      if (below[i])
+      {
+        farthest = std::max(farthest, distanceBetween(rig, bone, i));
+      }
+    }
+
+    return farthest;
+  }
+
+  // The bones from a root down to its tree's first branch are not a part of the body when what hangs below reaches at
+  // least half as far as they are long. A tree without a branch is a chain.
   void dropLeadingBones(const Rig& rig, Selection& selection, std::size_t bone)
   {
     std::vector<std::size_t> leading;
+    double length = 0.0;
     auto next = reachingChildren(rig, selection, bone);
     while (next.size() == 1)
     {
       leading.push_back(bone);
+      length += distanceBetween(rig, bone, next.front());
       bone = next.front();
       next = reachingChildren(rig, selection, bone);
     }
 
-    if (next.empty())
+    if (next.empty() || reachBelow(rig, bone) < leadingReach * length)
     {
       return;
     }
@@ -206,10 +337,31 @@ namespace {
     };
   }
 
-  RagdollShape capsuleShape(const Rig& rig, const std::size_t bone, const std::size_t child)
+  // The next kept bone down each reaching child, as offsets in this bone's space.
+  std::vector<glm::dvec3> reachedBones(const Rig& rig, const Selection& selection, const std::size_t bone)
+  {
+    const BoneTransform& from = rig.model[bone];
+    const glm::dquat turnBack = glm::conjugate(glm::dquat(from.rotation));
+
+    std::vector<glm::dvec3> offsets;
+    for (auto below : reachingChildren(rig, selection, bone))
+    {
+      // A dropped bone that reaches has exactly one child that does.
+      while (!selection.kept[below])
+      {
+        below = reachingChildren(rig, selection, below).front();
+      }
+
+      const glm::dvec3 offset = glm::dvec3(rig.model[below].translation) - glm::dvec3(from.translation);
+      offsets.push_back(turnBack * offset / static_cast<double>(from.scale));
+    }
+
+    return offsets;
+  }
+
+  RagdollShape capsuleShape(const Rig& rig, const std::size_t bone, const glm::dvec3& end)
   {
     const double scale = rig.model[bone].scale;
-    const glm::dvec3 end(rig.bones[child].rest.translation);
     const double height = glm::length(end);
     const double length = height * scale;
     if (!(length > shortestSegment * rig.size))
@@ -229,14 +381,14 @@ namespace {
     };
   }
 
-  RagdollShape boxShape(const Rig& rig, const std::size_t bone, const std::vector<std::size_t>& children)
+  RagdollShape boxShape(const Rig& rig, const std::size_t bone, const std::vector<glm::dvec3>& ends)
   {
     glm::dvec3 lowest{0.0};
     glm::dvec3 highest{0.0};
-    for (const auto child : children)
+    for (const auto& end : ends)
     {
-      lowest = glm::min(lowest, glm::dvec3(rig.bones[child].rest.translation));
-      highest = glm::max(highest, glm::dvec3(rig.bones[child].rest.translation));
+      lowest = glm::min(lowest, end);
+      highest = glm::max(highest, end);
     }
 
     const double padding = boxPadding * rig.size / rig.model[bone].scale;
@@ -250,13 +402,13 @@ namespace {
 
   RagdollShape boneShape(const Rig& rig, const Selection& selection, const std::size_t bone)
   {
-    const auto children = reachingChildren(rig, selection, bone);
-    if (children.empty())
+    const auto ends = reachedBones(rig, selection, bone);
+    if (ends.empty())
     {
       return sphereShape(rig, bone);
     }
 
-    return children.size() == 1 ? capsuleShape(rig, bone, children.front()) : boxShape(rig, bone, children);
+    return ends.size() == 1 ? capsuleShape(rig, bone, ends.front()) : boxShape(rig, bone, ends);
   }
 
   // Away from the parent bone's origin, in the bone's own space.
@@ -327,17 +479,11 @@ namespace {
     const double total = std::accumulate(volumes.begin(), volumes.end(), 0.0);
     const double average = 1.0 / static_cast<double>(bodies.size());
 
-    std::vector<double> shares;
-    shares.reserve(volumes.size());
-    for (const double volume : volumes)
-    {
-      shares.push_back(std::max(total > 0.0 ? volume / total : average, lightestShare * average));
-    }
-
-    const double raised = std::accumulate(shares.begin(), shares.end(), 0.0);
     for (std::size_t i = 0; i < bodies.size(); ++i)
     {
-      bodies[i].mass = std::max(static_cast<float>(totalMass * shares[i] / raised), RigidBody::minMass);
+      const double byVolume = total > 0.0 && std::isfinite(total) ? volumes[i] / total : average;
+      const double share = evenShare * average + (1.0 - evenShare) * byVolume;
+      bodies[i].mass = std::max(static_cast<float>(totalMass * share), RigidBody::minMass);
     }
   }
 }
