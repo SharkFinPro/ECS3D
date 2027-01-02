@@ -17,7 +17,8 @@ inline void addRemovalPart(std::vector<std::string>& parts, const std::size_t co
   }
 }
 
-// The delete confirmation's line about the skeletons, clips, ragdolls and blend spaces that go with an asset; empty when none do.
+// The delete confirmation's line about the skeletons, clips, ragdolls and blend spaces that go with an asset; empty when
+// none do.
 [[nodiscard]] inline std::string assetRemovalNote(const AssetRegistry& registry, const uuids::uuid& asset)
 {
   const auto removed = assetsRemovedWith(registry, asset);
