@@ -162,6 +162,8 @@ add_library(${PROJECT_NAME}
   ModelImportCheck.h
   ModelMeshWarnings.cpp
   ModelMeshWarnings.h
+  SkeletonShareDialog.cpp
+  SkeletonShareDialog.h
   ProjectErrorList.h
   KeybindDispatcher.cpp
   KeybindDispatcher.h

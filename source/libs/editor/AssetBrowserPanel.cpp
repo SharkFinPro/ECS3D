@@ -11,6 +11,7 @@
 #include "ModelMeshWarnings.h"
 #include "RigImportFlow.h"
 #include "Selection.h"
+#include "SkeletonShareDialog.h"
 #include "TerrainCreateFlow.h"
 #include <AssetImport.h>
 #include <GpuAssetCache.h>
@@ -112,6 +113,7 @@ AssetBrowserPanel::AssetBrowserPanel(const AssetRegistry* assetRegistry, std::sh
     m_assetCache(std::move(assetCache)),
     m_flow(std::make_unique<AssetCreateFlow>()),
     m_rigImports(std::make_unique<RigImportFlow>(rigReading(m_assetCache))),
+    m_shareDialog(std::make_unique<SkeletonShareDialog>()),
     m_terrainFlow(std::make_unique<TerrainCreateFlow>())
 {}
 
@@ -265,6 +267,8 @@ void AssetBrowserPanel::displayGui()
   const ImVec2 origin = ImGui::GetCursorScreenPos();
 
   displayTiles({ origin, columns, tileWidth, cellHeight, gap, available }, shown);
+
+  startRequestedImport();
 
   if (!ImGui::GetDragDropPayload())
   {
@@ -480,6 +484,11 @@ void AssetBrowserPanel::displayAsset(const uuids::uuid& uuid, const AssetRecord&
     }
   }
 
+  if (m_editable)
+  {
+    displayImportMenu(uuid, record);
+  }
+
   // Drag source for every type with a payload id, tagged by type so only the right drop target accepts it. Only
   // when editable: assigning an asset to a component is a mutation, and ImGui::BeginDisabled does not
   // block drag-drop targets, so suppressing the source here is what actually makes those slots read-only.
@@ -496,6 +505,57 @@ void AssetBrowserPanel::displayAsset(const uuids::uuid& uuid, const AssetRecord&
   }
 
   gc::assetCardLabel(name.c_str(), cellSize);
+}
+
+void AssetBrowserPanel::displayImportMenu(const uuids::uuid& uuid, const AssetRecord& record) const
+{
+  constexpr const char* menu = "##assetImportMenu";
+  // Asked only of the tile it concerns: telling whether a model is rigged hashes its uuid.
+  if (!ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByPopup) && !ImGui::IsPopupOpen(menu))
+  {
+    return;
+  }
+
+  const bool clips = record.type == AssetType::Skeleton;
+  if (!clips && !RigImportFlow::canImportAsRig(*m_assetRegistry, uuid))
+  {
+    return;
+  }
+
+  if (ImGui::BeginPopupContextItem(menu))
+  {
+    if (ImGui::MenuItem(clips ? "Import clips..." : "Import as rig"))
+    {
+      m_importRequest = uuid;
+    }
+    ImGui::EndPopup();
+  }
+}
+
+void AssetBrowserPanel::startRequestedImport()
+{
+  const auto uuid = std::exchange(m_importRequest, std::nullopt);
+  const auto* record = uuid ? m_assetRegistry->getByUUID(*uuid) : nullptr;
+  if (!record)
+  {
+    return;
+  }
+
+  if (record->type == AssetType::Skeleton)
+  {
+    if (const auto picked = pickFile({ { "glTF Models", "glb,gltf" } }))
+    {
+      m_rigImports->requestClips(*uuid, pathFromUtf8(picked->c_str()));
+    }
+  }
+  else if (const auto file = resolveAssetPath(m_assetCache->getProjectRoot(), record->path))
+  {
+    m_rigImports->requestAsRig(record->path, *file);
+  }
+  else if (m_onImportWarning)
+  {
+    m_onImportWarning("Model '" + displayName(*record) + "': its path leaves the project folder.");
+  }
 }
 
 void AssetBrowserPanel::displayMenuItems()
@@ -856,6 +916,11 @@ void AssetBrowserPanel::pollImports()
     {
       m_onAssetOps(result->plan.ops);
     }
+  }
+
+  if (const auto answer = m_shareDialog->display(m_rigImports->question(*m_assetRegistry)))
+  {
+    m_rigImports->answer(answer->question, answer->skeleton);
   }
 }
 

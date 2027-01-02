@@ -258,6 +258,12 @@ shows its shape; a .glb or .gltf model over 64 MiB
 - Importing a `.glb` or `.gltf` with animations or a skin also adds its skeleton and animation clips, and one undo
   removes them all. The model appears once the file has been read. Importing it again updates them. Nothing plays a
   clip yet.
+- If its bones match a skeleton the project already has, the editor asks whether to share it. Models that share a
+  skeleton share its clips. Importing such a model again adds only the clips the skeleton lacks; it changes and
+  removes none.
+- Right-click a `.glb` or `.gltf` model without a skeleton and choose Import as rig to give it one, even if the file
+  has no animations. Right-click a skeleton and choose Import clips... to add the clips of another file to it; the
+  file must only move bones the skeleton has.
 - An imported model is checked for holes and inside-out faces. A problem appears in Project Errors and the
   Console, for example "3 open edges: some faces may be missing". The model is still imported; fix it in your
   modeling tool and import it again with Replace. Planes, curtains, leaf cards, domes, terrain sheets and open

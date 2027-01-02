@@ -508,7 +508,8 @@ load leaves the thumbnail and is not retried until one of those.
 
 `AssetBrowserPanel::publishImport` hands a `.glb` or `.gltf` to `RigImportFlow.h`, which reads it on a worker
 (`RigReading.h`). `EditorApp` polls the panel every frame, also with the GUI hidden, and `EditorApp::onAssetOps` sends
-and records each plan as one undo step. What the flow decides is in
+and records each plan as one undo step. The tile menu items "Import as rig" and "Import clips..." use the same flow,
+and `SkeletonShareDialog` shows its question about sharing a skeleton. What the flow decides is in
 [animation.md](animation.md#importing-a-model).
 
 ## Mesh check
