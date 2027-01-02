@@ -175,13 +175,21 @@ public class BridgeFieldMarshallingTests
   [InlineData("[1]")]
   [InlineData("[1,2,3]")]
   [InlineData("[1,\"2\"]")]
-  [InlineData("[null,0]")]
+  [InlineData("[null,\"2\"]")]
   [InlineData("[1e999,0]")]
   [InlineData("{}")]
   public void AVector2RefusesWhatIsNotTwoNumbers(string json)
   {
     Assert.True(Read(typeof(Vector2), "[1,2]", out _));
     Assert.False(Read(typeof(Vector2), json, out _));
+  }
+
+  // null is what a NaN or infinite number is written as.
+  [Fact]
+  public void AVector2WithANullPartKeepsTheLiveOne()
+  {
+    Assert.True(ScriptFieldJson.TryFromText(typeof(Vector2), "[null,3]", out var value, new Vector2(1f, 2f)));
+    Assert.Equal(new Vector2(1f, 3f), value);
   }
 
   private class JsonFields

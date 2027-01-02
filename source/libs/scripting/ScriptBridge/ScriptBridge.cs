@@ -985,7 +985,10 @@ public static class Bridge
         }
     }
 
-    internal static string? MapTypeName(Type t)
+    internal static string? MapTypeName(Type t) => SingleTypeName(t);
+
+    // The kinds a struct member can be.
+    internal static string? SingleTypeName(Type t)
     {
         if (t == typeof(float))
         {

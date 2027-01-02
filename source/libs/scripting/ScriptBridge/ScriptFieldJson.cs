@@ -7,7 +7,8 @@ using System.Text.Json;
 
 namespace ScriptBridge;
 
-// The field kinds that cross to the native side as JSON: a Vector2 as [x, y], an enum as its member name.
+// The field kinds that cross to the native side as JSON: a Vector2 as [x, y], an enum as its member name, and
+// structs (see ScriptFieldComposite).
 internal static class ScriptFieldJson
 {
     // The members in declared order. Empty for a type that is not a supported enum: a [Flags] one holds
@@ -34,15 +35,27 @@ internal static class ScriptFieldJson
             return JsonSerializer.Serialize(Enum.GetName(type, member) ?? member.ToString("D"));
         }
 
-        return "null";
+        return ScriptFieldComposite.IsComposite(type)
+            ? JsonSerializer.Serialize(ScriptFieldComposite.ToNode(type, value))
+            : "null";
     }
 
-    internal static bool TryFromText(Type type, string text, out object? value)
+    // A struct is read over the live value, which keeps what the text leaves out.
+    // With skipped, a part of a struct that does not fit is reported to it and keeps its default.
+    internal static bool TryFromText(Type type, string text, out object? value, object? live = null,
+                                     Action<string>? skipped = null)
     {
         try
         {
             using var document = JsonDocument.Parse(text);
-            return TryFromJson(type, document.RootElement, out value);
+            if (ScriptFieldComposite.IsComposite(type))
+            {
+                return ScriptFieldComposite.TryRead(type, document.RootElement, live, out value, skipped);
+            }
+
+            // Only a vector with a part that is not finite gets past the first: a top-level float is not JSON.
+            return ScriptFieldComposite.TryReadNonFinite(type, document.RootElement, live, out value) ||
+                   TryFromJson(type, document.RootElement, out value);
         }
         catch (JsonException)
         {
@@ -79,7 +92,7 @@ internal static class ScriptFieldJson
         return true;
     }
 
-    private static bool TryReadFloat(JsonElement json, out float number)
+    internal static bool TryReadFloat(JsonElement json, out float number)
     {
         number = 0;
         return json.ValueKind == JsonValueKind.Number && json.TryGetSingle(out number) && float.IsFinite(number);
