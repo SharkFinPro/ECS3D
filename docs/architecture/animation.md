@@ -8,8 +8,9 @@ rigged test models, and update it in the same change when that behavior moves.
 Skeletal animation is so far data and math in `source/libs/data/animation/`, headless, the
 [asset records](#asset-records) that hold skeletons and clips, the [`Animator`](#animator) component and
 [ragdoll definitions](#ragdolls).
-[Importing a model](#importing-a-model) makes those records. **Nothing in the engine plays a clip yet**, and a model
-is still drawn as one mesh with its node transforms baked into the vertices.
+[Importing a model](#importing-a-model) makes those records. A view [draws](#drawing) a model that has a skeleton as a
+rig, posed by what its `Animator` says ([playing a state in a view](#playing-a-state-in-a-view)); any other model is
+one mesh with its node transforms baked into the vertices. The [server](#server) starts the clips.
 
 | Piece | Home | What it is |
 |-------|------|------------|
@@ -26,6 +27,7 @@ is still drawn as one mesh with its node transforms baked into the vertices.
 | `AnimationSystem` | `../../sim/AnimationSystem.{h,cpp}` | the server's [running](#server) of the Animators |
 | `convertRig`, `rigBoneNames` | `../../render/RigImport.{h,cpp}` | a model file's rig as a skeleton and clips |
 | `AnimationTimeline` | `../../render/AnimationTimeline.h` | which state of an object shows at a tick |
+| `RigPlayback`, `ClipBindings`, `matchRigSkeleton` | `../../render/AnimationPose.{h,cpp}` | the pose a rigged model is drawn in |
 
 ## Playback state
 
@@ -70,9 +72,17 @@ method below rewrites the state from the server's current tick and sets `startTi
 
 A view draws transforms a little in the past (`TransformInterpolator::shownTick`), and clips follow the same tick.
 
-- **A state waits for its `startTick`** (`AnimationTimeline`). The first one a view sees shows at once.
-  `Animator::takeArrivedStates` keeps those that arrived between two frames, so that none is missed.
-- There is no tick to follow while the scene is paused or stopped, or before the first delta.
+- **A state waits for its `startTick`** (`AnimationTimeline`). The first one a view sees shows at once, and from
+  several that arrived before it, only the newest counts. `Animator::takeArrivedStates` keeps those between two
+  frames, so that none is missed. One that a resume moved shows with the first tick after the pause instead.
+- **Paused, or before the first delta, the pose holds.** **Stopped, every rig is at rest.** A nil clip, or one the
+  registry lacks, is the rest pose too. A view that joins while the scene is paused has no tick yet and shows the
+  state at its start until the scene runs again, so until then it can differ from a view that was there before.
+- **A pose is built in four steps, in order:** sample the clip, fade and glide, solve, resolve to model space. The two
+  middle ones pass the pose through so far.
+- **A model's bones are matched to the skeleton by name** (`rigBoneNames`), since models that share one may order them
+  differently. A bone the skeleton lacks keeps its own rest on its parent.
+- A pose that is not finite is not taken, since the renderer throws for one.
 
 ## Server
 
@@ -87,7 +97,23 @@ reads only the state and the clip's duration and name, and evaluates no pose.
 - **Finishing:** a clip that does not loop raises one event per `sequence`, which calls `onAnimationFinished` on
   the object's scripts. A clip that is not registered never finishes and does not count as playing.
 - **Clock:** views read the server's tick from state deltas. A running scene's delta is sent even when empty
-  while a clip plays or a fade or glide runs, and for half a second after.
+  while a clip plays or a fade or glide runs, when a state is new, and for half a second after.
+
+## Drawing
+
+`ECS3DRender` draws through `GpuAssetCache`, whose `RigAssetCache` is the rig half, and `RenderSystem`.
+
+- **A model is a rig when it has a skeleton record** (`RiggedModelKinds`). Records come and go at run time, so each
+  model is asked again when the registry changes. A cached object of a model that changed kind keeps drawing, in its
+  last pose, until its replacement is ready, and a file read as the other kind is dropped and read again.
+- **The rig's file is read again** as `vke::readRiggedModelFile` reads it for import, skins cut into rigid parts, and
+  loaded as a `vke::RiggedModel`. The flattened model of `getModel` is still what the inspector, previews and collider
+  builds use. A rig that fails to load draws the placeholder, and is listed as a failed asset while the model is a rig.
+- **One `vke::RiggedObject` and `RigPlayback` per owner.** A swap between models keeps the playback, and the old rig
+  plays on until the new one replaces it.
+- **The time is the app's `AnimationFrame`** (`setAnimationFrame`): stopped, or the tick transforms are shown at.
+- Rigs cannot go into an `ObjectBatch`: each is posed on the renderer's workers and submitted on its own every frame
+  with `renderRiggedObject`, which also serves picking and, with `renderRiggedOutline`, the selection outline.
 
 ## Transforms
 
@@ -176,6 +202,7 @@ A skeleton and a clip are body-carrying assets (`AssetType::Skeleton`, `AssetTyp
   the picked one last, as one undo step ([undo-redo.md](undo-redo.md#grouped-entries)). The registry and the server
   remove only the asset a message names. Clips left without their skeleton are refused, and so dropped, on the next
   load and by a view that takes a snapshot meanwhile.
+- A script's `string` field marked `[AnimationClipReference]` is drawn as a clip slot.
 
 `edits/RigEdits.{h,cpp}` plans what a model file's skeleton and clips change, and applies the plan as one undo step.
 

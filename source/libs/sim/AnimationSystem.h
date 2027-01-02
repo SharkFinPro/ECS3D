@@ -51,7 +51,9 @@ public:
 private:
   std::vector<FinishedAnimation> m_finished;
   std::optional<uint64_t> m_pausedAt;
-  // The last tick on which something animated.
+  // The last tick fixedUpdate ran.
+  std::optional<uint64_t> m_steppedAt;
+  // The last tick on which something animated or a state was new.
   std::optional<uint64_t> m_animatedAt;
   uint64_t m_clockTailTicks = 0;
 };
