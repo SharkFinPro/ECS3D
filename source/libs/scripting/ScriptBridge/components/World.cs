@@ -396,6 +396,18 @@ public static unsafe partial class World
         return false;
     }
 
+    public static bool tryGetAnimator(string uuid, out Animator animator)
+    {
+        if (has(NativeBindings.Animator.has, uuid))
+        {
+            animator = new Animator(uuid);
+            return true;
+        }
+
+        animator = null!;
+        return false;
+    }
+
     // Also reaches the script's own object's PlayerController: pass ScriptBase.EntityId as uuid.
     public static bool tryGetPlayerController(string uuid, out PlayerController playerController)
     {

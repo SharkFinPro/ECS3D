@@ -8,6 +8,7 @@
 #include <objects/components/Animator.h>
 #include <objects/components/Component.h>
 #include <cmath>
+#include <utility>
 
 namespace {
   template<typename Visit>
@@ -61,6 +62,9 @@ AnimationSystem::Changed AnimationSystem::fixedUpdate(const ObjectManager& objec
   m_finished.clear();
   m_clockTailTicks = tickSeconds > 0.0f ? static_cast<uint64_t>(std::llround(clockTailSeconds / tickSeconds)) : 0;
 
+  // A state set since the last step is new, and a view shows it only once the clock reached its start.
+  const uint64_t newSince = std::exchange(m_steppedAt, tick).value_or(tick);
+
   forEachAnimator(objectManager, [&](const uuids::uuid& uuid, const std::shared_ptr<Animator>& animator)
   {
     if (animator->startIfNeeded(tick))
@@ -72,16 +76,29 @@ AnimationSystem::Changed AnimationSystem::fixedUpdate(const ObjectManager& objec
     const auto clip = assetRegistry.animationClip(state.clip);
     if (clip && animator->takeFinished(tick, tickSeconds, clip->clip.duration))
     {
-      m_finished.push_back({ uuid, clip->clip.name });
+      m_finished.push_back({ uuid, clip->clip.name, state.sequence, animator });
     }
 
-    if (isAnimating(state, clip.get(), tick, tickSeconds))
+    if (state.startTick >= newSince || isAnimating(state, clip.get(), tick, tickSeconds))
     {
       m_animatedAt = tick;
     }
   });
 
   return started;
+}
+
+bool AnimationSystem::stillFinished(const ObjectManager& objectManager, const FinishedAnimation& finished)
+{
+  const auto object = objectManager.getObjectByUUID(finished.object);
+  if (!object || objectManager.isMarkedForDeletion(object))
+  {
+    return false;
+  }
+
+  const auto animator = object->getComponent<Animator>(ComponentType::animator);
+
+  return animator && animator == finished.animator.lock() && animator->getState().sequence == finished.sequence;
 }
 
 bool AnimationSystem::needsClock(const uint64_t tick) const
@@ -123,4 +140,5 @@ void AnimationSystem::reset()
   m_finished.clear();
   m_pausedAt.reset();
   m_animatedAt.reset();
+  m_steppedAt.reset();
 }

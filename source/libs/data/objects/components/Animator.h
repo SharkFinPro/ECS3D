@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <vector>
 
 class Object;
@@ -40,6 +41,9 @@ public:
   // The states unpacked since the last take, oldest first, so that a view misses none that arrived between two frames.
   [[nodiscard]] std::vector<AnimationState> takeArrivedStates();
 
+  // The state a start at `tick` gives, from the authored fields.
+  [[nodiscard]] AnimationState startState(std::uint64_t tick) const;
+
   // These rewrite the state from `tick`, the server's current one.
   void resetForStart(std::uint64_t tick);
   void play(const uuids::uuid& clip, float blendSeconds, float startPhase, std::uint64_t tick);
@@ -47,6 +51,11 @@ public:
   void stop(float blendSeconds, std::uint64_t tick);
   void setSpeed(float speed, std::uint64_t tick, float tickSeconds, float duration);
   void setPhase(float phase, float seconds, std::uint64_t tick);
+
+  // The last speed a script asked for and was too small a change to apply, so that its small steps add up. An
+  // applied change, a start or an unpack drops it. Server bookkeeping, neither saved nor sent.
+  void requestSpeed(float speed);
+  [[nodiscard]] std::optional<float> getRequestedSpeed() const;
 
   // Calls resetForStart unless the component has started already; true when it did.
   bool startIfNeeded(std::uint64_t tick);
@@ -88,9 +97,11 @@ private:
   bool m_sequenceRaised = false;
 
   std::vector<AnimationState> m_arrivedStates;
+
   // Server bookkeeping, neither saved nor sent.
   bool m_started = false;
   bool m_finishedTaken = false;
+  std::optional<float> m_requestedSpeed;
 };
 
 // Starts every Animator in the subtrees that has not started, as objects spawned mid-run need before they are sent.

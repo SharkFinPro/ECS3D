@@ -30,6 +30,7 @@
 #include <glm/gtc/quaternion.hpp>
 #include <glm/matrix.hpp>
 #include <Log.h>
+#include <ProfileScope.h>
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -41,6 +42,7 @@
 #include <VulkanEngine/utilities/ParallelRanges.h>
 #include <VulkanEngine/components/camera/Camera.h>
 #include <VulkanEngine/components/assets/objects/RenderObject.h>
+#include <VulkanEngine/components/assets/objects/RiggedObject.h>
 #include <VulkanEngine/components/assets/volume/VolumeSurface.h>
 #include <VulkanEngine/components/lighting/LightingManager.h>
 #include <VulkanEngine/components/lighting/lights/PointLight.h>
@@ -140,6 +142,11 @@ void RenderSystem::setParticleFrame(const ParticleFrameContext& context)
   m_particleFrame = context;
 }
 
+void RenderSystem::setAnimationFrame(const AnimationFrame& frame)
+{
+  m_animationFrame = frame;
+}
+
 void RenderSystem::setLimits(const RenderLimits& limits)
 {
   m_limits = limits;
@@ -194,8 +201,11 @@ std::optional<ParticlePreviewStatus> RenderSystem::isolatedParticleStatus() cons
 namespace {
   // Scene entries a worker prepares at a time.
   constexpr uint32_t preparedEntryGrain = 256;
+  // Posing a rig takes far longer than any other entry.
+  constexpr uint32_t riggedEntryGrain = 16;
 
-  void pushModelState(vke::RenderObject& renderObject, const bool pushesTransform, const Transform& transform,
+  template <typename RenderObject>
+  void pushModelState(RenderObject& renderObject, const bool pushesTransform, const Transform& transform,
                       const ModelRenderer& modelRenderer)
   {
     if (pushesTransform)
@@ -241,7 +251,6 @@ void RenderSystem::prepareModel(const RenderSceneCache::Entry& entry, const Rend
                                 PreparedEntry<vke::RenderObject, vke::ViewMask>& prepared)
 {
   const auto modelRenderer = components.modelRenderer;
-
   if (!modelRenderer || !modelRenderer->getShouldRender() || !modelRenderer->canRender())
   {
     return;
@@ -267,17 +276,23 @@ void RenderSystem::prepareModel(const RenderSceneCache::Entry& entry, const Rend
                                                             modelRenderer->getTextureUUID(),
                                                             modelRenderer->getSpecularMapUUID());
 
-  if (!reusable.renderObject)
+  if (!reusable.renderObject && !reusable.rig)
   {
     prepared.resolvesModel = true;
     return;
   }
 
-  pushModelState(**reusable.renderObject,
-                 reusable.transformPush->needsPush(m_renderScene.transformPushID(entry, components)),
-                 *components.transform,
-                 *modelRenderer);
+  const bool pushesTransform = reusable.transformPush->needsPush(m_renderScene.transformPushID(entry, components));
 
+  if (reusable.rig)
+  {
+    pushRigState(**reusable.rig, reusable.playback, modelRenderer->getModelUUID(), pushesTransform, components,
+                 assetCache);
+    prepared.rig = reusable.rig;
+    return;
+  }
+
+  pushModelState(**reusable.renderObject, pushesTransform, *components.transform, *modelRenderer);
   prepared.renderObject = reusable.renderObject;
   prepared.object = reusable.renderObject->get();
 }
@@ -295,7 +310,10 @@ void RenderSystem::prepareEntries(GpuAssetCache& assetCache, const std::span<con
 
   const auto pool = assetCache.getRenderer()->getAssetManager()->getJobPool();
 
-  vke::parallelRanges(pool.get(), static_cast<uint32_t>(redo.size()), preparedEntryGrain,
+  // Around the ranges, as the workers have no lane to record into.
+  ECS3D_PROFILE_SCOPE("Entry prep");
+
+  vke::parallelRanges(pool.get(), static_cast<uint32_t>(redo.size()), m_drewRigs ? riggedEntryGrain : preparedEntryGrain,
                       [&](const uint32_t begin, const uint32_t end)
   {
     RenderComponents previewStorage;
@@ -322,8 +340,8 @@ void RenderSystem::prepareEntries(GpuAssetCache& assetCache, const std::span<con
 void RenderSystem::listEntriesToRedo(const ObjectManager& objectManager, const GpuAssetCache& assetCache,
                                      const std::span<const uuids::uuid> highlightUUIDs)
 {
-  const EntryInputs inputs{ &assetCache, assetCache.getResetCount(), m_scenePreview.revision(), m_viewer,
-                            m_sceneViewMask };
+  const EntryInputs inputs{ &assetCache, assetCache.getResetCount(), m_scenePreview.revision(),
+                            assetCache.getRigRevision(), m_viewer, m_sceneViewMask };
   // Collected every frame, so that the next one starts from here.
   const bool named = m_entryChanges.collect(objectManager, m_renderScene);
   const bool sameHighlights = std::ranges::equal(m_highlighted, highlightUUIDs);
@@ -385,6 +403,39 @@ void RenderSystem::submitModels(vke::Renderer3D& renderer3D)
   renderer3D.renderObjects(m_retained.tail());
 }
 
+void RenderSystem::submitRigs(vke::Renderer3D& renderer3D)
+{
+  m_drewRigs = !m_rigDraws.empty();
+
+  for (const auto& draw : m_rigDraws)
+  {
+    renderer3D.renderRiggedObject(draw.rig, vke::ObjectSubmission{}.pipelineType, &m_pickSink, draw.views);
+    notePickOwner(draw.rig.get(), draw.owner);
+  }
+}
+
+// The later submission owns an overlap in the outline mask, so selection outlines go last to win over any collider
+// gizmo outline.
+void RenderSystem::outlineSelected(vke::Renderer3D& renderer3D)
+{
+  for (const auto& selected : m_selectionOutlines)
+  {
+    renderer3D.renderOutline(selected, selectionOutlineColor, m_sceneViewMask);
+  }
+  m_selectionOutlines.clear();
+
+  for (const auto& draw : m_rigDraws)
+  {
+    if (draw.highlighted)
+    {
+      renderer3D.renderRiggedOutline(draw.rig, selectionOutlineColor, m_sceneViewMask);
+    }
+  }
+
+  // So that a released rig is not held until the next frame.
+  m_rigDraws.clear();
+}
+
 void RenderSystem::notePickOwners() const
 {
   if (m_pickOwners->requestsInFlight == 0)
@@ -422,34 +473,73 @@ void RenderSystem::advanceAssetLoads(GpuAssetCache& assetCache)
   assetCache.advanceLoads(m_modelsToResolve);
 }
 
+void RenderSystem::addRigDraw(const std::size_t index, const std::shared_ptr<vke::RiggedObject>& rig)
+{
+  const auto& prepared = m_preparedEntries[index];
+
+  m_rigDraws.push_back({ rig, *prepared.views, m_renderScene.entries()[index].uuid, prepared.highlighted });
+}
+
+void RenderSystem::pushRigState(vke::RiggedObject& rig, RigPlayback* playback, const uuids::uuid& rigModel,
+                                const bool pushesTransform, const RenderComponents& components,
+                                GpuAssetCache& assetCache) const
+{
+  pushModelState(rig, pushesTransform, *components.transform, *components.modelRenderer);
+
+  // Without one the rig's kind is outdated, and it keeps the pose it has.
+  if (playback)
+  {
+    assetCache.poseRig(rigModel, rig, *playback, m_animationFrame, components.animator);
+  }
+}
+
+std::shared_ptr<vke::RenderObject> RenderSystem::resolveDrawn(const std::size_t index,
+                                                              const RenderComponents& components,
+                                                              GpuAssetCache& assetCache)
+{
+  const auto& entry = m_renderScene.entries()[index];
+  const auto modelRenderer = components.modelRenderer;
+  const auto drawn = assetCache.getDrawnObject(entry.uuid, modelRenderer->getModelUUID(),
+                                               modelRenderer->getTextureUUID(), modelRenderer->getSpecularMapUUID());
+
+  if (!drawn.renderObject && !drawn.rig)
+  {
+    return nullptr;
+  }
+
+  const bool pushesTransform =
+    assetCache.claimTransformPush(entry.uuid, m_renderScene.transformPushID(entry, components));
+
+  if (drawn.rig)
+  {
+    pushRigState(*drawn.rig, drawn.playback, drawn.rigModel, pushesTransform, components, assetCache);
+    addRigDraw(index, drawn.rig);
+  }
+  else
+  {
+    pushModelState(*drawn.renderObject, pushesTransform, *components.transform, *modelRenderer);
+  }
+
+  return drawn.renderObject;
+}
+
 vke::RenderObject* RenderSystem::resolveModel(const std::size_t index, const RenderComponents& components,
                                               GpuAssetCache& assetCache)
 {
-  const auto& entry = m_renderScene.entries()[index];
   const auto& prepared = m_preparedEntries[index];
+
+  if (prepared.rig)
+  {
+    addRigDraw(index, *prepared.rig);
+    return nullptr;
+  }
 
   if (!prepared.renderObject && !prepared.resolvesModel)
   {
     return nullptr;
   }
 
-  std::shared_ptr<vke::RenderObject> resolved;
-
-  if (!prepared.renderObject)
-  {
-    const auto modelRenderer = components.modelRenderer;
-
-    resolved = assetCache.getRenderObject(entry.uuid, modelRenderer->getModelUUID(),
-                                          modelRenderer->getTextureUUID(), modelRenderer->getSpecularMapUUID());
-
-    if (resolved)
-    {
-      pushModelState(*resolved,
-                     assetCache.claimTransformPush(entry.uuid, m_renderScene.transformPushID(entry, components)),
-                     *components.transform, *modelRenderer);
-    }
-  }
-
+  const auto resolved = prepared.renderObject ? nullptr : resolveDrawn(index, components, assetCache);
   const auto& renderObject = prepared.renderObject ? *prepared.renderObject : resolved;
 
   // The editor's selected objects get a screen-space outline in the selection color, submitted after the loop.
@@ -474,6 +564,7 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
   const auto lightingManager = renderer->getLightingManager();
 
   assetCache.applyPendingReset();
+  assetCache.followRigKinds();
 
   m_selectionOutlines.clear();
   // The render() that drew the last batch has returned.
@@ -735,6 +826,7 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
   gatherEntries(visit);
 
   submitModels(*renderer3D);
+  submitRigs(*renderer3D);
   notePickOwners();
 
   assetCache.trimTerrainSurfaces(m_drawnTerrains);
@@ -746,13 +838,7 @@ void RenderSystem::variableUpdate(const ObjectManager& objectManager, GpuAssetCa
     notePickOwner(draw.surface.get(), draw.objectUUID);
   }
 
-  // The later submission owns an overlap in the outline mask, so selection outlines go last to win over
-  // any collider gizmo outline.
-  for (const auto& selected : m_selectionOutlines)
-  {
-    renderer3D->renderOutline(selected, selectionOutlineColor, m_sceneViewMask);
-  }
-  m_selectionOutlines.clear();
+  outlineSelected(*renderer3D);
 
   for (const auto& draw : m_terrainDraws)
   {
@@ -1009,7 +1095,8 @@ void RenderSystem::requestPick(GpuAssetCache& assetCache, std::function<void(std
     if (result.has_value())
     {
       const void* drawn = result->renderObject ? static_cast<const void*>(result->renderObject.get())
-                                               : static_cast<const void*>(result->volumeSurface.get());
+                          : result->riggedObject ? static_cast<const void*>(result->riggedObject.get())
+                                                 : static_cast<const void*>(result->volumeSurface.get());
 
       if (const auto it = state->owners.find(drawn); it != state->owners.end())
       {

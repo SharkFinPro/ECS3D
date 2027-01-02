@@ -186,6 +186,11 @@ To reach other objects, use `World`:
   start, stop or change it, such as `motion.setSpin(0, 90, 0)` or `motion.setVelocity(Vector3.Zero)`. The object
   carries on from where it is, and its travel starts again from there, so a `BackAndForth` platform changed on
   its way back heads forward again. Stopping the scene restores the saved values.
+- `World.tryGetAnimator(uuid, out Animator animator)` reaches an object's Animator. `animator.play("run")` plays a
+  clip of the model's skeleton by the name it was imported with, and `stop`, `setSpeed` and `setPhase` change what
+  plays.
+  `animator.play("run", 0.2f, animator.getPhase())` keeps the feet in step when changing from a walk. Stopping the
+  scene discards what scripts played.
 
 Log with `Log.trace`, `Log.debug`, `Log.info`, `Log.warn` and `Log.error`. The output appears in the
 editor's Console with a "[server] " prefix.
@@ -201,10 +206,10 @@ private. Supported types are `float`, `int`, `bool`, `string` and `Vector3`. Any
 A script also has the exposed fields of its base classes, private ones included. If a base class and a derived
 class both expose a field of the same name, only the derived class's field is shown and saved.
 
-Put `[PrefabReference]`, `[ModelReference]`, `[TextureReference]`, `[ParticleEffectReference]`, `[AudioReference]`
-or `[PhysicsMaterialReference]` on a `string` field as well and the Inspector draws a slot for that kind of asset
-instead of a text box. Drag a prefab, model, texture, particle effect, sound or physics material from the Assets panel
-onto it. Right-click the slot and choose Clear to empty it. The field still holds the asset's uuid as text.
+Put `[PrefabReference]`, `[ModelReference]`, `[TextureReference]`, `[ParticleEffectReference]`, `[AudioReference]`,
+`[PhysicsMaterialReference]` or `[AnimationClipReference]` on a `string` field as well and the Inspector draws a slot
+for that kind of asset instead of a text box. Drag a prefab, model, texture, particle effect, sound, physics material
+or animation clip from the Assets panel onto it. Right-click the slot and choose Clear to empty it. The field still holds the asset's uuid as text.
 
 Put `[Color]` on a `Vector3` field as well and the Inspector draws a color picker for it instead of three number
 boxes. X, Y and Z are red, green and blue, where 1 is full strength. The boxes show 0 to 255.

@@ -13,6 +13,9 @@
 #include <VulkanEngine/components/assets/objects/Model.h>
 #include <VulkanEngine/components/assets/objects/ModelFile.h>
 #include <VulkanEngine/components/assets/objects/RenderObject.h>
+#include <VulkanEngine/components/assets/objects/RiggedModel.h>
+#include <VulkanEngine/components/assets/objects/RiggedModelFile.h>
+#include <VulkanEngine/components/assets/objects/RiggedObject.h>
 #include <VulkanEngine/components/assets/textures/Texture2D.h>
 #include <VulkanEngine/components/assets/volume/VolumeSource.h>
 #include <VulkanEngine/components/assets/volume/VolumeSurface.h>
@@ -67,7 +70,7 @@ namespace {
 
 GpuAssetCache::GpuAssetCache(std::shared_ptr<vke::VulkanEngine> renderer, const AssetRegistry* assetRegistry)
   : m_renderer(std::move(renderer)), m_assetRegistry(assetRegistry),
-    m_budget(firstLoadBudgetSeconds, steadySeconds)
+    m_budget(firstLoadBudgetSeconds, steadySeconds), m_rigs(m_renderer, assetRegistry, m_budget)
 {
   // Both apps build their cache once from the renderer, and RenderSystem::requestPick is the only pick path.
   m_renderer->getRenderingManager()->getRenderer3D()->getMousePicker()->setPickMode(vke::PickMode::onRequest);
@@ -122,6 +125,45 @@ std::shared_ptr<vke::Model> GpuAssetCache::getModel(const uuids::uuid& uuid)
   });
 }
 
+std::shared_ptr<vke::RiggedModel> GpuAssetCache::getRiggedModel(const uuids::uuid& uuid)
+{
+  const auto record = m_assetRegistry->getByUUIDOfType(uuid, AssetType::Model);
+  if (!record)
+  {
+    return nullptr;
+  }
+
+  return m_rigs.load(uuid, record->path + " (" + uuids::to_string(uuid) + ")", [this, &record] {
+    return RigAssetCache::read(resolveRecordPath(record->path));
+  });
+}
+
+GpuAssetCache::ModelRead GpuAssetCache::readModel(const std::filesystem::path& projectRoot,
+                                                  const std::string& recordPath, const bool rig)
+{
+  ModelRead read{ .asRig = rig };
+
+  try
+  {
+    const auto path = assetFilePath(projectRoot, recordPath);
+
+    if (rig)
+    {
+      read.rig = std::make_shared<vke::RiggedModelFile>(RigAssetCache::read(path));
+    }
+    else
+    {
+      read.model = std::make_shared<vke::ModelFile>(vke::AssetManager::readModelFile(path.c_str()));
+    }
+  }
+  catch (...)
+  {
+    read.failure = std::current_exception();
+  }
+
+  return read;
+}
+
 void GpuAssetCache::requestModelReads(const std::span<const uuids::uuid> modelUUIDs)
 {
   const auto picked = pickModelsToRead(modelUUIDs,
@@ -133,37 +175,77 @@ void GpuAssetCache::requestModelReads(const std::span<const uuids::uuid> modelUU
     return;
   }
 
+  for (const auto& model : picked)
+  {
+    m_requestedModels.insert(model.uuid);
+    requestModelRead(model);
+  }
+}
+
+void GpuAssetCache::requestModelRead(const ModelToRead& model)
+{
+  const bool rig = m_rigs.isRig(model.uuid);
+
+  // getModel or getRiggedModel may have loaded it already.
+  if (rig ? m_rigs.wasLoaded(model.uuid) : m_models.has(model.key))
+  {
+    return;
+  }
+
   const auto pool = m_renderer->getAssetManager()->getJobPool();
   // Half the workers, as the engine's level-of-detail builder takes, so the frame keeps the rest.
   const std::size_t maxReaders = pool ? std::max(pool->workerCount() / 2, 1u) : 1;
 
-  for (const auto& model : picked)
+  // The job has its own copies: it must not touch the cache.
+  m_modelReads.request(model.uuid, model.recordPath + " (" + model.key + ")",
+    [root = m_projectRoot, path = model.recordPath, rig] { return readModel(root, path, rig); },
+    maxReaders,
+    [&pool](auto job) {
+      if (pool)
+      {
+        pool->submit(std::move(job), modelReadPriority);
+      }
+      else
+      {
+        job();
+      }
+    });
+}
+
+void GpuAssetCache::takeModelRead(const uuids::uuid& uuid, const std::string& label, ModelRead read)
+{
+  // The kind changed during the read. Asked for again at once, so that nothing reads the file on this thread.
+  if (!readMatchesKind(read.asRig, m_rigs.isRig(uuid)))
   {
-    m_requestedModels.insert(model.uuid);
-
-    // getModel may have loaded it already.
-    if (m_models.has(model.key))
+    if (const auto record = m_assetRegistry->getByUUIDOfType(uuid, AssetType::Model))
     {
-      continue;
+      requestModelRead({ uuid, uuids::to_string(uuid), record->path });
     }
-
-    // The job has its own copies: it must not touch the cache.
-    m_modelReads.request(model.uuid, model.recordPath + " (" + model.key + ")",
-      [root = m_projectRoot, path = model.recordPath] {
-        return vke::AssetManager::readModelFile(assetFilePath(root, path).c_str());
-      },
-      maxReaders,
-      [&pool](auto job) {
-        if (pool)
-        {
-          pool->submit(std::move(job), modelReadPriority);
-        }
-        else
-        {
-          job();
-        }
-      });
+    return;
   }
+
+  const auto rethrow = [&read] {
+    if (read.failure)
+    {
+      std::rethrow_exception(read.failure);
+    }
+  };
+
+  if (read.asRig)
+  {
+    static_cast<void>(m_rigs.load(uuid, label, [&read, &rethrow] {
+      rethrow();
+      return std::move(*read.rig);
+    }));
+    return;
+  }
+
+  static_cast<void>(m_models.get(uuids::to_string(uuid), label, [this, &read, &rethrow] {
+    return m_budget.run([this, &read, &rethrow] {
+      rethrow();
+      return m_renderer->getAssetManager()->loadModel(std::move(*read.model));
+    });
+  }));
 }
 
 void GpuAssetCache::setSceneCovered(const bool covered)
@@ -185,13 +267,9 @@ void GpuAssetCache::advanceLoads(const std::span<const uuids::uuid> modelUUIDs)
 
   requestModelReads(modelUUIDs);
 
-  const auto assetManager = m_renderer->getAssetManager();
-
   m_modelReads.takeFinished([this] { return m_budget.spent(); },
-    [this, &assetManager](const uuids::uuid& uuid, const std::string& label, const auto& load) {
-      static_cast<void>(m_models.get(uuids::to_string(uuid), label, [this, &assetManager, &load] {
-        return m_budget.run([&assetManager, &load] { return assetManager->loadModel(load()); });
-      }));
+    [this](const uuids::uuid& uuid, const std::string& label, const auto& load) {
+      takeModelRead(uuid, label, load());
     });
 }
 
@@ -237,38 +315,52 @@ std::vector<FailedAsset> GpuAssetCache::failedAssets() const
   auto result = failedAssetList::collect(m_models.failures(), lookup);
   const auto textures = failedAssetList::collect(m_textures.failures(), lookup);
   result.insert(result.end(), textures.begin(), textures.end());
+  const auto rigs = failedAssetList::collect(m_rigs.failures(), lookup);
+  result.insert(result.end(), rigs.begin(), rigs.end());
   failedAssetList::sortByPath(result);
+  // A model can fail both flattened and as a rig.
+  result.erase(std::unique(result.begin(), result.end(),
+                           [](const FailedAsset& a, const FailedAsset& b) { return a.uuid == b.uuid; }),
+               result.end());
 
   return result;
 }
 
-std::optional<GpuAssetCache::GpuRenderAssets> GpuAssetCache::resolveRenderAssets(const uuids::uuid& modelUUID,
-                                                                                 const uuids::uuid& textureUUID,
-                                                                                 const uuids::uuid& specularMapUUID)
+std::optional<GpuAssetCache::Resolution> GpuAssetCache::resolveRenderAssets(const uuids::uuid& modelUUID,
+                                                                            const uuids::uuid& textureUUID,
+                                                                            const uuids::uuid& specularMapUUID)
 {
   if (m_modelReads.isPending(modelUUID) || m_budget.spent())
   {
     return std::nullopt;
   }
 
-  GpuRenderAssets assets;
-  assets.model = getModel(modelUUID);
+  Resolution resolution;
+
+  if (m_rigs.isRig(modelUUID))
+  {
+    resolution.rig = getRiggedModel(modelUUID);
+  }
+  else
+  {
+    resolution.assets.model = getModel(modelUUID);
+  }
 
   if (m_budget.spent())
   {
     return std::nullopt;
   }
 
-  assets.texture = getTexture(textureUUID);
+  resolution.assets.texture = getTexture(textureUUID);
 
   if (m_budget.spent())
   {
     return std::nullopt;
   }
 
-  assets.specularMap = getTexture(specularMapUUID);
+  resolution.assets.specularMap = getTexture(specularMapUUID);
 
-  return assets;
+  return resolution;
 }
 
 std::string GpuAssetCache::describeAsset(const uuids::uuid& uuid, const AssetType type) const
@@ -283,7 +375,7 @@ std::string GpuAssetCache::describeAsset(const uuids::uuid& uuid, const AssetTyp
   return id + " (not in the asset registry)";
 }
 
-void GpuAssetCache::reportMissingAssets(const GpuRenderAssets& resolved, const uuids::uuid& modelUUID,
+void GpuAssetCache::reportMissingAssets(const Resolution& resolved, const uuids::uuid& modelUUID,
                                         const uuids::uuid& textureUUID, const uuids::uuid& specularMapUUID)
 {
   const auto report = [this](const bool missing, const uuids::uuid& uuid, const AssetType type) {
@@ -293,12 +385,12 @@ void GpuAssetCache::reportMissingAssets(const GpuRenderAssets& resolved, const u
     }
   };
 
-  report(!resolved.model, modelUUID, AssetType::Model);
-  report(!resolved.texture, textureUUID, AssetType::Texture);
-  report(!resolved.specularMap, specularMapUUID, AssetType::Texture);
+  report(!resolved.hasModel(), modelUUID, AssetType::Model);
+  report(!resolved.assets.texture, textureUUID, AssetType::Texture);
+  report(!resolved.assets.specularMap, specularMapUUID, AssetType::Texture);
 }
 
-GpuAssetCache::GpuRenderAssets GpuAssetCache::withMissingPlaceholders(const GpuRenderAssets& resolved)
+GpuAssetCache::Resolution GpuAssetCache::withMissingPlaceholders(const Resolution& resolved)
 {
   const auto placeholderModel = m_gizmoModels.get("assets/models/missing_model.glb", [this] {
     return m_renderer->getAssetManager()->loadModel("assets/models/missing_model.glb");
@@ -307,7 +399,12 @@ GpuAssetCache::GpuRenderAssets GpuAssetCache::withMissingPlaceholders(const GpuR
     return m_renderer->getAssetManager()->loadTexture("assets/textures/missing_texture.png");
   });
 
-  return withPlaceholders(resolved, placeholderModel, placeholderTexture);
+  if (resolved.rig)
+  {
+    return { withPlaceholderTextures(resolved.assets, placeholderTexture), resolved.rig };
+  }
+
+  return { withPlaceholders(resolved.assets, placeholderModel, placeholderTexture), nullptr };
 }
 
 bool GpuAssetCache::hasUUIDs(const CachedRenderObject& cached, const uuids::uuid& modelUUID,
@@ -317,66 +414,112 @@ bool GpuAssetCache::hasUUIDs(const CachedRenderObject& cached, const uuids::uuid
          cached.specularMapUUID == specularMapUUID;
 }
 
-std::shared_ptr<vke::RenderObject> GpuAssetCache::storeRenderObject(const uuids::uuid& ownerUUID,
-                                                                    const std::array<uuids::uuid, 3>& uuids,
-                                                                    const GpuRenderAssets& drawn,
-                                                                    const GpuRenderAssets& resolved)
+GpuAssetCache::DrawnObject GpuAssetCache::keptObject(const std::pair<const uuids::uuid, CachedRenderObject>* found)
+{
+  return found ? drawnOf(found->second) : DrawnObject{};
+}
+
+GpuAssetCache::DrawnObject GpuAssetCache::drawnOf(const CachedRenderObject& cached)
+{
+  return { cached.renderObject, cached.rig, cached.rig && !cached.outdated ? cached.playback.get() : nullptr,
+           cached.modelUUID };
+}
+
+void GpuAssetCache::releaseObject(CachedRenderObject& cached)
 {
   const auto assetManager = m_renderer->getAssetManager();
-  auto renderObject = m_budget.run([&assetManager, &drawn] {
-    return assetManager->loadRenderObject(drawn.texture, drawn.specularMap, drawn.model);
+
+  assetManager->release(std::move(cached.renderObject));
+  assetManager->release(std::move(cached.rig));
+}
+
+GpuAssetCache::DrawnObject GpuAssetCache::storeRenderObject(const uuids::uuid& ownerUUID,
+                                                            const std::array<uuids::uuid, 3>& uuids,
+                                                            const Resolution& drawn, const Resolution& resolved)
+{
+  const auto assetManager = m_renderer->getAssetManager();
+
+  CachedRenderObject next{ .modelUUID = uuids[0], .textureUUID = uuids[1], .specularMapUUID = uuids[2],
+                           .usedPlaceholder = !resolved.complete(), .resolved = resolved };
+
+  m_budget.run([&assetManager, &drawn, &next] {
+    const auto& [model, texture, specularMap] = drawn.assets;
+
+    if (drawn.rig)
+    {
+      next.rig = assetManager->loadRiggedObject(texture, specularMap, drawn.rig);
+    }
+    else
+    {
+      next.renderObject = assetManager->loadRenderObject(texture, specularMap, model);
+    }
   });
 
   if (const auto it = m_renderObjects.find(ownerUUID); it != m_renderObjects.end())
   {
-    assetManager->release(std::move(it->second.renderObject));
+    next.playback = std::move(it->second.playback);
+    releaseObject(it->second);
   }
 
-  m_renderObjects[ownerUUID] = { renderObject, uuids[0], uuids[1], uuids[2], !resolved.complete(), resolved };
+  if (next.rig && !next.playback)
+  {
+    next.playback = std::make_unique<RigPlayback>();
+  }
+
+  auto& stored = m_renderObjects[ownerUUID];
+  stored = std::move(next);
   m_lastFound = nullptr;
 
-  return renderObject;
+  return drawnOf(stored);
 }
 
-std::shared_ptr<vke::RenderObject> GpuAssetCache::getRenderObject(const uuids::uuid& ownerUUID,
-                                                                 const uuids::uuid& modelUUID,
-                                                                 const uuids::uuid& textureUUID,
-                                                                 const uuids::uuid& specularMapUUID)
+bool GpuAssetCache::resolvesAsBefore(const CachedRenderObject& cached, const Resolution& resolution)
+{
+  return cached.resolved.rig == resolution.rig &&
+         canReuseAfterResolving(true, cached.resolved.assets, resolution.assets);
+}
+
+GpuAssetCache::DrawnObject GpuAssetCache::getDrawnObject(const uuids::uuid& ownerUUID,
+                                                         const uuids::uuid& modelUUID,
+                                                         const uuids::uuid& textureUUID,
+                                                         const uuids::uuid& specularMapUUID)
 {
   const auto it = m_renderObjects.find(ownerUUID);
-  const bool sameUUIDs = it != m_renderObjects.end() &&
-                         hasUUIDs(it->second, modelUUID, textureUUID, specularMapUUID);
+  const bool current = it != m_renderObjects.end() && !it->second.outdated &&
+                       hasUUIDs(it->second, modelUUID, textureUUID, specularMapUUID);
 
   // claimTransformPush asks about this owner next; elements of the map stay where they are until erased.
   m_lastFound = it != m_renderObjects.end() ? &*it : nullptr;
 
-  if (canReuseWithoutResolving(sameUUIDs, sameUUIDs && it->second.usedPlaceholder))
+  const auto kept = keptObject(m_lastFound);
+
+  if (canReuseWithoutResolving(current, current && it->second.usedPlaceholder))
   {
-    return it->second.renderObject;
+    return kept;
   }
 
-  const auto assets = resolveRenderAssets(modelUUID, textureUUID, specularMapUUID);
-  if (!assets)
+  const auto resolution = resolveRenderAssets(modelUUID, textureUUID, specularMapUUID);
+  if (!resolution)
   {
     // Left for a later frame: the owner keeps the look it has, if any.
     m_loadsDeferred = true;
-    return it == m_renderObjects.end() ? nullptr : it->second.renderObject;
+    return kept;
   }
 
-  if (sameUUIDs && canReuseAfterResolving(sameUUIDs, it->second.resolved, *assets))
+  if (current && resolvesAsBefore(it->second, *resolution))
   {
-    return it->second.renderObject;
+    return kept;
   }
 
-  reportMissingAssets(*assets, modelUUID, textureUUID, specularMapUUID);
+  reportMissingAssets(*resolution, modelUUID, textureUUID, specularMapUUID);
 
-  const auto drawn = withMissingPlaceholders(*assets);
+  const auto drawn = withMissingPlaceholders(*resolution);
   if (!drawn.complete())
   {
-    return nullptr;
+    return {};
   }
 
-  return storeRenderObject(ownerUUID, { modelUUID, textureUUID, specularMapUUID }, drawn, *assets);
+  return storeRenderObject(ownerUUID, { modelUUID, textureUUID, specularMapUUID }, drawn, *resolution);
 }
 
 GpuAssetCache::ReusableRenderObject GpuAssetCache::findReusableRenderObject(const uuids::uuid& ownerUUID,
@@ -385,15 +528,68 @@ GpuAssetCache::ReusableRenderObject GpuAssetCache::findReusableRenderObject(cons
                                                                            const uuids::uuid& specularMapUUID)
 {
   const auto it = m_renderObjects.find(ownerUUID);
-  const bool sameUUIDs = it != m_renderObjects.end() &&
-                         hasUUIDs(it->second, modelUUID, textureUUID, specularMapUUID);
+  const bool current = it != m_renderObjects.end() && !it->second.outdated &&
+                       hasUUIDs(it->second, modelUUID, textureUUID, specularMapUUID);
 
-  if (!canReuseWithoutResolving(sameUUIDs, sameUUIDs && it->second.usedPlaceholder))
+  if (!canReuseWithoutResolving(current, current && it->second.usedPlaceholder))
   {
     return {};
   }
 
-  return { &it->second.renderObject, &it->second.transformPush };
+  auto& cached = it->second;
+
+  if (cached.rig)
+  {
+    return { .rig = &cached.rig, .playback = cached.playback.get(), .transformPush = &cached.transformPush };
+  }
+
+  return { .renderObject = &cached.renderObject, .transformPush = &cached.transformPush };
+}
+
+void GpuAssetCache::followRigKinds()
+{
+  const auto changed = m_rigs.followRegistry();
+  if (changed.empty())
+  {
+    return;
+  }
+
+  const std::unordered_set<uuids::uuid> models(changed.begin(), changed.end());
+  bool flipped = false;
+
+  for (auto& [owner, cached] : m_renderObjects)
+  {
+    if (!models.contains(cached.modelUUID))
+    {
+      continue;
+    }
+
+    const bool outdated = isOutdatedKind(cached.rig != nullptr, m_rigs.isRig(cached.modelUUID));
+    flipped = flipped || outdated != cached.outdated;
+    cached.outdated = outdated;
+  }
+
+  // So that the file of the other kind is read in the background too.
+  for (const auto& model : changed)
+  {
+    m_requestedModels.erase(model);
+  }
+
+  if (flipped)
+  {
+    ++m_rigRevision;
+  }
+}
+
+std::uint64_t GpuAssetCache::getRigRevision() const
+{
+  return m_rigRevision;
+}
+
+void GpuAssetCache::poseRig(const uuids::uuid& modelUUID, vke::RiggedObject& rig, RigPlayback& playback,
+                            const AnimationFrame& frame, Animator* animator)
+{
+  m_rigs.pose(modelUUID, rig, playback, frame, animator);
 }
 
 bool GpuAssetCache::claimTransformPush(const uuids::uuid& ownerUUID, const uint64_t worldUpdateID)
@@ -1050,7 +1246,7 @@ void GpuAssetCache::applyPendingReset()
 
   for (auto& entry : m_renderObjects)
   {
-    assetManager->release(std::move(entry.second.renderObject));
+    releaseObject(entry.second);
   }
   m_lastFound = nullptr;
   m_renderObjects.clear();
@@ -1070,6 +1266,7 @@ void GpuAssetCache::applyPendingReset()
   m_textures.drain([&assetManager](std::shared_ptr<vke::Texture2D> texture) {
     assetManager->release(std::move(texture));
   });
+  m_rigs.clear();
 }
 
 std::uint64_t GpuAssetCache::getResetCount() const

@@ -380,7 +380,7 @@ that same function, so the UI and the server agree. Renaming to the current name
 skeleton that is neither nil nor a skeleton record. **Delete succeeds and references
 dangle** — `removeAsset` drops the record; `GpuAssetCache`/`AssetRegistry` lookups already null-tolerate a
 missing uuid so referencing slots just show "None" in the inspector and the viewport draws the missing-asset
-placeholder (a magenta and black checker; see `GpuAssetCache::getRenderObject`). The editor warns before
+placeholder (a magenta and black checker; see `GpuAssetCache::getDrawnObject`). The editor warns before
 deleting by scanning its replicated scenes + prefab bodies for the uuid ("referenced by N objects", `editor/AssetReferences.{h,cpp}`, headless); no server-side refusal or
 cascade exists (a known gap, not yet scheduled). The skeletons and clips that go with a model or skeleton are one
 `removeAsset` each from the editor ([animation.md](animation.md#asset-records)). A Scene record is regenerated from the `SceneManager` on every

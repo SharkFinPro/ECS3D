@@ -12,10 +12,10 @@ Related design notes: [camera-and-input.md](../../../docs/architecture/camera-an
   and the test suite links it. Logic worth testing goes there or in a headless header (`Billboard.h`,
   `CapsuleGizmo.h`, `ModelThumbnail.h`, `ThumbnailDecoder.h`, `HullGizmoMesh.h`, `MeshGizmoCache.h`, `SharedAssetLoads.h`, `MissingAssetFallback.h`, `GridVisibility.h`,
   `LightGizmoVisibility.h`, `LightPlacement.h`, `ModelPreload.h`, `ScenePreviewOverlay.h`, `OutlineColors.h`, `InputView.h`, `InputFocus.h`, `CursorLock.h`, `KeyEventLog.h`, `ProfilerChartLayout.h`,
-  `StatsOverlay.h`, `RendererTimings.h`, `RenderComponents.h`, `RenderSceneCache.h`, `ModelSurface.h`, `PlayerViews.h`, `LiveObjectTracker.h`, `TransformPushGate.h`, `TerrainSurfaceSampling.h`, `TerrainPaletteBinding.h`, `TerrainSurfacePlan.h`, `TerrainSurfaceFeed.h`, `TerrainShadowVotes.h`, `TerrainSideVotes.h`, `TerrainVolumeSource.h`, `ParticlePlayback.h`, `ParticleDescription.h`, `OrbitCamera.h`, `ModelFraming.h`, `ThumbnailWorker.h`, `ThumbnailAtlas.h`, `AtlasPageWriter.h`, `ContentHash.h`, `TextureThumbnail.h`, `ThumbnailStore.h`, `TextureThumbnails.h`, `TexturePreview.h`, `CameraCut.h`, `PostProcessingConversion.h`, `PostProcessingBlend.h`, `SkyConversion.h`, `FogConversion.h`, `RenderLimits.h`, `SceneLoading.h`, `AssetLoadStatus.h`, `FrameBudget.h`, `HiddenSceneWalks.h`, `BackgroundReads.h`, `SubmissionBatch.h`, `RetainedSubmissions.h`, `EntryChanges.h`, `RigImport.h`, `AnimationTimeline.h`, `RiggedModelKinds.h`) that the test suite builds without Vulkan.
+  `StatsOverlay.h`, `RendererTimings.h`, `RenderComponents.h`, `RenderSceneCache.h`, `ModelSurface.h`, `PlayerViews.h`, `LiveObjectTracker.h`, `TransformPushGate.h`, `TerrainSurfaceSampling.h`, `TerrainPaletteBinding.h`, `TerrainSurfacePlan.h`, `TerrainSurfaceFeed.h`, `TerrainShadowVotes.h`, `TerrainSideVotes.h`, `TerrainVolumeSource.h`, `ParticlePlayback.h`, `ParticleDescription.h`, `OrbitCamera.h`, `ModelFraming.h`, `ThumbnailWorker.h`, `ThumbnailAtlas.h`, `AtlasPageWriter.h`, `ContentHash.h`, `TextureThumbnail.h`, `ThumbnailStore.h`, `TextureThumbnails.h`, `TexturePreview.h`, `CameraCut.h`, `PostProcessingConversion.h`, `PostProcessingBlend.h`, `SkyConversion.h`, `FogConversion.h`, `RenderLimits.h`, `SceneLoading.h`, `AssetLoadStatus.h`, `FrameBudget.h`, `HiddenSceneWalks.h`, `BackgroundReads.h`, `SubmissionBatch.h`, `RetainedSubmissions.h`, `EntryChanges.h`, `RigImport.h`, `AnimationTimeline.h`, `RiggedModelKinds.h`, `AnimationPose.h`) that the test suite builds without Vulkan.
 - The engine's loaders throw rather than return null. `GpuAssetCache` loads through `SharedAssetLoads.h`, which logs a
   failed load once and remembers it, so `getModel` and `getTexture` return null instead, and every caller tolerates
-  that. `getRenderObject` alone substitutes the magenta and black `missing_model.glb` and `missing_texture.png`
+  that. `getDrawnObject` alone substitutes the magenta and black `missing_model.glb` and `missing_texture.png`
   (built-in files, never registered in a project), so a missing asset is visible rather than invisible.
 - Model uploads, textures, model render objects and terrain palettes charge `GpuAssetCache`'s `FrameBudget` through
   `run` (never nested) and wait for a later frame once it is spent. Gizmos, placeholders, terrain surfaces and
@@ -35,8 +35,11 @@ Related design notes: [camera-and-input.md](../../../docs/architecture/camera-an
   entry, or keep the entry unsettled (`EntryRedoList::settle`); otherwise static objects keep their old look. A kept
   render object pointer borrows the asset cache's entry: whatever replaces or drops one must redo the entries holding
   it before the pointer is read again.
+- An entry drawn as a rig never settles (`entryNeedsVisit`): its pose changes with the shown tick, with no component
+  changing, and it is submitted apart from the batch.
 - `RenderSystem::prepareEntry` runs on the renderer's job pool, many scene entries at once. It reads the scene and
   writes only its `PreparedEntry` and what its uuid owns: the cached render object, that object's `TransformPushGate`,
+  for a rig its `RigPlayback` and `Animator`,
   and the owner of the uuid's preview components (`applyPreview` calls `setOwner`). Entries repeating a uuid
   (`RenderSceneCache::repeatedUuids`) run after the workers and take no cached render object there. Loading,
   submitting and any other shared write stay in `variableUpdate`, on the calling thread.

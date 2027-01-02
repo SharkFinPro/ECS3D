@@ -1,15 +1,20 @@
 #include "ScriptSystemTestFixtures.h"
 #include "ComponentRegistry.h"
+#include "assets/AnimationAssets.h"
+#include "assets/AssetRegistry.h"
 
+#include "bindings/AnimatorBindings.h"
 #include "bindings/LightRendererBindings.h"
 #include "bindings/TransformBindings.h"
 #include "bindings/WorldBindings.h"
+#include "objects/components/Animator.h"
 #include "objects/components/LightRenderer.h"
 #include "objects/components/Transform.h"
 #include "scenes/SceneAsset.h"
 
 #include <Log.h>
 #include <RingBufferSink.h>
+#include <glm/vec3.hpp>
 #include <algorithm>
 #include <cmath>
 #include <optional>
@@ -111,6 +116,41 @@ namespace {
       return nullptr;
     }
   };
+
+  TEST_F(ScenePreviewTest, LeavesAnAnimatorAloneAsTheSceneIsNotRunning)
+  {
+    const auto animator = std::make_shared<Animator>();
+    AssetRegistry registry;
+    const auto model = uuids::uuid::from_string("88888888-8888-8888-8888-888888888888").value();
+    registry.registerAsset({ .uuid = model, .type = AssetType::Model, .path = "models/knight.glb" });
+    const BoneTrack track{ "hip", {}, { glm::vec3(1.0f) }, {} };
+    const auto clip = makeClipRecord(model, { .name = "walk", .duration = 1.0f, .tracks = { track } });
+    registry.registerAsset(makeSkeletonRecord(model, Skeleton::create({ Bone{ .name = "hip" } }).value()));
+    registry.registerAsset(clip);
+    animator->setClip(clip.uuid);
+    animator->setSpeed(-2.0f);
+    animator->setLoop(false);
+    sun->addComponent(animator);
+    state.previewHook = [this, &registry](const std::string&, const std::string&, float&)
+    {
+      const auto previous = BindingContext::getAssetRegistry();
+      BindingContext::setAssetRegistry(&registry);
+      const auto bindings = AnimatorBindingsProvider::getBindings();
+      bindings.setSpeed(id(sun).c_str(), 3.0f);
+      EXPECT_EQ(bindings.getSpeed(id(sun).c_str()), -2.0f);
+      EXPECT_STREQ(bindings.getClipName(id(sun).c_str()), "walk");
+      EXPECT_EQ(bindings.getPhase(id(sun).c_str()), 1.0f);
+      EXPECT_FALSE(bindings.isFinished(id(sun).c_str()));
+      BindingContext::setAssetRegistry(previous);
+
+      return true;
+    };
+
+    const auto result = preview();
+
+    ASSERT_TRUE(result.has_value());
+    EXPECT_TRUE(result->changes.empty());
+  }
 
   TEST_F(ScenePreviewTest, ReportsWhatTheScriptChangedAndLeavesTheSceneAsAuthored)
   {
