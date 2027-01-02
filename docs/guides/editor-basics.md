@@ -291,6 +291,8 @@ shows its shape; a .glb or .gltf model over 64 MiB
   skeleton deletes its clips. The confirmation says so, and one Edit > Undo restores them all.
 - A selected model is shown live in the Inspector, on its own and without its textures. Drag with the left mouse
   button to orbit, scroll to zoom and double-click to reset the view.
+- A selected skeleton shows its bone tree, and a selected animation clip its length, sample rate and how many bones it
+  has keys for. Hovering either tile shows its size.
 - An object whose model or texture is missing, for example after its asset was deleted, draws as a magenta and black
   checker. Undoing the delete or picking another asset brings the real one back.
 
