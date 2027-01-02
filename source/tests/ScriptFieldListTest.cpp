@@ -30,7 +30,8 @@ namespace {
   {
     const nlohmann::json element = { { "type", "struct" } };
     const nlohmann::json last = { { "size", nullptr }, { "at", { nullptr, 2.0 } }, { "name", "a" } };
-    nlohmann::json list = { last };
+    // Braces around one value would copy it instead of making an array.
+    auto list = nlohmann::json::array({ last });
 
     ASSERT_TRUE(applyScriptListAction(list, element, { ScriptListAction::Kind::add }));
 
