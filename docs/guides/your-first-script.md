@@ -201,8 +201,8 @@ handle with `cancel()`. They count fixed ticks, so they freeze while the scene i
 ## Exposing fields to the editor
 
 Mark a field with `[ExposeToEditor("Label")]` and it becomes editable in the Inspector. The field can be
-private. Supported types are `float`, `int`, `bool`, `string`, `Vector2`, `Vector3` and your own enums. Any other
-type is ignored, a `[Flags]` enum and an enum with no members included.
+private. Supported types are `float`, `int`, `bool`, `string`, `Vector2`, `Vector3` and your own enums, and small
+structs of those (see below). Any other type is ignored, a `[Flags]` enum and an enum with no members included.
 
 An enum field draws as a list of its member names, and the name is what is saved. Reordering the members keeps
 saved values. If you rename or remove the saved member, the field takes its default and the server logs a warning.
@@ -254,6 +254,12 @@ public class Door : ScriptBase
     }
 }
 ```
+
+### Structs
+
+A struct or class marked `[System.Serializable]` can be exposed too. Its public fields of a supported type are saved
+with the scene and restored, and a script changes them in code. The Inspector shows it as one line that cannot be
+edited. A class also needs a parameterless constructor, and a struct cannot hold another struct.
 
 More attributes describe how the Inspector shows a field:
 

@@ -1,12 +1,14 @@
 #include "ScriptFieldEdit.h"
 
 #include <PrintableText.h>
+#include <ScriptObjectReferences.h>
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <optional>
 
 namespace {
   bool isVectorValue(const nlohmann::json& value, const std::size_t size)
@@ -39,6 +41,141 @@ namespace {
 
     return wide >= static_cast<std::int64_t>(std::numeric_limits<int>::min())
         && wide <= static_cast<std::int64_t>(std::numeric_limits<int>::max());
+  }
+}
+
+namespace {
+  // Empty for a tag no value can match.
+  std::optional<bool> matchesTag(const std::string& tag, const nlohmann::json& value)
+  {
+    if (tag == "float")
+    {
+      return value.is_number();
+    }
+
+    if (tag == "int")
+    {
+      return value.is_number_integer();
+    }
+
+    if (tag == "string" || tag == "enum")
+    {
+      return value.is_string();
+    }
+
+    if (tag == "bool")
+    {
+      return value.is_boolean();
+    }
+
+    if (tag == "vector3")
+    {
+      return isVectorValue(value, 3);
+    }
+
+    return tag == "vector2" ? std::optional(isVectorValue(value, 2)) : std::nullopt;
+  }
+
+  std::string rejectSingleValue(const std::string& name, const std::string& tag, const nlohmann::json& value)
+  {
+    if (tag == "int" && value.is_number_integer() && !fitsInInt(value))
+    {
+      return "field '" + name + "' value is out of range for int";
+    }
+
+    // The bridge keeps what the instance holds in a part that is null.
+    if (tag != "float" && scriptValueIsNonFinite(tag, value))
+    {
+      return {};
+    }
+
+    const auto matches = matchesTag(tag, value);
+    if (!matches)
+    {
+      return "field '" + name + "' has unsupported type " + tag;
+    }
+
+    return *matches ? std::string() : "field '" + name + "' value does not match type " + tag;
+  }
+
+  std::string rejectValue(const std::string& name, const std::string& tag, const nlohmann::json& value,
+                          const nlohmann::json* exposed);
+
+  // Inside a struct such a number does not refuse the rest of the field.
+  std::string rejectNested(const std::string& name, const nlohmann::json& value, const nlohmann::json& exposed)
+  {
+    const auto tag = exposed.at("type").get<std::string>();
+
+    return scriptValueIsNonFinite(tag, value) ? std::string() : rejectValue(name, tag, value, &exposed);
+  }
+
+  // Why the entry is not one for an exposed field of that type.
+  std::string rejectEntry(const nlohmann::json& field, const std::string* cachedType)
+  {
+    if (!field.contains("name") || !field.contains("type") || !field.contains("value")
+        || !field.at("name").is_string() || !field.at("type").is_string())
+    {
+      return "field entry is missing name, type or value";
+    }
+
+    // Both can come from a client and are quoted in the reason.
+    const auto name = printableText(field.at("name").get<std::string>());
+    const auto tag = field.at("type").get<std::string>();
+
+    if (!cachedType)
+    {
+      return "field '" + name + "' is not exposed by the script";
+    }
+
+    if (tag != *cachedType)
+    {
+      return "field '" + name + "' is " + *cachedType + " but the edit says " + printableText(tag);
+    }
+
+    return {};
+  }
+
+  // A member the value leaves out is kept, and one the struct does not have is ignored.
+  std::string rejectStruct(const std::string& name, const nlohmann::json& value, const nlohmann::json& members)
+  {
+    if (!value.is_object())
+    {
+      return "field '" + name + "' value does not match type struct";
+    }
+
+    for (const auto& member : members)
+    {
+      const auto memberName = member.at("name").get<std::string>();
+      const auto found = value.find(memberName);
+      if (found == value.end())
+      {
+        continue;
+      }
+
+      if (auto reason = rejectNested(name + "." + memberName, *found, member); !reason.empty())
+      {
+        return reason;
+      }
+    }
+
+    return {};
+  }
+
+  // `exposed` describes the value as the instance has it, never as the edit claims it.
+  std::string rejectValue(const std::string& name, const std::string& tag, const nlohmann::json& value,
+                          const nlohmann::json* exposed)
+  {
+    if (tag != "struct")
+    {
+      return rejectSingleValue(name, tag, value);
+    }
+
+    if (!exposed || !exposed->contains("fields"))
+    {
+      return "field '" + name + "' has no description of its fields";
+    }
+
+    return rejectStruct(name, value, exposed->at("fields"));
   }
 }
 
@@ -115,70 +252,33 @@ namespace scripting {
     return renamed;
   }
 
-  std::string rejectFieldEdit(const nlohmann::json& field, const std::string* cachedType)
+  std::string rejectFieldEdit(const nlohmann::json& field, const std::string* cachedType,
+                              const nlohmann::json* exposed)
   {
-    if (!field.contains("name") || !field.contains("type") || !field.contains("value")
-        || !field.at("name").is_string() || !field.at("type").is_string())
+    if (auto reason = rejectEntry(field, cachedType); !reason.empty())
     {
-      return "field entry is missing name, type or value";
+      return reason;
     }
 
-    // Both can come from a client and are quoted in the reason.
     const auto name = printableText(field.at("name").get<std::string>());
-    const auto tag = field.at("type").get<std::string>();
 
-    if (!cachedType)
+    return rejectValue(name, *cachedType, field.at("value"), exposed);
+  }
+
+  std::string rejectSavedField(const nlohmann::json& field, const std::string* cachedType)
+  {
+    if (auto reason = rejectEntry(field, cachedType); !reason.empty())
     {
-      return "field '" + name + "' is not exposed by the script";
+      return reason;
     }
 
-    if (tag != *cachedType)
-    {
-      return "field '" + name + "' is " + *cachedType + " but the edit says " + printableText(tag);
-    }
-
+    const auto name = printableText(field.at("name").get<std::string>());
     const auto& value = field.at("value");
-
-    bool matches;
-    if (tag == "float")
+    if (*cachedType == "struct")
     {
-      matches = value.is_number();
-    }
-    else if (tag == "int")
-    {
-      if (value.is_number_integer() && !fitsInInt(value))
-      {
-        return "field '" + name + "' value is out of range for int";
-      }
-
-      matches = value.is_number_integer();
-    }
-    else if (tag == "string" || tag == "enum")
-    {
-      matches = value.is_string();
-    }
-    else if (tag == "bool")
-    {
-      matches = value.is_boolean();
-    }
-    else if (tag == "vector3")
-    {
-      matches = isVectorValue(value, 3);
-    }
-    else if (tag == "vector2")
-    {
-      matches = isVectorValue(value, 2);
-    }
-    else
-    {
-      return "field '" + name + "' has unsupported type " + tag;
+      return value.is_object() ? std::string() : "field '" + name + "' value does not match type struct";
     }
 
-    if (!matches)
-    {
-      return "field '" + name + "' value does not match type " + tag;
-    }
-
-    return {};
+    return rejectSingleValue(name, *cachedType, value);
   }
 }

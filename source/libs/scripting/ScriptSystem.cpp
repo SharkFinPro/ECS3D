@@ -2,6 +2,7 @@
 #include "ScriptDirectories.h"
 #include "ScriptFieldEdit.h"
 #include <RefusalLog.h>
+#include <ScriptObjectReferences.h>
 #include "bindings/BindingContext.h"
 #include "bindings/ScriptFaultBindings.h"
 #include <Log.h>
@@ -1063,7 +1064,7 @@ void ScriptSystem::attach(const Object& object, const std::shared_ptr<Script>& s
   // Cache the instance's exposed fields (name/type) so we can read them back later for snapshots.
   m_fieldCache[key] = parseExposedFields(m_engine->getExposedFields(uuidStr.c_str(), className.c_str()));
 
-  writeFieldsToInstance(uuid, className, script->getFields());
+  writeFieldsToInstance(uuid, className, script->getFields(), nullptr, true);
 }
 
 void ScriptSystem::detach(const uuids::uuid& uuid, const std::string& className)
@@ -1176,7 +1177,7 @@ void ScriptSystem::attachSceneScript(const SceneAsset& scene, const std::shared_
 
   m_fieldCache[key] = parseExposedFields(m_engine->getExposedFields(uuidStr.c_str(), className.c_str()));
 
-  writeFieldsToInstance(uuid, className, script->getFields());
+  writeFieldsToInstance(uuid, className, script->getFields(), nullptr, true);
 }
 
 void ScriptSystem::detachSceneScript(const uuids::uuid& sceneUUID, const std::string& className)
@@ -1249,6 +1250,50 @@ bool ScriptSystem::isSceneScriptAttached(const uuids::uuid& sceneUUID, const std
   return m_attachedSceneScripts.contains(cacheKey(sceneUUID, className));
 }
 
+namespace {
+  // Drops what is not worth saving from a description and those inside it: former names, which the runtime applies
+  // itself, and a label that only repeats the name.
+  void trimDescription(nlohmann::json& description)
+  {
+    description.erase("formerNames");
+
+    const auto displayName = description.find("displayName");
+    if (displayName != description.end() && (*displayName == "" || *displayName == description.value("name", "")))
+    {
+      description.erase("displayName");
+    }
+
+    if (const auto members = description.find("fields"); members != description.end())
+    {
+      for (auto& member : *members)
+      {
+        trimDescription(member);
+      }
+    }
+  }
+}
+
+namespace {
+  std::string rejectionOf(const nlohmann::json& field, const std::string* cachedType,
+                          const nlohmann::json* description, const bool saved)
+  {
+    return saved ? scripting::rejectSavedField(field, cachedType)
+                 : scripting::rejectFieldEdit(field, cachedType, description);
+  }
+
+  struct FieldAddress {
+    const char* uuid;
+    const char* className;
+    const char* fieldName;
+  };
+
+  void writeJsonField(const ScriptRuntime& engine, const bool saved, const FieldAddress& to, const char* json)
+  {
+    const auto write = saved ? &ScriptRuntime::setSavedFieldJson : &ScriptRuntime::setFieldJson;
+    (engine.*write)(to.uuid, to.className, to.fieldName, json);
+  }
+}
+
 std::vector<ScriptSystem::ExposedField> ScriptSystem::parseExposedFields(const std::string& json)
 {
   std::vector<ExposedField> fields;
@@ -1257,14 +1302,7 @@ std::vector<ScriptSystem::ExposedField> ScriptSystem::parseExposedFields(const s
   {
     ExposedField field{ entry.at("name").get<std::string>(), entry.at("type").get<std::string>(), {}, entry };
     field.formerNames = entry.value("formerNames", std::vector<std::string>{});
-    field.description.erase("formerNames");
-
-    // A label that only repeats the name is not worth saving.
-    const auto displayName = entry.find("displayName");
-    if (displayName != entry.end() && (*displayName == "" || *displayName == field.name))
-    {
-      field.description.erase("displayName");
-    }
+    trimDescription(field.description);
 
     fields.push_back(std::move(field));
   }
@@ -1275,7 +1313,8 @@ std::vector<ScriptSystem::ExposedField> ScriptSystem::parseExposedFields(const s
 void ScriptSystem::writeFieldsToInstance(const uuids::uuid& uuid,
                                          const std::string& className,
                                          const nlohmann::json& fields,
-                                         RefusalLog* refusals) const
+                                         RefusalLog* refusals,
+                                         const bool saved) const
 {
   if (!fields.is_array())
   {
@@ -1299,6 +1338,7 @@ void ScriptSystem::writeFieldsToInstance(const uuids::uuid& uuid,
   for (const auto& field : scripting::renameFormerFields(fields, names))
   {
     const std::string* cachedType = nullptr;
+    const nlohmann::json* description = nullptr;
     if (field.contains("name") && field.at("name").is_string())
     {
       const auto editedName = field.at("name").get<std::string>();
@@ -1307,6 +1347,7 @@ void ScriptSystem::writeFieldsToInstance(const uuids::uuid& uuid,
         if (exposed.name == editedName)
         {
           cachedType = &exposed.type;
+          description = &exposed.description;
           break;
         }
       }
@@ -1314,7 +1355,7 @@ void ScriptSystem::writeFieldsToInstance(const uuids::uuid& uuid,
 
     // An editor's field list can be stale, or hostile: a tag that disagrees with what the instance
     // really exposes would otherwise reach a setter and either throw here or fault the script.
-    if (const auto reason = scripting::rejectFieldEdit(field, cachedType); !reason.empty())
+    if (const auto reason = rejectionOf(field, cachedType, description, saved); !reason.empty())
     {
       refuseOrWarn(refusals, LogCategory::script,
                    "Refused a field edit on " + uuidStr + " (" + printableText(className) + "): " + reason);
@@ -1342,7 +1383,7 @@ void ScriptSystem::writeFieldsToInstance(const uuids::uuid& uuid,
       const auto value = field.at("value").get<std::string>();
       m_engine->setFieldString(uuidStr.c_str(), className.c_str(), fieldName, value.c_str());
     }
-    else if (type == "vector3")
+    else if (type == "vector3" && !scriptValueIsNonFinite(type, field.at("value")))
     {
       // Stored as a [x, y, z] JSON array (see readFieldsFromInstance / ScriptEditor).
       const auto& value = field.at("value");
@@ -1355,7 +1396,7 @@ void ScriptSystem::writeFieldsToInstance(const uuids::uuid& uuid,
     else
     {
       const auto json = field.at("value").dump();
-      m_engine->setFieldJson(uuidStr.c_str(), className.c_str(), fieldName, json.c_str());
+      writeJsonField(*m_engine, saved, { uuidStr.c_str(), className.c_str(), fieldName }, json.c_str());
     }
   }
 }

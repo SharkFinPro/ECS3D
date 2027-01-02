@@ -89,6 +89,7 @@ void ScriptEngine::init(const std::string& bridgeDir,
   m_setFieldString = reinterpret_cast<SetFieldStringFn>(resolve("setFieldString"));
   m_setFieldVector3 = reinterpret_cast<SetFieldVector3Fn>(resolve("setFieldVector3"));
   m_setFieldJson = reinterpret_cast<SetFieldStringFn>(resolve("setFieldJson"));
+  m_setSavedFieldJson = reinterpret_cast<SetFieldStringFn>(resolve("setSavedFieldJson"));
 
   registerBindings(assemblyPath, kBridgeType);
 
@@ -531,5 +532,16 @@ void ScriptEngine::setFieldJson(const char* uuid,
   if (m_setFieldJson)
   {
     m_setFieldJson(uuid, className, fieldName, json);
+  }
+}
+
+void ScriptEngine::setSavedFieldJson(const char* uuid,
+                                     const char* className,
+                                     const char* fieldName,
+                                     const char* json) const
+{
+  if (m_setSavedFieldJson)
+  {
+    m_setSavedFieldJson(uuid, className, fieldName, json);
   }
 }

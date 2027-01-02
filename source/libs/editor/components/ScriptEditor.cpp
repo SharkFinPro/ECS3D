@@ -322,6 +322,14 @@ namespace {
     };
 
     const std::string type = row.field.at("type");
+    if (type == "struct")
+    {
+      ImGui::BeginDisabled();
+      ImGui::LabelText(row.label.c_str(), "(not editable)");
+      ImGui::EndDisabled();
+      return false;
+    }
+
     for (const auto& [widgetType, draw] : widgets)
     {
       if (type == widgetType)

@@ -64,6 +64,113 @@ namespace {
               (std::vector<float>{ 4.0f, 5.0f, 6.0f }));
   }
 
+  TEST_F(ScriptSystemTest, StructFieldsAreWrittenReadBackAndKeptThroughAReload)
+  {
+    state.exposedByClass["Mover"] = R"([
+      { "name": "spawn", "type": "struct", "fields": [ { "name": "count", "type": "int" } ] }
+    ])";
+    const auto a = fixtures::addObject(scene, "A");
+    const auto script = addScript(a, "Mover", nlohmann::json::array({
+      { { "name", "spawn" }, { "type", "struct" }, { "value", { { "count", "bad" } } } } }));
+
+    scriptSystem.start(manager());
+
+    EXPECT_EQ(count("setSaved|spawn"), 1);
+
+    state.jsons["spawn"] = R"({"count":3})";
+    scriptSystem.syncFieldsToData(manager());
+
+    EXPECT_EQ(findField(script, "spawn").at("value").at("count"), 3);
+    EXPECT_EQ(findField(script, "spawn").at("fields").at(0).at("name"), "count");
+
+    Script reloaded;
+    reloaded.loadFromJSON(script->serialize());
+    EXPECT_EQ(reloaded.getFields(), script->getFields());
+  }
+
+  TEST_F(ScriptSystemTest, ANonFiniteMemberStopsNeitherItsFieldNorTheOthers)
+  {
+    state.exposedByClass["Mover"] = R"([
+      { "name": "spot", "type": "struct", "fields": [ { "name": "size", "type": "float" } ] },
+      { "name": "other", "type": "struct", "fields": [ { "name": "count", "type": "int" } ] }
+    ])";
+    const auto a = fixtures::addObject(scene, "A");
+    const auto script = addScript(a, "Mover", nlohmann::json::array({
+      { { "name", "spot" }, { "type", "struct" }, { "value", { { "size", nullptr } } } },
+      { { "name", "other" }, { "type", "struct" }, { "value", { { "count", 2 } } } } }));
+
+    scriptSystem.start(manager());
+
+    EXPECT_EQ(count("setJson|spot"), 1);
+    EXPECT_EQ(count("setJson|other"), 1);
+
+    state.jsons["other"] = R"({"count":5})";
+    scriptSystem.syncFieldsToData(manager());
+
+    EXPECT_TRUE(findField(script, "spot").at("value").at("size").is_null());
+    EXPECT_EQ(findField(script, "other").at("value").at("count"), 5);
+  }
+
+  TEST_F(ScriptSystemTest, ASavedDescriptionCarriesNoFormerNamesOrRepeatedLabelsAtAnyLevel)
+  {
+    state.exposedByClass["Mover"] = R"([ { "name": "spawn", "type": "struct", "displayName": "spawn",
+      "formerNames": [ "old" ], "fields": [
+        { "name": "count", "type": "int", "displayName": "count", "formerNames": [ "total" ] } ] } ])";
+    const auto a = fixtures::addObject(scene, "A");
+    const auto script = addScript(a, "Mover", nlohmann::json::array({
+      { { "name", "spawn" }, { "type", "struct" }, { "value", { { "total", 4 } } } } }));
+    state.jsons["spawn"] = R"({"count":4})";
+
+    scriptSystem.start(manager());
+    EXPECT_EQ(state.jsons["spawn"], R"({"total":4})");
+    state.jsons["spawn"] = R"({"count":4})";
+    scriptSystem.syncFieldsToData(manager());
+
+    const auto saved = findField(script, "spawn");
+    EXPECT_FALSE(saved.contains("formerNames"));
+    EXPECT_FALSE(saved.contains("displayName"));
+    EXPECT_EQ(saved.at("fields").at(0), (nlohmann::json{ { "name", "count" }, { "type", "int" } }));
+  }
+
+  TEST_F(ScriptSystemTest, ASavedValueThatNoLongerFitsInPartIsStillRestoredButRefusedAsAnEdit)
+  {
+    state.exposedByClass["Mover"] = R"([
+      { "name": "spot", "type": "struct", "fields": [ { "name": "count", "type": "int" } ] },
+      { "name": "other", "type": "struct", "fields": [] } ])";
+    const auto a = fixtures::addObject(scene, "A");
+    const nlohmann::json spot = { { "name", "spot" }, { "type", "struct" }, { "value", { { "count", "two" } } } };
+    addScript(a, "Mover", nlohmann::json::array({
+      spot,
+      { { "name", "other" }, { "type", "struct" }, { "value", 3 } } }));
+
+    scriptSystem.start(manager());
+
+    EXPECT_EQ(count("setSaved|spot"), 1);
+    EXPECT_EQ(count("setSaved|other"), 0);
+    EXPECT_EQ(state.jsons["spot"], R"({"count":"two"})");
+
+    scriptSystem.applyScriptFieldEdit(a->getUUID(), "Mover", nlohmann::json::array({ spot }));
+
+    EXPECT_EQ(count("setJson|spot"), 1);
+  }
+
+  TEST_F(ScriptSystemTest, AVectorWithAPartThatIsNotFiniteReachesTheBridgeAsJson)
+  {
+    state.exposedByClass["Mover"] = R"([ { "name": "tint", "type": "vector3" } ])";
+    const auto a = fixtures::addObject(scene, "A");
+    const nlohmann::json tint = { { "name", "tint" }, { "type", "vector3" }, { "value", { nullptr, 5, 2 } } };
+    addScript(a, "Mover", nlohmann::json::array({ tint }));
+
+    scriptSystem.start(manager());
+
+    EXPECT_EQ(count("setSaved|tint"), 1);
+    EXPECT_EQ(state.jsons["tint"], "[null,5,2]");
+
+    scriptSystem.applyScriptFieldEdit(a->getUUID(), "Mover", nlohmann::json::array({ tint }));
+
+    EXPECT_EQ(count("setJson|tint"), 2);
+  }
+
   TEST_F(ScriptSystemTest, AttachWritesAStoredStringField)
   {
     state.exposedByClass["Mover"] = exposedStringFieldJson;

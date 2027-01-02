@@ -67,6 +67,52 @@ public class BridgeFieldMarshallingCompositeTests
   [Serializable]
   private enum NoMembers { }
 
+  private class Fields
+  {
+    [ExposeToEditor("Wave"), Range(0, 1)]
+    public Wave wave = new();
+
+    [ExposeToEditor]
+    public Spawn? spawn = null;
+  }
+
+  [Fact]
+  public void MapTypeName_MapsStructs()
+  {
+    Assert.Equal("struct", Bridge.MapTypeName(typeof(Wave)));
+    Assert.Equal("struct", Bridge.MapTypeName(typeof(Spawn)));
+  }
+
+  [Theory]
+  [InlineData(typeof(List<int>))]
+  [InlineData(typeof(int[]))]
+  [InlineData(typeof(HashSet<int>))]
+  [InlineData(typeof(Unmarked))]
+  [InlineData(typeof(Empty))]
+  [InlineData(typeof(NoDefault))]
+  [InlineData(typeof(SavedSides))]
+  [InlineData(typeof(NoMembers))]
+  public void MapTypeName_RefusesUnsupportedShapes(Type type)
+  {
+    Assert.Null(Bridge.MapTypeName(type));
+  }
+
+  [Fact]
+  public void AFieldIsDescribedWithItsMembers()
+  {
+    using var document = JsonDocument.Parse(Bridge.BuildExposedFieldsJson(new Fields()));
+    var byName = document.RootElement.EnumerateArray().ToDictionary(f => f.GetProperty("name").GetString()!);
+
+    var members = byName["wave"].GetProperty("fields").EnumerateArray().ToList();
+    Assert.Equal(new[] { "count", "delay", "offset" }, members.Select(m => m.GetProperty("name").GetString()));
+    Assert.Equal(10, members[0].GetProperty("max").GetInt32());
+    Assert.False(byName["wave"].TryGetProperty("max", out _));
+
+    var target = byName["spawn"].GetProperty("fields")[0];
+    Assert.True(target.GetProperty("object").GetBoolean());
+    Assert.Equal("Who", target.GetProperty("displayName").GetString());
+  }
+
   private static string Json(object? value, Type type) => ScriptFieldJson.ToJson(type, value);
 
   private static T Read<T>(string text, object? live = null)

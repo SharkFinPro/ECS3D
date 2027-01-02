@@ -281,6 +281,8 @@ same combo from `ObjectChoices.h`, with "(None)" first and no object left out. I
 Objects panel, which must be an object of the script's own tree (a prefab's, in the prefab editor); with a
 multi-selection the dragged row is the one set. Right-click > Clear empties it.
 
+A `struct` script field is one read-only line: the Inspector does not show or edit its members.
+
 The Particle Emitter section (`components/ParticleEmitterEditor.cpp`) has an Effect asset slot (drop a particle effect; a
 Clear button resets it to none), Play On Start, Speed and Destroy When Finished. Playing is shown read-only: it is live
 runtime state whose authored value must follow Play On Start (an edit while stopped would make the object start paused,

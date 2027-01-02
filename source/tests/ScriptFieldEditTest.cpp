@@ -38,9 +38,51 @@ namespace {
 
     EXPECT_EQ(reject(makeField("cell", "vector2", nlohmann::json::array({ 1, 2, 3 })), "vector2"),
               "field 'cell' value does not match type vector2");
-    EXPECT_EQ(reject(makeField("cell", "vector2", nlohmann::json::array({ 1, nullptr })), "vector2"),
-              "field 'cell' value does not match type vector2");
+    // A part the bridge could not write as a number keeps the instance's.
+    EXPECT_EQ(reject(makeField("cell", "vector2", nlohmann::json::array({ 1, nullptr })), "vector2"), "");
+    EXPECT_EQ(reject(makeField("tint", "vector3", nlohmann::json::array({ nullptr, 5, 2 })), "vector3"), "");
+    EXPECT_EQ(reject(makeField("tint", "vector3", nlohmann::json::array({ nullptr, "x", 2 })), "vector3"),
+              "field 'tint' value does not match type vector3");
     EXPECT_EQ(reject(makeField("mode", "enum", 1), "enum"), "field 'mode' value does not match type enum");
+  }
+
+  TEST(ScriptFieldEditTest, ChecksAStructAgainstTheExposedDescription)
+  {
+    const std::string type = "struct";
+    const nlohmann::json exposed = { { "fields", { { { "name", "count" }, { "type", "int" } },
+                                                   { { "name", "delay" }, { "type", "float" } } } } };
+    const auto check = [&type, &exposed](const nlohmann::json& value) {
+      return scripting::rejectFieldEdit(makeField("wave", type, value), &type, &exposed);
+    };
+
+    EXPECT_EQ(check({ { "count", 1 }, { "delay", 0.5 }, { "gone", "x" } }), "");
+    EXPECT_EQ(check(nlohmann::json::object()), "");
+    EXPECT_EQ(check(4), "field 'wave' value does not match type struct");
+    EXPECT_EQ(check({ { "delay", "soon" } }), "field 'wave.delay' value does not match type float");
+  }
+
+  TEST(ScriptFieldEditTest, ANonFiniteMemberDoesNotRefuseTheRestOfAStruct)
+  {
+    const std::string type = "struct";
+    const nlohmann::json exposed = { { "fields", { { { "name", "size" }, { "type", "float" } },
+                                                   { { "name", "at" }, { "type", "vector2" } },
+                                                   { { "name", "count" }, { "type", "int" } } } } };
+    const auto check = [&type, &exposed](const nlohmann::json& value) {
+      return scripting::rejectFieldEdit(makeField("spot", type, value), &type, &exposed);
+    };
+
+    EXPECT_EQ(check({ { "size", nullptr }, { "at", { nullptr, 1 } }, { "count", 2 } }), "");
+    EXPECT_EQ(check({ { "at", { nullptr } } }), "field 'spot.at' value does not match type vector2");
+    EXPECT_EQ(check({ { "count", nullptr } }), "field 'spot.count' value does not match type int");
+  }
+
+  TEST(ScriptFieldEditTest, AStructTheInstanceDoesNotDescribeIsRefused)
+  {
+    const std::string type = "struct";
+    auto edit = makeField("wave", "struct", { { "count", 1 } });
+    edit["fields"] = { { { "name", "count" }, { "type", "int" } } };
+
+    EXPECT_EQ(scripting::rejectFieldEdit(edit, &type), "field 'wave' has no description of its fields");
   }
 
   TEST(ScriptFieldEditTest, AcceptsAnIntegralNumberForFloat)

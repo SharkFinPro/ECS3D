@@ -283,6 +283,7 @@ add_executable(${PROJECT_NAME}
   ScriptFieldEditTest.cpp
   ScriptDirectoriesTest.cpp
   ScriptFieldLabelTest.cpp
+  ScriptFieldWidgetsTest.cpp
   ScriptHierarchyTest.cpp
   AttachedScriptsTest.cpp
   AudioBenchmarkTest.cpp
@@ -669,6 +670,9 @@ add_executable(${PROJECT_NAME}
   # The real handler, driven by HingeJointEditorTest.
   ../libs/editor/ComponentEditor.cpp
   ../libs/editor/components/HingeJointEditor.cpp
+
+  # Drawn by ScriptFieldWidgetsTest, which stands in for the asset slot and its renderer.
+  ../libs/editor/components/ScriptEditor.cpp
 
   # ImGui's core is backend-free and needs no window or GPU, so it compiles in with the Objects panel, the Inspector's
   # object view, the viewport gizmo and its ImGui renderer to let the suite drive real frames headlessly. The glfw and

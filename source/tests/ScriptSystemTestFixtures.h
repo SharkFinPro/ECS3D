@@ -303,6 +303,13 @@ namespace scriptSystemFixtures {
       m_state.jsons[fieldName] = json;
     }
 
+    void setSavedFieldJson(const char* uuid, const char* className, const char* fieldName,
+                           const char* json) const override
+    {
+      m_state.calls.push_back(std::string("setSaved|") + fieldName);
+      setFieldJson(uuid, className, fieldName, json);
+    }
+
     void setFieldFloat(const char*, const char*, const char* fieldName, float value) const override
     {
       m_state.calls.push_back(std::string("setFloat|") + fieldName);

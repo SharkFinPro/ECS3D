@@ -73,6 +73,14 @@ public sealed unsafe class BridgeEntryPointTests : IDisposable
 
   private enum Mode { Idle, Chase }
 
+  [System.Serializable]
+  private struct Leg
+  {
+    public int from;
+    public int via;
+    public int to;
+  }
+
   private class Exposed : ScriptBase
   {
     [ExposeToEditor] public float Speed;
@@ -82,6 +90,7 @@ public sealed unsafe class BridgeEntryPointTests : IDisposable
     [ExposeToEditor] public Vector3 Offset;
     [ExposeToEditor] public Vector2 Cell;
     [ExposeToEditor] public Mode State;
+    [ExposeToEditor] public Leg Route;
     public int Hidden = 5;
   }
 
@@ -394,7 +403,8 @@ public sealed unsafe class BridgeEntryPointTests : IDisposable
 
     summary.Sort(StringComparer.Ordinal);
     Assert.Equal(new[] { "Cell|Cell|vector2", "Flag|Flag|bool", "Label|Label|string", "Number|Count|int",
-                         "Offset|Offset|vector3", "Speed|Speed|float", "State|State|enum" }, summary);
+                         "Offset|Offset|vector3", "Route|Route|struct", "Speed|Speed|float", "State|State|enum" },
+                 summary);
     Assert.Equal("[]", missing);
   }
 
@@ -490,6 +500,69 @@ public sealed unsafe class BridgeEntryPointTests : IDisposable
 
     using var missing = new NativeUtf8("Missing");
     Assert.Equal("", TakeString(getJson(u.Ptr, missing.Ptr, cell.Ptr)));
+  }
+
+  [Fact]
+  public void ASavedValueIsRestoredAroundThePartThatNoLongerFits()
+  {
+    var script = Seed<Exposed>("Exposed");
+    delegate* unmanaged<IntPtr, IntPtr, IntPtr, IntPtr, void> setSaved = &Bridge.setSavedFieldJson;
+    using var u = new NativeUtf8(Uuid);
+    using var c = new NativeUtf8("Exposed");
+    using var path = new NativeUtf8("Route");
+    using var points = new NativeUtf8("{\"from\":1,\"via\":\"x\",\"to\":3}");
+
+    setSaved(u.Ptr, c.Ptr, path.Ptr, points.Ptr);
+
+    Assert.Equal((1, 0, 3), (script.Route.from, script.Route.via, script.Route.to));
+    Assert.Equal(1, Healthy("Exposed"));
+  }
+
+  [System.Serializable]
+  private struct Step
+  {
+    public Mode mode;
+    public int count;
+  }
+
+  private class Patrol : ScriptBase
+  {
+    [ExposeToEditor] public Step Step;
+    [ExposeToEditor] public Vector3 Tint = new(float.NaN, 0f, 0f);
+  }
+
+  [Fact]
+  public void ASavedStructWithARemovedEnumNameKeepsTheOtherMembersForTheNextSync()
+  {
+    var script = Seed<Patrol>("Patrol");
+    delegate* unmanaged<IntPtr, IntPtr, IntPtr, IntPtr, void> setSaved = &Bridge.setSavedFieldJson;
+    delegate* unmanaged<IntPtr, IntPtr, IntPtr, IntPtr> getJson = &Bridge.getFieldJson;
+    using var u = new NativeUtf8(Uuid);
+    using var c = new NativeUtf8("Patrol");
+    using var step = new NativeUtf8("Step");
+    using var saved = new NativeUtf8("{\"mode\":\"Flee\",\"count\":2}");
+
+    setSaved(u.Ptr, c.Ptr, step.Ptr, saved.Ptr);
+
+    Assert.Equal((default(Mode), 2), (script.Step.mode, script.Step.count));
+    Assert.Equal($"{{\"mode\":\"{default(Mode)}\",\"count\":2}}", TakeString(getJson(u.Ptr, c.Ptr, step.Ptr)));
+    Assert.Equal(1, Healthy("Patrol"));
+  }
+
+  [Fact]
+  public void AVectorPartThatIsNotFiniteStaysWhileTheOthersAreWritten()
+  {
+    var script = Seed<Patrol>("Patrol");
+    delegate* unmanaged<IntPtr, IntPtr, IntPtr, IntPtr, void> setJson = &Bridge.setFieldJson;
+    using var u = new NativeUtf8(Uuid);
+    using var c = new NativeUtf8("Patrol");
+    using var tint = new NativeUtf8("Tint");
+    using var edit = new NativeUtf8("[null,5,2]");
+
+    setJson(u.Ptr, c.Ptr, tint.Ptr, edit.Ptr);
+
+    Assert.True(float.IsNaN(script.Tint.X));
+    Assert.Equal((5f, 2f), (script.Tint.Y, script.Tint.Z));
   }
 
   [Fact]

@@ -93,12 +93,13 @@ Scripts panel draw that as that type's `AssetSlot`, and the value stays the uuid
 its value stays the three floats. A string field marked `[ObjectReference]`, with no asset attribute, carries
 `"object": true`: its value is the uuid of an object of the scene, `""` for none. Duplicating and instantiating an
 object tree move a marked value that names an object of the tree to its copy (`data/ScriptObjectReferences.h`, which
-new field kinds holding references extend); one naming any other object, and uuid text in an unmarked field, are
-left as they are. The project check holds a marked value to the objects of its scene. Script field edits are
+new field kinds holding references extend; one inside a struct is not moved yet); one naming any other object, and
+uuid text in an unmarked field, are left as they are. The project check holds a marked value to the objects of its
+scene. Script field edits are
 validated (`ScriptFieldEdit.h`) against the instance's exposed fields before any setter runs; a mismatched field is
 refused with a warning (handed to the server's `RefusalLog` for an editor's edit, see
 [apps.md](apps.md#bad-client-messages)) and does not fault the script. Exposed fields may be float, int, bool, string,
-vector2, vector3 or enum. float, int, bool, string and vector3 have a `getField*`/`setField*` export each, and a string
+vector2, vector3, enum or struct. float, int, bool, string and vector3 have a `getField*`/`setField*` export each, and a string
 crosses as 8-bit Unicode text that the native side frees with `freeString`. Every other type crosses as
 JSON text through `getFieldJson`/`setFieldJson`, converted by `ScriptFieldJson.cs`, which a new type should use too.
 A vector2 is `[x, y]`. An enum is its member's name, with the names in declared order under `options`, so a saved
@@ -106,6 +107,21 @@ value survives reordering. Of two names for one value only the one it reads back
 may use either; a value with no member reads as its number in text. `[Flags]` enums are not supported. An
 unknown name is refused by the bridge with a warning and the field keeps its value. `TryConvertFieldValue` takes a string only for a string field and refuses one for
 every other type, and the Inspector draws a string field as a text box.
+
+A `[Serializable]` struct or class with at least one public single-value field is a `struct`
+(`ScriptFieldComposite.cs`), described by `fields`. Each description has the keys a field entry has, so the same code
+reads it. A struct holds no struct. The value is a JSON object. A write builds the whole new value before assigning
+it: one refused member refuses the field, and a member the JSON leaves out keeps the live value. An edit assigns a new
+object, and only when the value differs, so a script should read it from the field rather than keep it.
+`ScriptFieldEdit.h` checks the value against the instance's description, never the edit's. Floats in these values are
+widened to double, because undo compares values exactly. A member's `[FormerName]` is applied by the bridge.
+
+An edit is refused whole. A saved value restored on attach or reload (`setSavedFieldJson`) falls back part by part: a
+member that no longer fits keeps its default, with a warning that names it.
+
+A NaN or infinite number is written as null. Read back, each null number
+in a vector or struct keeps what the instance holds there (the C# default on attach) and the rest is written. A
+top-level float that is null is refused, on its own, with the same effect.
 
 A field entry may also carry `min` and `max` (`[Range]` on a float or int field), `tooltip`, `header` and `hidden`.
 A saved entry starts from the bridge's description of the field, so a new descriptive key needs no native change to
@@ -278,7 +294,8 @@ values back.
 returns the components it changed. It copies the scene with `makeScratchCopy` and, inside a
 `BindingContext::PreviewScope`, points the bindings at the copy with empty buffers, so nothing the script does is
 drained, replicated or left on the authored scene. The managed side runs it on a fresh, unregistered instance with the
-attached one's exposed values, so it has no timers or subscriptions, and a throw does not fault the script: it is
+attached one's exposed values (a struct or class is copied one level deep, so a reference-type field the Inspector
+does not show, such as a list inside it, is shared with the attached script), so it has no timers or subscriptions, and a throw does not fault the script: it is
 logged once until a preview succeeds or the script is replaced. The changes are the recorded component edits plus
 every `Transform` whose update id moved. A started scene has no preview.
 
