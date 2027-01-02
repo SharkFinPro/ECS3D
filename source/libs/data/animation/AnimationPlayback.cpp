@@ -9,16 +9,14 @@ namespace {
   constexpr uint8_t layerCount = 1;
 
   // tickSeconds as a float can fall a little short, and a clip must finish on the same tick in both directions.
-  constexpr double endTolerance = 1e-6;
-
   double snapToEnd(const double raw)
   {
-    if (raw <= endTolerance)
+    if (raw <= phaseEndTolerance)
     {
       return 0.0;
     }
 
-    return raw >= 1.0 - endTolerance ? 1.0 : raw;
+    return raw >= 1.0 - phaseEndTolerance ? 1.0 : raw;
   }
 
   float wrapPhase(const double raw)
