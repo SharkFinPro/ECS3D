@@ -47,6 +47,9 @@ public:
 
   void unpack(net::MessageReader& messageReader) override;
 
+  // Takes the authored fields of a packed form and returns its state without assigning it. Refuses what unpack does.
+  AnimationState unpackAuthored(net::MessageReader& messageReader);
+
 private:
   // Starts a new sequence of the state.
   void raise(AnimationState state, float startPhase, float blendSeconds, std::uint64_t tick);

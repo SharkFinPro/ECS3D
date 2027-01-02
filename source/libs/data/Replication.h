@@ -109,6 +109,11 @@ enum class ComponentEditResult {
 
 ComponentEditResult applyComponentEdit(const ObjectManager& objectManager, const net::Message& edit);
 
+// The authority's apply of an editor's edit. An Animator keeps its playback state, since the editor's copy can be old.
+// Once applied, broadcast holds what the views are to be sent.
+ComponentEditResult applyEditorComponentEdit(const ObjectManager& objectManager, const net::Message& edit,
+                                             std::optional<net::Message>& broadcast);
+
 // Human-readable reason a component edit was not applied. Shared by every app (server, client, editor)
 // so the wording stays one table instead of three.
 [[nodiscard]] std::string_view describe(ComponentEditResult result);

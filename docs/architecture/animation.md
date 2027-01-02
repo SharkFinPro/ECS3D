@@ -54,6 +54,8 @@ runtime method rewrites the state from the server's current tick and sets `start
 - `play` and `stop` keep the state's speed and loop. `sequence` wraps.
 - **In the tick `play` or `stop` raised `sequence`, `setSpeed` and `setPhase` keep `blendSeconds`.** Only a
   component's last state of a tick is sent, so writing it would lose the fade time.
+- **An editor's edit changes only the authored fields on the server**, since the editor's copy of the state can be
+  old and an undo carries none. The server broadcasts its own component (`applyEditorComponentEdit`).
 - Bad input never makes a state the wire refuses. Speeds and phases are clamped, and a negative or non-finite time
   is 0. A non-finite speed or phase does nothing, except in `play`, where the phase is 0 so that the clip plays.
 - `unpack` refuses an authored speed out of range rather than clamping it, because the drift checksum hashes the

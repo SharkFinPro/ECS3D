@@ -213,6 +213,14 @@ void Animator::pack(net::Message& message) const
 
 void Animator::unpack(net::MessageReader& messageReader)
 {
+  const auto state = unpackAuthored(messageReader);
+
+  m_state.set(state);
+  m_sequenceRaised = false;
+}
+
+AnimationState Animator::unpackAuthored(net::MessageReader& messageReader)
+{
   const auto clip = messageReader.read<uuids::uuid>();
   const auto playOnStart = messageReader.read<bool>();
   const auto speed = messageReader.read<float>();
@@ -229,6 +237,6 @@ void Animator::unpack(net::MessageReader& messageReader)
   setPlayOnStart(playOnStart);
   m_speed.set(speed);
   setLoop(loop);
-  m_state.set(state);
-  m_sequenceRaised = false;
+
+  return state;
 }
