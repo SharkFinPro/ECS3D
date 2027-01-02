@@ -160,6 +160,21 @@ public:
     return found == m_working->bodies.end() ? &m_working->bodies.front() : &*found;
   }
 
+  // The selected body as its fields show it: an axis being edited stays as entered, not as held.
+  [[nodiscard]] std::optional<RagdollBody> shownBody() const
+  {
+    const RagdollBody* body = selectedBody();
+    if (!body)
+    {
+      return std::nullopt;
+    }
+
+    RagdollBody shown = *body;
+    shown.joint.axis = shownAxis(*body);
+
+    return shown;
+  }
+
   void selectBone(std::string bone)
   {
     m_selectedBone = std::move(bone);
@@ -215,7 +230,8 @@ public:
     return m_working && replace(starterRagdoll(skeleton));
   }
 
-  // Replaces the body on value's bone, clamped into what a ragdoll accepts. A zero axis keeps the old one.
+  // Takes value's fields for the body on its bone, as far as a ragdoll accepts them. Typing applies every keystroke,
+  // so the limit not being edited and a zero axis come from the start of the gesture, which lasts until settle().
   bool editBody(const RagdollBody& value)
   {
     if (!m_working)
@@ -230,9 +246,18 @@ public:
       return false;
     }
 
+    if (m_gesture.bone != value.bone)
+    {
+      m_gesture = { .bone = value.bone };
+    }
+
+    const RagdollJoint& start = startOf(*found).joint;
     RagdollBody body = value;
     clampShape(body.shape);
-    clampJoint(body.joint, found->joint);
+    editAxis(body.joint, *found, start.axis);
+    editLimits(body.joint, found->joint, start);
+    body.joint.swingLimit = std::clamp(body.joint.swingLimit, 0.0f, 180.0f);
+    body.joint.damping = std::max(body.joint.damping, 0.0f);
     body.mass = std::max(body.mass, RigidBody::minMass);
     *found = std::move(body);
 
@@ -256,6 +281,8 @@ public:
   // A change that ended where it began commits nothing.
   void settle()
   {
+    m_gesture = {};
+
     if (!m_pending)
     {
       return;
@@ -277,7 +304,16 @@ public:
   }
 
 private:
+  // What was entered for one body since its gesture began.
+  struct Gesture {
+    std::string bone;
+    std::optional<float> lowerLimit;
+    std::optional<float> upperLimit;
+    std::optional<glm::vec3> axis;   // as entered, so not a unit vector
+  };
+
   CommitCallback m_commit;
+  Gesture m_gesture;
 
   uuids::uuid m_uuid{};
   std::string m_name;
@@ -291,11 +327,87 @@ private:
   void load(const std::string& body)
   {
     m_syncedBody = body;
+    m_gesture = {};
 
     const auto parsed = nlohmann::json::parse(body, nullptr, false);
     m_synced = parsed.is_discarded() ? std::nullopt : ragdollFromJSON(parsed);
     m_working = m_synced;
     m_skeleton = m_synced ? parsed.value("skeleton", nlohmann::json()) : nlohmann::json();
+  }
+
+  [[nodiscard]] glm::vec3 shownAxis(const RagdollBody& body) const
+  {
+    return m_gesture.bone == body.bone ? m_gesture.axis.value_or(body.joint.axis) : body.joint.axis;
+  }
+
+  // The body as it was before the gesture, or as it is when it is new since then.
+  [[nodiscard]] const RagdollBody& startOf(const RagdollBody& current) const
+  {
+    if (m_synced)
+    {
+      const auto found = std::ranges::find(m_synced->bodies, current.bone, &RagdollBody::bone);
+      if (found != m_synced->bodies.end())
+      {
+        return *found;
+      }
+    }
+
+    return current;
+  }
+
+  // The held axis is the unit vector along the entered one, and the gesture's start while that has no direction.
+  void editAxis(RagdollJoint& joint, const RagdollBody& current, const glm::vec3& start)
+  {
+    if (joint.axis == shownAxis(current))
+    {
+      joint.axis = current.joint.axis;
+      return;
+    }
+
+    m_gesture.axis = joint.axis;
+
+    // Entering the start again gives it back exactly, so that the gesture commits nothing.
+    const float length = glm::length(joint.axis);
+    if (joint.axis != start)
+    {
+      joint.axis = length > 0.0f && std::isfinite(length) ? joint.axis / length : start;
+    }
+  }
+
+  // The limit being edited drags the other one along, only as far as it has to from where that one was.
+  void editLimits(RagdollJoint& joint, const RagdollJoint& current, const RagdollJoint& start)
+  {
+    const bool lowerEdited = joint.lowerLimit != current.lowerLimit;
+    const bool upperEdited = joint.upperLimit != current.upperLimit;
+    if (!lowerEdited && !upperEdited)
+    {
+      return;
+    }
+
+    if (lowerEdited)
+    {
+      m_gesture.lowerLimit = std::clamp(joint.lowerLimit, -180.0f, 180.0f);
+    }
+    if (upperEdited)
+    {
+      m_gesture.upperLimit = std::clamp(joint.upperLimit, -180.0f, 180.0f);
+    }
+
+    joint.lowerLimit = m_gesture.lowerLimit.value_or(start.lowerLimit);
+    joint.upperLimit = m_gesture.upperLimit.value_or(start.upperLimit);
+    if (joint.lowerLimit <= joint.upperLimit)
+    {
+      return;
+    }
+
+    if (upperEdited)
+    {
+      joint.lowerLimit = joint.upperLimit;
+    }
+    else
+    {
+      joint.upperLimit = joint.lowerLimit;
+    }
   }
 
   // Holds a definition for the commit, unless it cannot be used or changes nothing.
@@ -319,34 +431,6 @@ private:
     shape.halfExtents = { size(shape.halfExtents.x), size(shape.halfExtents.y), size(shape.halfExtents.z) };
     shape.radius = size(shape.radius);
     shape.height = size(shape.height);
-  }
-
-  static void clampJoint(RagdollJoint& joint, const RagdollJoint& previous)
-  {
-    // Only an edited axis is normalized, so that other edits leave the stored one as it is.
-    if (joint.axis != previous.axis)
-    {
-      const float length = glm::length(joint.axis);
-      joint.axis = length > 0.0f && std::isfinite(length) ? joint.axis / length : previous.axis;
-    }
-
-    joint.lowerLimit = std::clamp(joint.lowerLimit, -180.0f, 180.0f);
-    joint.upperLimit = std::clamp(joint.upperLimit, -180.0f, 180.0f);
-    if (joint.lowerLimit > joint.upperLimit)
-    {
-      // The limit that was moved drags the other one along.
-      if (joint.upperLimit != previous.upperLimit)
-      {
-        joint.lowerLimit = joint.upperLimit;
-      }
-      else
-      {
-        joint.upperLimit = joint.lowerLimit;
-      }
-    }
-
-    joint.swingLimit = std::clamp(joint.swingLimit, 0.0f, 180.0f);
-    joint.damping = std::max(joint.damping, 0.0f);
   }
 };
 

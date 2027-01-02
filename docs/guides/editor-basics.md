@@ -302,7 +302,8 @@ Nothing simulates one yet, and the viewport does not draw it.
 - Right-click a skeleton in the Assets panel and choose Create ragdoll. It starts with a guess made from the bones.
   A skeleton has one ragdoll, so later the same menu says Edit ragdoll and selects it.
 - In the Inspector, click a bone in the list to change its shape, mass and joint. A body with no body above it is
-  free and has no joint settings. Angles are in degrees from the skeleton's rest pose.
+  free and has no joint settings. Joint limits are in degrees from the skeleton's rest pose, and a shape's rotation is
+  relative to its bone.
 - Add bone gives another bone a body, Remove deletes the selected one (the last one stays), and Reset to starter
   replaces every body with the guess. Each change is one Edit > Undo step.
 - A body on a bone the skeleton no longer has is ignored and shown with a warning.

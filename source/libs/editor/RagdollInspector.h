@@ -32,6 +32,7 @@ private:
   RagdollRotationField m_rotation;
   const AssetRegistry* m_assetRegistry = nullptr;
   bool m_editable = true;
+  bool m_scrollToSelected = false;   // set when code, not a click, changes the selection
 
   void displayBodyList(const std::vector<RagdollRow>& rows);
 

@@ -7,6 +7,7 @@
 #include "scenes/SceneManager.h"
 
 #include <RagdollEdits.h>
+#include <glm/geometric.hpp>
 #include <glm/vec3.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <nlohmann/json.hpp>
@@ -234,6 +235,101 @@ TEST_F(RagdollEditsTest, MovingOneLimitPastTheOtherDragsItAlong)
   EXPECT_TRUE(m_edits.editBody(hip));
   EXPECT_EQ(body("hip").joint.lowerLimit, -180.0f);
   EXPECT_EQ(body("hip").joint.upperLimit, -180.0f);
+}
+
+TEST_F(RagdollEditsTest, TypingALimitLeavesTheOtherWhereTheGestureFoundIt)
+{
+  RagdollBody hip = body("hip");
+  hip.joint.lowerLimit = 20.0f;
+  EXPECT_TRUE(m_edits.editBody(hip));
+  m_edits.settle();
+
+  for (const float typed : { 9.0f, 90.0f })
+  {
+    hip = *m_edits.shownBody();
+    hip.joint.upperLimit = typed;
+    EXPECT_TRUE(m_edits.editBody(hip));
+    EXPECT_FALSE(ragdollProblem(*m_edits.definition()).has_value());
+  }
+
+  EXPECT_EQ(body("hip").joint.lowerLimit, 20.0f);
+  EXPECT_EQ(body("hip").joint.upperLimit, 90.0f);
+}
+
+TEST_F(RagdollEditsTest, TypingALowerLimitLeavesTheUpperWhereTheGestureFoundIt)
+{
+  for (const float typed : { 90.0f, 9.0f })
+  {
+    RagdollBody hip = *m_edits.shownBody();
+    hip.joint.lowerLimit = typed;
+    EXPECT_TRUE(m_edits.editBody(hip));
+  }
+
+  EXPECT_EQ(body("hip").joint.lowerLimit, 9.0f);
+  EXPECT_EQ(body("hip").joint.upperLimit, 45.0f);
+}
+
+TEST_F(RagdollEditsTest, ALimitEnteredEarlierInTheGestureIsKept)
+{
+  RagdollBody hip = body("hip");
+  hip.joint.lowerLimit = 10.0f;
+  EXPECT_TRUE(m_edits.editBody(hip));
+  hip = *m_edits.shownBody();
+  hip.joint.upperLimit = 30.0f;
+  EXPECT_TRUE(m_edits.editBody(hip));
+
+  EXPECT_EQ(body("hip").joint.lowerLimit, 10.0f);
+  EXPECT_EQ(body("hip").joint.upperLimit, 30.0f);
+}
+
+TEST_F(RagdollEditsTest, AnAxisStaysAsEnteredUntilTheGestureEnds)
+{
+  for (const float typed : { 1.0f, 10.0f })
+  {
+    RagdollBody hip = *m_edits.shownBody();
+    hip.joint.axis.y = typed;
+    EXPECT_TRUE(m_edits.editBody(hip));
+    EXPECT_EQ(m_edits.shownBody()->joint.axis, glm::vec3(1.0f, typed, 0.0f));
+    EXPECT_FALSE(ragdollProblem(*m_edits.definition()).has_value());
+  }
+
+  m_edits.settle();
+
+  const auto expected = glm::normalize(glm::vec3(1.0f, 10.0f, 0.0f));
+  EXPECT_NEAR(body("hip").joint.axis.x, expected.x, 1e-6f);
+  EXPECT_NEAR(body("hip").joint.axis.y, expected.y, 1e-6f);
+  EXPECT_EQ(m_edits.shownBody()->joint.axis, body("hip").joint.axis);
+  ASSERT_EQ(m_commits.size(), 1u);
+}
+
+TEST_F(RagdollEditsTest, AZeroAxisFallsBackToTheGesturesStart)
+{
+  RagdollBody hip = *m_edits.shownBody();
+  const auto start = hip.joint.axis;
+  hip.joint.axis = { 1.0f, 1.0f, 0.0f };
+  EXPECT_TRUE(m_edits.editBody(hip));
+  hip.joint.axis = glm::vec3(0.0f);
+  EXPECT_TRUE(m_edits.editBody(hip));
+  EXPECT_EQ(m_edits.shownBody()->joint.axis, glm::vec3(0.0f));
+
+  m_edits.settle();
+
+  EXPECT_EQ(m_edits.shownBody()->joint.axis, start);
+  EXPECT_TRUE(m_commits.empty());
+}
+
+TEST_F(RagdollEditsTest, APendingChangeSurvivesADifferentBodyFromUnderneath)
+{
+  RagdollBody hip = body("hip");
+  hip.mass = 7.0f;
+  EXPECT_TRUE(m_edits.editBody(hip));
+
+  m_edits.select(first, "Knight", bodyOf({ bodyOn("hip", 9.0f) }));
+
+  EXPECT_EQ(body("hip").mass, 7.0f);
+  m_edits.settle();
+  ASSERT_EQ(m_commits.size(), 1u);
+  EXPECT_EQ(json::parse(m_commits[0].body), json::parse(bodyOf({ bodyOn("hip", 7.0f), bodyOn("spine") })));
 }
 
 TEST(RagdollEdits, RowsFollowTheSkeletonAndNameTheBodyAbove)

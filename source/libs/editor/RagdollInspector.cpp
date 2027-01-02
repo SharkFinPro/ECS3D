@@ -13,6 +13,7 @@ namespace {
   constexpr std::array<const char*, 3> jointNames{"Ball", "Hinge", "Fixed"};
 
   constexpr float lengthSpeed = 0.005f;
+  constexpr std::size_t shownRows = 8;
 
   template <typename Kind>
   bool kindCombo(const char* label, Kind& kind, const std::array<const char*, 3>& names)
@@ -91,6 +92,8 @@ void RagdollInspector::display(const AssetRecord& record)
   const RagdollDefinition* definition = m_edits.definition();
   if (!definition || !skeleton)
   {
+    // Nothing below draws the widgets that would end a pending edit.
+    m_edits.settle();
     gc::textWrappedColored(theme::t2, "This ragdoll's data could not be read.");
     return;
   }
@@ -102,7 +105,7 @@ void RagdollInspector::display(const AssetRecord& record)
   {
     total += body.mass;
   }
-  ImGui::Text("%zu bodies, total mass %.2f", definition->bodies.size(), static_cast<double>(total));
+  ImGui::TextWrapped("%zu bodies, total mass %.2f", definition->bodies.size(), static_cast<double>(total));
 
   displayMissingBones(rows, *definition);
   displayBodyList(rows);
@@ -129,14 +132,20 @@ void RagdollInspector::display(const AssetRecord& record)
 
 void RagdollInspector::displayBodyList(const std::vector<RagdollRow>& rows)
 {
-  if (!ImGui::BeginTable("##ragdollBodies", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersOuter))
+  // The header and a few rows, so that the selected body's fields stay on screen.
+  const float rowHeight = ImGui::GetTextLineHeight() + 2.0f * ImGui::GetStyle().CellPadding.y;
+  const float height = rowHeight * static_cast<float>(std::min(rows.size(), shownRows) + 1) + 2.0f;
+  constexpr ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersOuter | ImGuiTableFlags_ScrollY;
+  if (!ImGui::BeginTable("##ragdollBodies", 3, flags, ImVec2(0.0f, height)))
   {
     return;
   }
 
-  ImGui::TableSetupColumn("Bone", ImGuiTableColumnFlags_WidthStretch, 2.0f);
-  ImGui::TableSetupColumn("Shape", ImGuiTableColumnFlags_WidthStretch);
-  ImGui::TableSetupColumn("Mass", ImGuiTableColumnFlags_WidthStretch);
+  // Bone takes what the other two, as wide as their text, leave over.
+  ImGui::TableSetupScrollFreeze(0, 1);
+  ImGui::TableSetupColumn("Bone", ImGuiTableColumnFlags_WidthStretch);
+  ImGui::TableSetupColumn("Shape", ImGuiTableColumnFlags_WidthFixed);
+  ImGui::TableSetupColumn("Mass", ImGuiTableColumnFlags_WidthFixed);
   ImGui::TableHeadersRow();
 
   for (const auto& row : rows)
@@ -151,8 +160,17 @@ void RagdollInspector::displayBodyList(const std::vector<RagdollRow>& rows)
       m_edits.selectBone(body.bone);
     }
     ImGui::PopID();
+    if (ImGui::IsItemHovered())
+    {
+      ImGui::SetTooltip("%s", body.bone.c_str());
+    }
+    if (m_scrollToSelected && &body == m_edits.selectedBody())
+    {
+      ImGui::SetScrollHereY();
+      m_scrollToSelected = false;
+    }
 
-    ImGui::SameLine();
+    ImGui::SameLine(0.0f, 0.0f);
     ImGui::TextColored(row.bone < 0 ? theme::danger : theme::t1, "%s", body.bone.c_str());
     ImGui::TableNextColumn();
     ImGui::TextUnformatted(shapeNames[static_cast<std::size_t>(body.shape.kind)]);
@@ -165,7 +183,7 @@ void RagdollInspector::displayBodyList(const std::vector<RagdollRow>& rows)
 
 void RagdollInspector::displaySelectedBody(const RagdollRow& row)
 {
-  RagdollBody body = *m_edits.selectedBody();
+  RagdollBody body = *m_edits.shownBody();
   bool edited = false;
 
   ImGui::Spacing();
@@ -276,7 +294,7 @@ void RagdollInspector::displayAddBone(const Skeleton& skeleton)
       ImGui::PushID(static_cast<int>(i));
       if (ImGui::Selectable(bones[i].c_str()))
       {
-        m_edits.addBody(skeleton, bones[i]);
+        m_scrollToSelected = m_edits.addBody(skeleton, bones[i]);
       }
       ImGui::PopID();
     }
