@@ -660,19 +660,58 @@ public static class Bridge
     internal static string BuildExposedFieldsJson(object instance)
     {
         var fields = SupportedExposedFields(instance)
-            .Select(f => (Field: f, Type: MapTypeName(f.FieldType)!))
-            .Select(x => new {
-                name        = x.Field.Name,
-                displayName = x.Field.GetCustomAttribute<ExposeToEditorAttribute>()!.DisplayName ?? x.Field.Name,
-                type        = x.Type,
-                asset       = x.Type == "string"
-                              ? x.Field.GetCustomAttributes<AssetReferenceAttribute>().FirstOrDefault()?.Asset : null,
-                color       = x.Type == "vector3" && x.Field.IsDefined(typeof(ColorAttribute))
-                              ? true : (bool?)null
-            })
+            .Select(f => DescribeField(f, MapTypeName(f.FieldType)!))
             .ToArray();
 
         return JsonSerializer.Serialize(fields, OmitNullOptions);
+    }
+
+    // Everything but name, type and formerNames is copied into the saved field entry as it is.
+    private static object DescribeField(FieldInfo field, string type)
+    {
+        var (min, max) = RangeBounds(field, type);
+        var formerNames = field.GetCustomAttributes<FormerNameAttribute>()
+            .Select(a => a.Name)
+            .Where(n => !string.IsNullOrEmpty(n))
+            .ToArray();
+
+        return new
+        {
+            name        = field.Name,
+            displayName = field.GetCustomAttribute<ExposeToEditorAttribute>()!.DisplayName ?? field.Name,
+            type,
+            asset       = type == "string"
+                          ? field.GetCustomAttributes<AssetReferenceAttribute>().FirstOrDefault()?.Asset : null,
+            color       = type == "vector3" && field.IsDefined(typeof(ColorAttribute)) ? true : (bool?)null,
+            min,
+            max,
+            tooltip     = NullIfEmpty(field.GetCustomAttribute<TooltipAttribute>()?.Text),
+            header      = NullIfEmpty(field.GetCustomAttribute<HeaderAttribute>()?.Text),
+            hidden      = field.IsDefined(typeof(HideInInspectorAttribute)) ? true : (bool?)null,
+            formerNames = formerNames.Length > 0 ? formerNames : null
+        };
+    }
+
+    private static string? NullIfEmpty(string? text) => string.IsNullOrEmpty(text) ? null : text;
+
+    // The bounds to send for a [Range] field, both null when it has none that apply.
+    private static (object? Min, object? Max) RangeBounds(FieldInfo field, string type)
+    {
+        var range = field.GetCustomAttribute<RangeAttribute>();
+        if (range is null || !float.IsFinite(range.Min) || !float.IsFinite(range.Max) || range.Min > range.Max)
+        {
+            return (null, null);
+        }
+
+        if (type == "float")
+        {
+            return (range.Min, range.Max);
+        }
+
+        var min = Math.Ceiling((double)range.Min);
+        var max = Math.Floor((double)range.Max);
+        var fitsInt = min >= int.MinValue && max <= int.MaxValue && min <= max;
+        return type == "int" && fitsInt ? ((int)min, (int)max) : (null, null);
     }
 
     // The [ExposeToEditor] fields of a supported type: what is listed, found, edited and carried into a preview.

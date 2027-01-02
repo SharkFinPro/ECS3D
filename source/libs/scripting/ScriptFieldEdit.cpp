@@ -3,6 +3,8 @@
 #include <PrintableText.h>
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 
@@ -40,7 +42,78 @@ namespace {
   }
 }
 
+namespace {
+  std::string entryName(const nlohmann::json& field)
+  {
+    if (!field.is_object())
+    {
+      return {};
+    }
+
+    const auto name = field.find("name");
+    return name != field.end() && name->is_string() ? name->get<std::string>() : std::string();
+  }
+
+  // The field `name` was formerly, and the place of `name` among its former names; nullptr for a current name.
+  const scripting::FieldNames* renamedField(const std::string& name,
+                                            const std::vector<scripting::FieldNames>& exposed,
+                                            std::size_t& rank)
+  {
+    if (std::ranges::any_of(exposed, [&name](const auto& field) { return field.name == name; }))
+    {
+      return nullptr;
+    }
+
+    for (const auto& field : exposed)
+    {
+      const auto found = std::ranges::find(field.formerNames, name);
+      if (found != field.formerNames.end())
+      {
+        rank = static_cast<std::size_t>(found - field.formerNames.begin());
+        return &field;
+      }
+    }
+
+    return nullptr;
+  }
+
+  // Whether another entry takes `target` ahead of the former name at `rank`.
+  bool isOutranked(const nlohmann::json& fields, const scripting::FieldNames& target, const std::size_t rank)
+  {
+    return std::any_of(fields.begin(), fields.end(), [&target, rank](const nlohmann::json& other)
+    {
+      const auto name = entryName(other);
+      const auto end = target.formerNames.begin() + static_cast<std::ptrdiff_t>(rank);
+
+      return name == target.name || std::find(target.formerNames.begin(), end, name) != end;
+    });
+  }
+}
+
 namespace scripting {
+  nlohmann::json renameFormerFields(const nlohmann::json& fields, const std::vector<FieldNames>& exposed)
+  {
+    auto renamed = nlohmann::json::array();
+
+    for (const auto& field : fields)
+    {
+      std::size_t rank = 0;
+      const auto* target = renamedField(entryName(field), exposed, rank);
+
+      if (!target)
+      {
+        renamed.push_back(field);
+      }
+      else if (!isOutranked(fields, *target, rank))
+      {
+        renamed.push_back(field);
+        renamed.back()["name"] = target->name;
+      }
+    }
+
+    return renamed;
+  }
+
   std::string rejectFieldEdit(const nlohmann::json& field, const std::string* cachedType)
   {
     if (!field.contains("name") || !field.contains("type") || !field.contains("value")

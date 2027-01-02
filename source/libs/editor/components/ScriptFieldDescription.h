@@ -1,0 +1,65 @@
+#ifndef SCRIPTFIELDDESCRIPTION_H
+#define SCRIPTFIELDDESCRIPTION_H
+
+#include <nlohmann/json.hpp>
+#include <cmath>
+#include <limits>
+#include <optional>
+#include <string>
+#include <type_traits>
+#include <utility>
+
+// What a script field's entry says about how to draw it. A saved file is hand-editable, so a value of the wrong
+// kind counts as absent.
+
+[[nodiscard]] inline std::string scriptFieldText(const nlohmann::json& field, const char* key)
+{
+  const auto text = field.find(key);
+  return text != field.end() && text->is_string() ? text->get<std::string>() : std::string();
+}
+
+[[nodiscard]] inline bool scriptFieldIsHidden(const nlohmann::json& field)
+{
+  const auto hidden = field.find("hidden");
+  return hidden != field.end() && hidden->is_boolean() && hidden->get<bool>();
+}
+
+// The slider bounds of a float or int field. Empty for bounds an ImGui slider cannot take: it asserts past half
+// the range of the type.
+template <typename T>
+[[nodiscard]] std::optional<std::pair<T, T>> scriptFieldRange(const nlohmann::json& field)
+{
+  static_assert(std::is_same_v<T, float> || std::is_same_v<T, int>);
+
+  const auto min = field.find("min");
+  const auto max = field.find("max");
+  if (min == field.end() || max == field.end() || !min->is_number() || !max->is_number())
+  {
+    return std::nullopt;
+  }
+
+  const auto low = min->template get<double>();
+  const auto high = max->template get<double>();
+  constexpr double limit = static_cast<double>(std::numeric_limits<T>::max() / 2);
+  // Written so that NaN fails too.
+  if (!(low <= high && low >= -limit && high <= limit))
+  {
+    return std::nullopt;
+  }
+
+  if constexpr (std::is_same_v<T, int>)
+  {
+    if (std::ceil(low) > std::floor(high))
+    {
+      return std::nullopt;
+    }
+
+    return std::pair{ static_cast<int>(std::ceil(low)), static_cast<int>(std::floor(high)) };
+  }
+  else
+  {
+    return std::pair{ static_cast<float>(low), static_cast<float>(high) };
+  }
+}
+
+#endif //SCRIPTFIELDDESCRIPTION_H

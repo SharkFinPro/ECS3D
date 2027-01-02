@@ -108,6 +108,35 @@ namespace {
     EXPECT_EQ(reject(makeField("offset", "vector3", 1.0), "vector3"), "field 'offset' value does not match type vector3");
   }
 
+  nlohmann::json renamed(const nlohmann::json& fields)
+  {
+    return scripting::renameFormerFields(fields, { { "velocity", { "speed", "pace" } }, { "speed2", { "velocity" } } });
+  }
+
+  TEST(ScriptFieldEditTest, AnEntryUnderAFormerNameTakesTheCurrentOne)
+  {
+    const auto result = renamed(nlohmann::json::array({ makeField("pace", "float", 2.0), makeField("x", "int", 1), 5 }));
+
+    EXPECT_EQ(result, nlohmann::json::array({ makeField("velocity", "float", 2.0), makeField("x", "int", 1), 5 }));
+  }
+
+  TEST(ScriptFieldEditTest, TheCurrentNameBeatsAFormerOne)
+  {
+    const auto result = renamed(nlohmann::json::array(
+      { makeField("speed", "float", 1.0), makeField("velocity", "float", 2.0) }));
+
+    // "velocity" is also a former name of speed2, but a current name is never renamed.
+    EXPECT_EQ(result, nlohmann::json::array({ makeField("velocity", "float", 2.0) }));
+  }
+
+  TEST(ScriptFieldEditTest, TheFirstDeclaredFormerNameWins)
+  {
+    const auto result = renamed(nlohmann::json::array(
+      { makeField("pace", "float", 2.0), makeField("speed", "float", 1.0) }));
+
+    EXPECT_EQ(result, nlohmann::json::array({ makeField("velocity", "float", 1.0) }));
+  }
+
   TEST(ScriptFieldEditTest, RejectsAMisshapenVector3)
   {
     EXPECT_EQ(reject(makeField("offset", "vector3", nlohmann::json::array({ 1.0, 2.0 })), "vector3"),

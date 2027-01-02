@@ -98,6 +98,12 @@ vector3: each type has a `getField*`/`setField*` export, and a string crosses as
 native side frees with `freeString`. `TryConvertFieldValue` takes a string only for a string field and refuses one for
 every other type, and the Inspector draws a string field as a text box.
 
+A field entry may also carry `min` and `max` (`[Range]` on a float or int field), `tooltip`, `header` and `hidden`.
+A saved entry starts from the bridge's description of the field, so a new descriptive key needs no native change to
+be stored, only the attribute, `ProjectChecker::checkScriptField`'s list and whatever reads it. The range only limits
+the Inspector. `[FormerName]` is the one thing not stored: `ScriptSystem` uses it to write a saved or edited value
+under an old name to the renamed field (`renameFormerFields`), unless the new name has a value too.
+
 ## Script asset records
 
 The server derives Script asset records for compiled classes, and `serialize` skips them. Before each snapshot and

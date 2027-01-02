@@ -228,6 +228,22 @@ TEST(ProjectChecker, ReportsBadScriptsOfAScene)
   EXPECT_TRUE(reports(problems, "scripts[1].className", "twice")) << describe(problems);
 }
 
+TEST(ProjectChecker, AcceptsTheKeysThatDescribeAScriptField)
+{
+  json document = projectWith(json::array());
+  json field = { { "name", "m_x" }, { "type", "float" }, { "value", 1.5 }, { "min", 0 }, { "max", 2 },
+                 { "tooltip", "t" }, { "header", "h" }, { "hidden", true } };
+  document["assets"]["scenes"][0]["scripts"] = json::array(
+    { { { "className", "A" }, { "fields", json::array({ field }) } } });
+
+  EXPECT_FALSE(reports(check(document), "fields[0]", "unknown", true));
+
+  field["formerNames"] = json::array({ "m_y" });
+  document["assets"]["scenes"][0]["scripts"][0]["fields"] = json::array({ field });
+  const auto problems = check(document);
+  EXPECT_TRUE(reports(problems, "fields[0].formerNames", "unknown key", true)) << describe(problems);
+}
+
 TEST(ProjectChecker, ReportsTextThatIsNoUuidInEveryUuidField)
 {
   json model = component("ModelRenderer");
