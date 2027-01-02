@@ -5,7 +5,6 @@
 #include "ScriptFieldList.h"
 #include <imgui.h>
 #include <nlohmann/json.hpp>
-#include <algorithm>
 #include <cstddef>
 #include <cstdio>
 #include <optional>
@@ -63,27 +62,6 @@ bool drawScriptMembers(const nlohmann::json& members, const Draw& draw)
   }
 
   return text;
-}
-
-// Writes 0, or the nearest bound of the range, over each part that is not finite.
-inline void resetScriptNotFinite(const nlohmann::json& descriptor, nlohmann::json& value)
-{
-  const auto range = scriptFieldRange<float>(descriptor);
-  const float reset = range ? std::clamp(0.0f, range->first, range->second) : 0.0f;
-
-  if (value.is_null())
-  {
-    value = reset;
-    return;
-  }
-
-  for (auto& part : value)
-  {
-    if (part.is_null())
-    {
-      part = reset;
-    }
-  }
 }
 
 // Such a value is not editable in place: it shows as text, with a Reset button unless a multi-selection disagrees

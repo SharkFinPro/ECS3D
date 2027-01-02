@@ -39,6 +39,27 @@ namespace {
     EXPECT_EQ(list.at(1), (nlohmann::json{ { "size", 0.0 }, { "at", { 0.0, 2.0 } }, { "name", "a" } }));
   }
 
+  TEST(ScriptFieldList, AddPutsTheNearestBoundOfARangeWhereTheCopiedElementIsNotFinite)
+  {
+    const nlohmann::json ranged = { { "type", "float" }, { "min", 5.0 }, { "max", 10.0 } };
+    auto floats = nlohmann::json::array({ nullptr });
+
+    ASSERT_TRUE(applyScriptListAction(floats, ranged, { ScriptListAction::Kind::add }));
+
+    EXPECT_EQ(floats, (nlohmann::json{ nullptr, 5.0 }));
+
+    const nlohmann::json element = {
+      { "type", "struct" },
+      { "fields", { { { "name", "low" }, { "type", "float" }, { "min", -10.0 }, { "max", -2.0 } },
+                    { { "name", "free" }, { "type", "float" } } } }
+    };
+    auto structs = nlohmann::json::array({ nlohmann::json{ { "low", nullptr }, { "free", nullptr } } });
+
+    ASSERT_TRUE(applyScriptListAction(structs, element, { ScriptListAction::Kind::add }));
+
+    EXPECT_EQ(structs.at(1), (nlohmann::json{ { "low", -2.0 }, { "free", 0.0 } }));
+  }
+
   TEST(ScriptFieldList, RemovesAndMovesAnElementAndStopsAtTheEnds)
   {
     json list = { 1, 2, 3 };

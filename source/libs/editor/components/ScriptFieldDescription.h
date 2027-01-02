@@ -2,6 +2,7 @@
 #define SCRIPTFIELDDESCRIPTION_H
 
 #include <nlohmann/json.hpp>
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <optional>
@@ -94,6 +95,54 @@ template <typename T>
   else
   {
     return std::pair{ static_cast<float>(low), static_cast<float>(high) };
+  }
+}
+
+// The description of a struct's member, null for a name it does not list.
+[[nodiscard]] inline nlohmann::json scriptFieldMember(const nlohmann::json& descriptor, const std::string& name)
+{
+  if (const auto members = descriptor.find("fields"); members != descriptor.end())
+  {
+    for (const auto& member : *members)
+    {
+      if (scriptFieldText(member, "name") == name)
+      {
+        return member;
+      }
+    }
+  }
+
+  return {};
+}
+
+// Writes 0, or the nearest bound of the range, over each part that is not finite: a null.
+inline void resetScriptNotFinite(const nlohmann::json& descriptor, nlohmann::json& value)
+{
+  if (value.is_object())
+  {
+    for (auto& [name, member] : value.items())
+    {
+      resetScriptNotFinite(scriptFieldMember(descriptor, name), member);
+    }
+
+    return;
+  }
+
+  const auto range = scriptFieldRange<float>(descriptor);
+  const float reset = range ? std::clamp(0.0f, range->first, range->second) : 0.0f;
+
+  if (value.is_null())
+  {
+    value = reset;
+    return;
+  }
+
+  for (auto& part : value)
+  {
+    if (part.is_null())
+    {
+      part = reset;
+    }
   }
 }
 
