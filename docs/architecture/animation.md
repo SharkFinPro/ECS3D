@@ -24,6 +24,7 @@ one mesh with its node transforms baked into the vertices. The [server](#server)
 | `bonesMatch`, `bonesMissing` | `SkeletonMatch.{h,cpp}` | whether two skeletons are the same rig, and what a clip moves that one lacks |
 | `RagdollDefinition`, `ragdollProblem`, `bindRagdoll` | `Ragdoll.{h,cpp}` | a character's [ragdoll](#ragdolls), whether it can be used, and where it sits on a skeleton |
 | `ragdollToJSON`, `ragdollFromJSON` | `RagdollCodec.{h,cpp}` | the JSON body of a ragdoll |
+| `starterRagdoll` | `RagdollStarter.{h,cpp}` | a ragdoll to adjust, made from a skeleton alone |
 | `AnimationSystem` | `../../sim/AnimationSystem.{h,cpp}` | the server's [running](#server) of the Animators |
 | `convertRig`, `rigBoneNames` | `../../render/RigImport.{h,cpp}` | a model file's rig as a skeleton and clips |
 | `AnimationTimeline` | `../../render/AnimationTimeline.h` | which state of an object shows at a tick |
@@ -75,9 +76,11 @@ A view draws transforms a little in the past (`TransformInterpolator::shownTick`
 - **A state waits for its `startTick`** (`AnimationTimeline`). The first one a view sees shows at once, and from
   several that arrived before it, only the newest counts. `Animator::takeArrivedStates` keeps those between two
   frames, so that none is missed. One that a resume moved shows with the first tick after the pause instead.
-- **Paused, or before the first delta, the pose holds.** **Stopped, every rig is at rest.** A nil clip, or one the
-  registry lacks, is the rest pose too. A view that joins while the scene is paused has no tick yet and shows the
-  state at its start until the scene runs again, so until then it can differ from a view that was there before.
+- **Paused, or before the first delta, the pose holds.** **Stopped, every rig is at rest**, unless the frame carries
+  a `ClipPreview`: then it shows that clip at the given phase, not looped, and no Animator is read or written. A nil
+  clip, or one the registry lacks, is the rest pose too. A view that joins while the scene is paused has no tick yet
+  and shows the state at its start until the scene runs again, so until then it can differ from a view that was there
+  before.
 - **A pose is built in four steps, in order:** sample the clip, fade and glide, solve, resolve to model space. The two
   middle ones pass the pose through so far.
 - **A model's bones are matched to the skeleton by name** (`rigBoneNames`), since models that share one may order them
@@ -186,6 +189,9 @@ joint kinds only a hinge has a solver (`HingeJoint`'s).
 - **A joint's angle 0 is the skeleton's rest pose**, whereas a `HingeJoint`'s is the pose it is first solved in.
 - `ragdollProblem` checks every shape size whatever the kind, so that switching the kind never makes a definition
   unusable.
+- `starterRagdoll` reads only the rest pose, so no mesh and no bone name changes its result. Bones short beside the whole
+  skeleton (fingers) and the bones above a tree's first branch (a root on the floor) get no body. A bone gets a capsule to
+  its one child with a body, a box around several, or a sphere. Every joint is a ball with the same limits.
 
 ## Reading a model's rig
 

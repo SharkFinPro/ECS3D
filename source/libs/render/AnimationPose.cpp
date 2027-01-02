@@ -6,6 +6,7 @@
 #include <objects/components/Animator.h>
 #include <objects/components/FiniteCheck.h>
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 
 namespace {
@@ -95,6 +96,11 @@ void RigPlayback::update(const AnimationFrame& frame, Animator* animator, const 
 
     m_timeline.clear();
     m_held.reset();
+
+    if (frame.stopped && frame.preview)
+    {
+      source = previewSource(*frame.preview, assets, bindings, skeleton.asset);
+    }
   }
   else
   {
@@ -149,22 +155,45 @@ RigPlayback::Source RigPlayback::playingSource(const AssetRegistry& assets, Clip
 {
   Source source{ .skeleton = skeleton, .clip = nullptr };
   const auto& state = *m_timeline.shown();
-  const auto clip = state.clip.is_nil() ? nullptr : assets.animationClip(state.clip);
+  source.clip = boundClip(state.clip, assets, bindings, skeleton);
 
-  if (!clip || !skeleton)
+  if (!source.clip)
   {
     return source;
   }
 
-  const bool bound = m_source && m_source->clip && m_source->clip->clip == clip &&
-                     m_source->clip->skeleton == skeleton;
-  source.clip = bound ? m_source->clip : bindings.get(clip, skeleton);
-
   const auto held = m_held.value_or(ShownTick{ .tick = static_cast<double>(state.startTick) });
-  source.phase = phaseAt(state, held.tick, held.tickSeconds, clip->clip.duration);
+  source.phase = phaseAt(state, held.tick, held.tickSeconds, source.clip->clip->clip.duration);
   source.loop = state.loop;
 
   return source;
+}
+
+RigPlayback::Source RigPlayback::previewSource(const ClipPreview& preview, const AssetRegistry& assets,
+                                               ClipBindings& bindings,
+                                               const std::shared_ptr<const SkeletonAsset>& skeleton) const
+{
+  return { .skeleton = skeleton,
+           .clip = boundClip(preview.clip, assets, bindings, skeleton),
+           .phase = std::isfinite(preview.phase) ? std::clamp(preview.phase, 0.0f, 1.0f) : 0.0f,
+           .loop = false };
+}
+
+std::shared_ptr<const BoundClip> RigPlayback::boundClip(const uuids::uuid& clip, const AssetRegistry& assets,
+                                                        ClipBindings& bindings,
+                                                        const std::shared_ptr<const SkeletonAsset>& skeleton) const
+{
+  const auto asset = clip.is_nil() ? nullptr : assets.animationClip(clip);
+
+  if (!asset || !skeleton)
+  {
+    return nullptr;
+  }
+
+  const bool bound = m_source && m_source->clip && m_source->clip->clip == asset &&
+                     m_source->clip->skeleton == skeleton;
+
+  return bound ? m_source->clip : bindings.get(asset, skeleton);
 }
 
 bool RigPlayback::takeModelBones(const RigSkeleton& skeleton, const std::span<const vke::RigBone> bones)

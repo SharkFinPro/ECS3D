@@ -2,6 +2,7 @@
 #define PREVIEWRENDERGATE_H
 
 #include <uuid.h>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 
@@ -23,6 +24,10 @@ struct PreviewLook {
   std::uint32_t lodFinestLevel = 0;
   std::uint32_t meshLodCount = 0;
   std::uint32_t meshFinestResidentLevel = 0;
+  // The clip a rig is shown in, where in it, and the registry version the clip was read at. Zero without one.
+  uuids::uuid clip;
+  float clipPhase = 0.0f;
+  std::size_t registryVersion = 0;
 
   bool operator==(const PreviewLook&) const = default;
 };

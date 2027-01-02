@@ -265,16 +265,115 @@ public class LauncherProjectCreatorTests : IDisposable
       var oldObjects = ObjectsOf(before);
       var newObjects = ObjectsOf(after);
 
+      // Putting the old uuids back, wherever a new one now stands, must give the shipped file again.
       Assert.Equal(oldObjects.Count, newObjects.Count);
+      var restored = after.ToJsonString();
       for (var i = 0; i < newObjects.Count; i++)
       {
-        Assert.NotEqual(oldObjects[i]["uuid"]!.GetValue<string>(), newObjects[i]["uuid"]!.GetValue<string>());
+        var oldUuid = oldObjects[i]["uuid"]!.GetValue<string>();
+        var newUuidText = newObjects[i]["uuid"]!.GetValue<string>();
+        Assert.NotEqual(oldUuid, newUuidText);
+        restored = restored.Replace(newUuidText, oldUuid);
       }
 
-      BlankObjectUuids(before);
-      BlankObjectUuids(after);
-      Assert.True(JsonNode.DeepEquals(before, after), file);
+      Assert.True(JsonNode.DeepEquals(before, JsonNode.Parse(restored)), file);
+      var rewrittenScenes = after["assets"]!["scenes"]!.ToJsonString();
+      Assert.All(oldObjects, o => Assert.DoesNotContain(o["uuid"]!.GetValue<string>(), rewrittenScenes,
+        StringComparison.OrdinalIgnoreCase));
     }
+  }
+
+  private const string Door = "11111111-1111-4111-8111-111111111111";
+  private const string Frame = "22222222-2222-4222-8222-22222222abcd";
+  private const string Outside = "44444444-4444-4444-8444-444444444444";
+
+  // The nth uuid NextUuid hands out.
+  private static string Fresh(int n) => $"00000000-0000-0000-0000-{n:D12}";
+
+  private static string Hinge(string target) => $$"""{"type":"HingeJoint","connectedObject":"{{target}}"}""";
+
+  private static string Obj(string uuid, string components, string children = "") =>
+    $$"""{"uuid":"{{uuid}}","components":[{{components}}],"children":[{{children}}]}""";
+
+  private static string Scene(params string[] objects) =>
+    $$"""{"uuid":"s","objects":[{{string.Join(",", objects)}}]}""";
+
+  private JsonNode Rewrite(string scenes, string prefabBody = "{}") => JsonNode.Parse(ProjectCreator.RewriteObjectUuids(
+    $$$"""{"assets":{"scenes":[{{{scenes}}}],"prefabs":[{"uuid":"p","body":{{{prefabBody}}}}]}}""", NextUuid))!;
+
+  private static string Connected(JsonNode? item, int component = 0) =>
+    item!["components"]![component]!["connectedObject"]!.GetValue<string>();
+
+  [Fact]
+  public void RewritePointsJointsAtTheRenamedObjects()
+  {
+    var braced = "{" + Frame.ToUpperInvariant() + "}";
+    var fixedJoint = $$"""{"type":"FixedJoint","connectedObject":"{{Door}}"}""";
+    var custom = $$"""{"type":"Custom","connectedObject":"{{Door}}"}""";
+    var child = Obj(Frame, fixedJoint + "," + custom);
+
+    var after = Rewrite(Scene(Obj(Door, Hinge(braced) + "," + Hinge(Outside) + "," + Hinge(""), child)));
+
+    var door = after["assets"]!["scenes"]![0]!["objects"]![0]!;
+    Assert.Equal(Fresh(2), Connected(door));
+    Assert.Equal(Outside, Connected(door, 1));
+    Assert.Equal("", Connected(door, 2));
+    Assert.Equal(Fresh(1), Connected(door["children"]![0]));
+    Assert.Equal(Door, Connected(door["children"]![0], 1));
+  }
+
+  [Fact]
+  public void ScenesSharingAUuidGetTheSameNewOne()
+  {
+    var first = Scene(Obj(Door, Hinge(Frame)), Obj(Frame, ""));
+    var second = Scene(Obj(Frame, ""), Obj(Outside, Hinge(Frame)));
+
+    var after = Rewrite(first + "," + second, Obj(Outside, Hinge(Frame)));
+
+    var scenes = after["assets"]!["scenes"]!;
+    var shared = scenes[0]!["objects"]![1]!["uuid"]!.GetValue<string>();
+    Assert.Equal(Fresh(2), shared);
+    Assert.Equal(shared, scenes[1]!["objects"]![0]!["uuid"]!.GetValue<string>());
+    Assert.Equal(shared, Connected(scenes[0]!["objects"]![0]));
+    Assert.Equal(shared, Connected(scenes[1]!["objects"]![1]));
+    Assert.Equal(shared, Connected(after["assets"]!["prefabs"]![0]!["body"]));
+  }
+
+  [Fact]
+  public void AUuidUsedTwiceInASceneIsSplitAndReferencesKeepTheFirst()
+  {
+    var after = Rewrite(Scene(Obj(Frame, ""), Obj(Frame, ""), Obj(Door, Hinge(Frame))));
+
+    var objects = after["assets"]!["scenes"]![0]!["objects"]!;
+    Assert.Equal(Fresh(1), objects[0]!["uuid"]!.GetValue<string>());
+    Assert.Equal(Fresh(2), objects[1]!["uuid"]!.GetValue<string>());
+    Assert.Equal(Fresh(1), Connected(objects[2]));
+  }
+
+  [Fact]
+  public void APrefabJointFollowsASceneObject()
+  {
+    var body = Obj(Outside, "", Obj(Door, Hinge(Frame)));
+
+    var after = Rewrite(Scene(Obj(Frame, "")), body);
+
+    var child = after["assets"]!["prefabs"]![0]!["body"]!["children"]![0]!;
+    Assert.Equal(Fresh(1), Connected(child));
+  }
+
+  [Fact]
+  public void APrefabJointKeepsNamingItsOwnBody()
+  {
+    // The scene holds an object with the uuid of the body's child, as one saved as a prefab would.
+    var body = Obj(Door, Hinge(Frame) + "," + Hinge(Outside), Obj(Frame, Hinge(Door)));
+
+    var after = Rewrite(Scene(Obj(Door, ""), Obj(Frame, ""), Obj(Outside, "")), body);
+
+    var root = after["assets"]!["prefabs"]![0]!["body"]!;
+    Assert.Equal(Frame, Connected(root));
+    Assert.Equal(Fresh(3), Connected(root, 1));
+    Assert.Equal(Door, Connected(root["children"]![0]));
+    Assert.Equal(Door, root["uuid"]!.GetValue<string>());
   }
 
   [Fact]

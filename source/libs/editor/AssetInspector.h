@@ -15,6 +15,7 @@
 #include <vector>
 #include <uuid.h>
 
+class AnimationAssetInspector;
 struct AssetRecord;
 class AssetRegistry;
 class ComponentRegistry;
@@ -78,6 +79,9 @@ public:
   // Draws the live view of a selected model; without one the type icon stands in.
   void setModelPreview(std::shared_ptr<ModelPreview> preview);
 
+  // Once a frame, whatever is selected.
+  void setSelectedAsset(const std::optional<uuids::uuid>& asset);
+
   // True while the registry holds an edit that has not been sent (a particle effect preview).
   [[nodiscard]] bool hasUnsentEdit() const;
 
@@ -133,6 +137,7 @@ private:
   std::unique_ptr<PrefabBodyEdits> m_prefabEdits;
   std::unique_ptr<ObjectInspector> m_prefabInspector;
   std::unique_ptr<ParticleEffectInspector> m_particleEffectInspector;
+  std::unique_ptr<AnimationAssetInspector> m_animationInspector;
   PhysicsMaterialEdits m_physicsMaterialEdits;
   std::unique_ptr<TexturePreview> m_texturePreview;
   std::shared_ptr<ModelPreview> m_modelPreview;

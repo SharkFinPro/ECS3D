@@ -107,6 +107,7 @@ add_executable(${PROJECT_NAME}
   AnimationPlaybackTest.cpp
   AnimationPoseTest.cpp
   AnimationTimelineTest.cpp
+  AnimatorClipChoicesTest.cpp
   AnimatorBindingsTest.cpp
   AnimatorEditTest.cpp
   AnimatorTest.cpp
@@ -114,8 +115,10 @@ add_executable(${PROJECT_NAME}
   SkeletonMatchTest.cpp
   AnimationClipTest.cpp
   AnimationCodecTest.cpp
+  AnimationAssetDetailsTest.cpp
   AnimationAssetsTest.cpp
   RagdollCodecTest.cpp
+  RagdollStarterTest.cpp
   RagdollTest.cpp
   BoneTransformTest.cpp
   PoseMathTest.cpp
@@ -420,6 +423,7 @@ add_executable(${PROJECT_NAME}
   ParticleEffectEditsTest.cpp
   ParticleCurveEditTest.cpp
   ParticlePreviewControlsTest.cpp
+  ClipPreviewClockTest.cpp
   PreviewRenderGateTest.cpp
   ObjectNameFieldTest.cpp
   PrefabTest.cpp

@@ -151,8 +151,7 @@ void EditorApp::syncPreviewViews()
   syncParticlePreviewView();
 
   const auto selected = m_selection->assetUUID();
-  const auto* record = selected ? m_assetRegistry->getByUUID(*selected) : nullptr;
-  m_modelPreview->sync(record && record->type == AssetType::Model ? selected : std::nullopt);
+  m_modelPreview->sync(selected ? m_previewedModel.of(*m_assetRegistry, *selected) : std::nullopt);
 
   m_renderSystem->setSceneViewMask(
     vke::ViewMask::all().without(m_particlePanelView.mask() | m_modelPreview->preview().mask()));

@@ -44,7 +44,10 @@ TEST(PreviewRenderGateTest, EveryPartOfTheLookIsAChange)
     +[](PreviewLook& look) { look.lodPixelError = 2.0f; },
     +[](PreviewLook& look) { look.lodFinestLevel = 1; },
     +[](PreviewLook& look) { look.meshLodCount = 3; },
-    +[](PreviewLook& look) { look.meshFinestResidentLevel = 1; }
+    +[](PreviewLook& look) { look.meshFinestResidentLevel = 1; },
+    +[](PreviewLook& look) { look.clip = uuids::uuid::from_string("6f1c9a52-9d0e-4f2b-8f57-2a3b4c5d6e7f").value(); },
+    +[](PreviewLook& look) { look.clipPhase = 0.5f; },
+    +[](PreviewLook& look) { look.registryVersion = 2; }
   };
 
   for (const auto change : changes)

@@ -1,4 +1,5 @@
 #include "AssetInspector.h"
+#include "AnimationAssetInspector.h"
 #include "AssetDisplay.h"
 #include "AssetNaming.h"
 #include "AssetRemovalNote.h"
@@ -42,6 +43,7 @@ AssetInspector::AssetInspector(std::shared_ptr<GpuAssetCache> assetCache,
     m_prefabEdits(std::make_unique<PrefabBodyEdits>(m_componentRegistry)),
     m_prefabInspector(std::make_unique<ObjectInspector>(std::move(componentEditor))),
     m_particleEffectInspector(std::make_unique<ParticleEffectInspector>(m_assetCache)),
+    m_animationInspector(std::make_unique<AnimationAssetInspector>(m_assetCache)),
     // The thumbnails' page loader, which loads any image file and releases it through the engine.
     m_texturePreview(std::make_unique<TexturePreview>(makeThumbnailPageLoader(m_assetCache->getRenderer())))
 {
@@ -96,7 +98,13 @@ void AssetInspector::setUpdatePrefabBodyCallback(UpdatePrefabBodyCallback callba
 
 void AssetInspector::setModelPreview(std::shared_ptr<ModelPreview> preview)
 {
+  m_animationInspector->setModelPreview(preview);
   m_modelPreview = std::move(preview);
+}
+
+void AssetInspector::setSelectedAsset(const std::optional<uuids::uuid>& asset)
+{
+  m_animationInspector->setSelectedAsset(asset);
 }
 
 bool AssetInspector::hasUnsentEdit() const
@@ -120,6 +128,7 @@ void AssetInspector::setAssetRegistry(const AssetRegistry* registry)
 {
   m_assetRegistry = registry;
   m_particleEffectInspector->setAssetRegistry(registry);
+  m_animationInspector->setAssetRegistry(registry);
   m_prefabInspector->setAssetRegistry(registry);
 }
 
@@ -201,9 +210,9 @@ void AssetInspector::display(const AssetRecord& record, const std::optional<uuid
     case AssetType::Prefab:  displayPrefabBody(record);   break;
     case AssetType::ParticleEffect: m_particleEffectInspector->display(record); break;
     case AssetType::PhysicsMaterial: displayPhysicsMaterialBody(record); break;
-    case AssetType::Terrain:
+    case AssetType::Terrain: break;
     case AssetType::Skeleton:
-    case AssetType::AnimationClip: break;
+    case AssetType::AnimationClip: m_animationInspector->display(record, m_shown); break;
     case AssetType::Audio: displayAudioBody(); break;
     default: break;
   }
@@ -577,25 +586,7 @@ void AssetInspector::displayModelBody(const AssetRecord& record)
 
 void AssetInspector::displayModelView(const AssetRecord& record)
 {
-  const float scale = m_assetCache->getRenderer()->getWindow()->getContentScale();
-  const float boxW = ImGui::GetContentRegionAvail().x;
-  const float boxH = std::min(boxW, 200.0f * scale);
-
-  if (m_shown && m_modelPreview && m_modelPreview->show(record.uuid, boxW, boxH))
-  {
-    ImGui::PushStyleColor(ImGuiCol_Text, theme::t3);
-    ImGui::TextWrapped("Drag to orbit, scroll to zoom, double-click to reset");
-    ImGui::PopStyleColor();
-    return;
-  }
-
-  const ImVec2 p0 = ImGui::GetCursorScreenPos();
-  const ImVec2 p1(p0.x + boxW, p0.y + boxH);
-  ImDrawList* dl = ImGui::GetWindowDrawList();
-  dl->AddRectFilled(p0, p1, theme::u32(theme::inset), 8.0f);
-  gc::drawThumb(dl, p0, p1, 0, assetDisplay::icon(record.type), assetDisplay::color(record.type), 8.0f);
-  dl->AddRect(p0, p1, theme::u32(theme::line), 8.0f);
-  ImGui::Dummy(ImVec2(boxW, boxH));
+  drawModelViewBox(m_shown ? m_modelPreview.get() : nullptr, *m_assetCache, record.uuid, record.type);
 }
 
 void AssetInspector::displayAudioBody() const
