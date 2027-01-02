@@ -129,6 +129,39 @@ TEST(AnimationTimeline, AStateThatStartsBeforeTheShownOneTakesOver)
   EXPECT_EQ(shownSequence(timeline), 2);
 }
 
+TEST(AnimationTimeline, AStateMovedPastAPauseShowsOnceTheTicksJumpedOverIt)
+{
+  AnimationTimeline timeline;
+  timeline.receive(stateAt(99, 1));
+  timeline.advance(95.0);
+
+  // Paused at 100 and resumed at 1000.
+  timeline.receive(stateAt(999, 1));
+  timeline.advance(101.0);
+  EXPECT_EQ(timeline.shown()->startTick, 99u);
+
+  timeline.advance(994.0);
+  EXPECT_EQ(timeline.shown()->startTick, 999u);
+}
+
+TEST(AnimationTimeline, AMovedStateIsKeptWhenAnotherStartsOnItsTick)
+{
+  AnimationTimeline timeline;
+  timeline.receive(stateAt(10, 1));
+  timeline.advance(95.0);
+  timeline.receive(stateAt(101, 2));
+
+  timeline.receive(stateAt(1000, 2));
+  timeline.receive(stateAt(1000, 3));
+
+  timeline.advance(994.0);
+  EXPECT_EQ(shownSequence(timeline), 2);
+  EXPECT_EQ(timeline.shown()->startTick, 1000u);
+
+  timeline.advance(1000.0);
+  EXPECT_EQ(shownSequence(timeline), 3);
+}
+
 TEST(AnimationTimeline, ClearForgetsTheShownAndTheQueued)
 {
   AnimationTimeline timeline;

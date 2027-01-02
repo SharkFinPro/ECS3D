@@ -71,7 +71,7 @@ A view draws transforms a little in the past (`TransformInterpolator::shownTick`
 
 - **A state waits for its `startTick`** (`AnimationTimeline`). The first one a view sees shows at once, and from
   several that arrived before it, only the newest counts. `Animator::takeArrivedStates` keeps those between two
-  frames, so that none is missed.
+  frames, so that none is missed. One that a resume moved shows with the first tick after the pause instead.
 - **Paused, or before the first delta, the pose holds.** **Stopped, every rig is at rest.** A nil clip, or one the
   registry lacks, is the rest pose too. A view that joins while the scene is paused has no tick yet and shows the
   state at its start until the scene runs again, so until then it can differ from a view that was there before.

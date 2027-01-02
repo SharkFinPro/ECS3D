@@ -257,6 +257,34 @@ TEST(AnimationPose, WhilePausedThePoseHoldsAndThenGoesOn)
   expectSpine(stage, 2.0f);
 }
 
+TEST(AnimationPose, AfterAPauseTheClipGoesOnFromWhereItWas)
+{
+  // Long before the pause at 100, and so late that its moved start is still ahead of the first tick drawn.
+  for (const std::uint64_t start : { std::uint64_t{91}, std::uint64_t{97} })
+  {
+    SCOPED_TRACE(start);
+    Stage stage;
+    static_cast<void>(stage.server.startIfNeeded(0));
+    stage.play(stage.walk, start);
+    stage.at(static_cast<double>(start));
+    stage.at(98.0);
+    const float held = 2.0f + 0.2f * static_cast<float>(98 - start);
+    expectSpine(stage, held);
+    stage.paused();
+
+    static_cast<void>(stage.server.resume(100, 1000));
+    stage.deliver();
+    // Still on the ticks from before the pause.
+    stage.at(98.0);
+    expectSpine(stage, held);
+
+    stage.at(994.0);
+    expectSpine(stage, start == 91 ? 2.6f : 2.0f);
+    stage.at(998.0);
+    expectSpine(stage, held);
+  }
+}
+
 TEST(AnimationPose, BeforeAnyTickTheStateShowsAtItsStart)
 {
   Stage stage;
