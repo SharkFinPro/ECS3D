@@ -43,7 +43,6 @@ inline constexpr std::size_t maxScriptListElements = 1024;
          && std::ranges::all_of(value, isNumberOrNull);
 }
 
-
 template <typename Json, typename Visit>
 void forEachScriptValue(const nlohmann::json& descriptor, Json& value, const std::string& suffix, const Visit& visit,
                         int depth = 0);

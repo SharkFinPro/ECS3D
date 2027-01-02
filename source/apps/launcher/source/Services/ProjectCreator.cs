@@ -300,26 +300,36 @@ public sealed class ProjectCreator
         var type = StringOf(description["type"]);
         if (type == "list" && value is JsonArray elements && description["element"] is JsonObject element)
         {
-            for (var i = 0; i < elements.Count; i++)
-            {
-                var index = i;
-                RetargetValue(element, elements[i], fresh => elements[index] = fresh, renamed);
-            }
+            RetargetElements(element, elements, renamed);
         }
         else if (type == "struct" && value is JsonObject members)
         {
-            foreach (var member in ObjectsIn(description["fields"]))
-            {
-                if (StringOf(member["name"]) is { } name)
-                {
-                    RetargetValue(member, members[name], fresh => members[name] = fresh, renamed);
-                }
-            }
+            RetargetMembers(description["fields"], members, renamed);
         }
         else if (type == "string" && IsTrue(description["object"]) &&
                  TryReadUuid(value, out var old) && renamed(old) is { } fresh)
         {
             replace(fresh);
+        }
+    }
+
+    private static void RetargetElements(JsonObject description, JsonArray elements, Func<Guid, string?> renamed)
+    {
+        for (var i = 0; i < elements.Count; i++)
+        {
+            var index = i;
+            RetargetValue(description, elements[i], fresh => elements[index] = fresh, renamed);
+        }
+    }
+
+    private static void RetargetMembers(JsonNode? descriptions, JsonObject members, Func<Guid, string?> renamed)
+    {
+        foreach (var member in ObjectsIn(descriptions))
+        {
+            if (StringOf(member["name"]) is { } name)
+            {
+                RetargetValue(member, members[name], fresh => members[name] = fresh, renamed);
+            }
         }
     }
 
