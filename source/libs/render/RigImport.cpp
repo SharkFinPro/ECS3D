@@ -71,7 +71,7 @@ namespace {
     return names;
   }
 
-  std::vector<std::string> rigClipNames(const std::vector<vke::RigClip>& clips)
+  std::vector<std::string> rigClipNames(const std::span<const vke::RigClip> clips)
   {
     std::vector<std::string> names;
     for (const auto& clip : clips)
@@ -91,7 +91,7 @@ namespace {
     }
   }
 
-  Skeleton convertSkeleton(const std::vector<vke::RigBone>& source, const std::vector<std::string>& names)
+  Skeleton convertSkeleton(const std::span<const vke::RigBone> source, const std::vector<std::string>& names)
   {
     std::vector<Bone> bones;
     for (std::size_t i = 0; i < source.size(); ++i)
@@ -179,14 +179,15 @@ namespace {
     return clip;
   }
 
-  void convertClips(const vke::RiggedModelFile& file, const std::vector<std::string>& boneNames, ImportedRig& rig)
+  void convertClips(const std::span<const vke::RigClip> clips, const std::vector<std::string>& boneNames,
+                    ImportedRig& rig)
   {
-    const auto names = rigClipNames(file.clips);
-    for (std::size_t i = 0; i < file.clips.size(); ++i)
+    const auto names = rigClipNames(clips);
+    for (std::size_t i = 0; i < clips.size(); ++i)
     {
-      warnIfRenamed("clip", file.clips[i].name, names[i], rig.warnings);
+      warnIfRenamed("clip", clips[i].name, names[i], rig.warnings);
 
-      auto clip = convertClip(file.clips[i], names[i], boneNames);
+      auto clip = convertClip(clips[i], names[i], boneNames);
       if (const auto problem = clipProblem(clip))
       {
         rig.warnings.push_back("clip '" + names[i] + "' is left out: " + *problem);
@@ -198,17 +199,19 @@ namespace {
   }
 }
 
-ImportedRig convertRig(const vke::RiggedModelFile& file)
+ImportedRig convertRig(const std::span<const vke::RigBone> bones, const std::span<const vke::RigClip> clips,
+                       const std::span<const std::string> readerWarnings)
 {
-  const auto names = rigBoneNames(file.bones);
-  ImportedRig rig{ .skeleton = convertSkeleton(file.bones, names), .warnings = file.warnings };
+  const auto names = rigBoneNames(bones);
+  ImportedRig rig{ .skeleton = convertSkeleton(bones, names),
+                   .warnings = { readerWarnings.begin(), readerWarnings.end() } };
 
   for (std::size_t i = 0; i < names.size(); ++i)
   {
-    warnIfRenamed("bone", file.bones[i].name, names[i], rig.warnings);
+    warnIfRenamed("bone", bones[i].name, names[i], rig.warnings);
   }
 
-  convertClips(file, names, rig);
+  convertClips(clips, names, rig);
 
   return rig;
 }
