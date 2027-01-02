@@ -668,23 +668,47 @@ public static class Bridge
     }
 
     // Everything but name, type and formerNames is copied into the saved field entry as it is.
-    private static object DescribeField(FieldInfo field, string type)
+    private static FieldDescription DescribeField(FieldInfo field, string type)
     {
-        var (min, max) = RangeBounds(field, type);
-        return new
+        var element = ScriptFieldComposite.ElementType(field.FieldType);
+        var value = element == null
+                    ? DescribeValue(field, field.FieldType, type)
+                    : new FieldDescription
+                      {
+                          type = type, element = DescribeValue(field, element, MapTypeName(element)!)
+                      };
+
+        return value with
         {
             name        = field.Name,
-            displayName = field.GetCustomAttribute<ExposeToEditorAttribute>()!.DisplayName ?? field.Name,
-            type,
-            asset       = AssetKind(field, type),
-            color       = TrueOrNull(type == "vector3" && field.IsDefined(typeof(ColorAttribute))),
-            options     = type == "enum" ? ScriptFieldJson.EnumOptions(field.FieldType) : null,
-            min,
-            max,
+            displayName = field.GetCustomAttribute<ExposeToEditorAttribute>()?.DisplayName ?? field.Name,
             tooltip     = NullIfEmpty(field.GetCustomAttribute<TooltipAttribute>()?.Text),
             header      = NullIfEmpty(field.GetCustomAttribute<HeaderAttribute>()?.Text),
             hidden      = TrueOrNull(field.IsDefined(typeof(HideInInspectorAttribute))),
             formerNames = FormerNames(field)
+        };
+    }
+
+    // What a value of the type holds, marked up by the attributes of the field it belongs to.
+    private static FieldDescription DescribeValue(FieldInfo field, Type valueType, string type)
+    {
+        var (min, max) = RangeBounds(field, type);
+        var asset = AssetKind(field, type);
+
+        return new FieldDescription
+        {
+            type    = type,
+            asset   = asset,
+            @object = TrueOrNull(type == "string" && asset == null &&
+                                 field.IsDefined(typeof(ObjectReferenceAttribute))),
+            color   = TrueOrNull(type == "vector3" && field.IsDefined(typeof(ColorAttribute))),
+            options = type == "enum" ? ScriptFieldJson.EnumOptions(valueType) : null,
+            min     = min,
+            max     = max,
+            fields  = type == "struct"
+                      ? ScriptFieldComposite.Members(valueType)
+                          .Select(m => DescribeField(m, MapTypeName(m.FieldType)!)).ToArray()
+                      : null
         };
     }
 
@@ -700,6 +724,26 @@ public static class Bridge
             .Where(n => !string.IsNullOrEmpty(n))
             .ToArray();
         return names.Length > 0 ? names : null;
+    }
+
+    // The property names are the keys of the saved field entry; nulls are left out.
+    private sealed record FieldDescription
+    {
+        public string? name { get; init; }
+        public string? displayName { get; init; }
+        public string? type { get; init; }
+        public string? asset { get; init; }
+        public bool? @object { get; init; }
+        public bool? color { get; init; }
+        public string[]? options { get; init; }
+        public object? min { get; init; }
+        public object? max { get; init; }
+        public string? tooltip { get; init; }
+        public string? header { get; init; }
+        public bool? hidden { get; init; }
+        public string[]? formerNames { get; init; }
+        public FieldDescription[]? fields { get; init; }
+        public FieldDescription? element { get; init; }
     }
 
     private static string? NullIfEmpty(string? text) => string.IsNullOrEmpty(text) ? null : text;
@@ -912,20 +956,37 @@ public static class Bridge
             () => SetFieldFromJson(uuidPtr, classNamePtr, fieldNamePtr, Marshal.PtrToStringUTF8(jsonPtr) ?? ""));
     }
 
-    private static void SetFieldFromJson(IntPtr uuidPtr, IntPtr classNamePtr, IntPtr fieldNamePtr, string json)
+    [UnmanagedCallersOnly]
+    public static void setSavedFieldJson(IntPtr uuidPtr, IntPtr classNamePtr, IntPtr fieldNamePtr, IntPtr jsonPtr)
+    {
+        var uuid = Marshal.PtrToStringUTF8(uuidPtr)!;
+        var className = Marshal.PtrToStringUTF8(classNamePtr)!;
+        RunGuarded(uuid, className, nameof(setSavedFieldJson),
+            () => SetFieldFromJson(uuidPtr, classNamePtr, fieldNamePtr, Marshal.PtrToStringUTF8(jsonPtr) ?? "",
+                                   saved: true));
+    }
+
+    private static void SetFieldFromJson(IntPtr uuidPtr, IntPtr classNamePtr, IntPtr fieldNamePtr, string json,
+                                         bool saved = false)
     {
         if (!TryFindField(uuidPtr, classNamePtr, fieldNamePtr, out var instance, out var field))
         {
             return;
         }
 
-        if (!ScriptFieldJson.TryFromText(field.FieldType, json, out var value))
+        var live = field.GetValue(instance);
+        var skipped = saved ? WarnOfSkippedPart(uuidPtr, classNamePtr, field) : null;
+        if (!ScriptFieldJson.TryFromText(field.FieldType, json, out var value, live, skipped))
         {
             RefuseFieldEdit(uuidPtr, classNamePtr, field, "a value it cannot hold");
             return;
         }
 
-        field.SetValue(instance, value);
+        // Every edit writes all fields, so a list or object the script still holds is kept unless it changed.
+        if (!ScriptFieldComposite.IsUnchanged(field.FieldType, live, value))
+        {
+            field.SetValue(instance, value);
+        }
     }
 
     private static void SetField(IntPtr uuidPtr, IntPtr classNamePtr, IntPtr fieldNamePtr, object value)
@@ -943,6 +1004,11 @@ public static class Bridge
 
         field.SetValue(instance, converted);
     }
+
+    private static Action<string> WarnOfSkippedPart(IntPtr uuidPtr, IntPtr classNamePtr, FieldInfo field) =>
+        part => Log.warn($"Script '{Marshal.PtrToStringUTF8(classNamePtr)}' on object " +
+                         $"{Marshal.PtrToStringUTF8(uuidPtr)}: the saved value of {field.Name}{part} does not " +
+                         "fit, so it keeps its default");
 
     // Bad input, not a script fault: a throw would reach RunGuarded, which faults the instance and skips every
     // later call for it.
@@ -982,7 +1048,10 @@ public static class Bridge
         }
     }
 
-    internal static string? MapTypeName(Type t)
+    internal static string? MapTypeName(Type t) => SingleTypeName(t) ?? ScriptFieldComposite.TypeName(t);
+
+    // The kinds a list element or a struct member can be.
+    internal static string? SingleTypeName(Type t)
     {
         if (t == typeof(float))
         {
@@ -1220,7 +1289,7 @@ public static class Bridge
             temporary.OwnerId = uuid;
             foreach (var field in SupportedExposedFields(attached))
             {
-                field.SetValue(temporary, field.GetValue(attached));
+                field.SetValue(temporary, ScriptFieldComposite.Copy(field.FieldType, field.GetValue(attached)));
             }
 
             var chosen = float.IsFinite(time) ? time : temporary.previewStart;

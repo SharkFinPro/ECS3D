@@ -82,6 +82,7 @@ public sealed unsafe class BridgeEntryPointTests : IDisposable
     [ExposeToEditor] public Vector3 Offset;
     [ExposeToEditor] public Vector2 Cell;
     [ExposeToEditor] public Mode State;
+    [ExposeToEditor] public System.Collections.Generic.List<int> Route = new();
     public int Hidden = 5;
   }
 
@@ -394,7 +395,8 @@ public sealed unsafe class BridgeEntryPointTests : IDisposable
 
     summary.Sort(StringComparer.Ordinal);
     Assert.Equal(new[] { "Cell|Cell|vector2", "Flag|Flag|bool", "Label|Label|string", "Number|Count|int",
-                         "Offset|Offset|vector3", "Speed|Speed|float", "State|State|enum" }, summary);
+                         "Offset|Offset|vector3", "Route|Route|list", "Speed|Speed|float", "State|State|enum" },
+                 summary);
     Assert.Equal("[]", missing);
   }
 
@@ -490,6 +492,28 @@ public sealed unsafe class BridgeEntryPointTests : IDisposable
 
     using var missing = new NativeUtf8("Missing");
     Assert.Equal("", TakeString(getJson(u.Ptr, missing.Ptr, cell.Ptr)));
+  }
+
+  [Fact]
+  public void ASavedValueIsRestoredAroundThePartThatNoLongerFits()
+  {
+    var script = Seed<Exposed>("Exposed");
+    delegate* unmanaged<IntPtr, IntPtr, IntPtr, IntPtr, void> setSaved = &Bridge.setSavedFieldJson;
+    using var u = new NativeUtf8(Uuid);
+    using var c = new NativeUtf8("Exposed");
+    using var path = new NativeUtf8("Route");
+    using var points = new NativeUtf8("[1,\"x\",3]");
+
+    setSaved(u.Ptr, c.Ptr, path.Ptr, points.Ptr);
+
+    Assert.Equal(new[] { 1, 0, 3 }, script.Route);
+    Assert.Equal(1, Healthy("Exposed"));
+  }
+
+  private class Patrol : ScriptBase
+  {
+    [ExposeToEditor] public System.Collections.Generic.List<Mode> Steps = new();
+    [ExposeToEditor] public Vector3 Tint = new(float.NaN, 0f, 0f);
   }
 
   [Fact]

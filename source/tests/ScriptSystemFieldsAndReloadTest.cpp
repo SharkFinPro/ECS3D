@@ -64,6 +64,77 @@ namespace {
               (std::vector<float>{ 4.0f, 5.0f, 6.0f }));
   }
 
+  TEST_F(ScriptSystemTest, ListAndStructFieldsAreWrittenReadBackAndKeptThroughAReload)
+  {
+    state.exposedByClass["Mover"] = R"([
+      { "name": "waves", "type": "list", "element": { "type": "float" } },
+      { "name": "spawn", "type": "struct", "fields": [ { "name": "count", "type": "int" } ] }
+    ])";
+    const auto a = fixtures::addObject(scene, "A");
+    const auto script = addScript(a, "Mover", nlohmann::json::array({
+      { { "name", "waves" }, { "type", "list" }, { "value", { 1.5, 2 } } },
+      { { "name", "spawn" }, { "type", "struct" }, { "value", { { "count", "bad" } } } } }));
+
+    scriptSystem.start(manager());
+
+    EXPECT_EQ(state.jsons["waves"], "[1.5,2]");
+    EXPECT_EQ(count("setSaved|spawn"), 1);
+
+    state.jsons["waves"] = "[4.5]";
+    state.jsons["spawn"] = R"({"count":3})";
+    scriptSystem.syncFieldsToData(manager());
+
+    EXPECT_EQ(findField(script, "waves").at("value"), nlohmann::json({ 4.5 }));
+    EXPECT_EQ(findField(script, "waves").at("element").at("type"), "float");
+    EXPECT_EQ(findField(script, "spawn").at("value").at("count"), 3);
+    EXPECT_EQ(findField(script, "spawn").at("fields").at(0).at("name"), "count");
+
+    Script reloaded;
+    reloaded.loadFromJSON(script->serialize());
+    EXPECT_EQ(reloaded.getFields(), script->getFields());
+  }
+
+  TEST_F(ScriptSystemTest, ASavedValueThatNoLongerFitsInPartIsStillRestoredButRefusedAsAnEdit)
+  {
+    state.exposedByClass["Mover"] = R"([
+      { "name": "spot", "type": "struct", "fields": [ { "name": "count", "type": "int" } ] },
+      { "name": "waves", "type": "list", "element": { "type": "int" } },
+      { "name": "other", "type": "struct", "fields": [] } ])";
+    const auto a = fixtures::addObject(scene, "A");
+    const nlohmann::json spot = { { "name", "spot" }, { "type", "struct" }, { "value", { { "count", "two" } } } };
+    addScript(a, "Mover", nlohmann::json::array({
+      spot,
+      { { "name", "waves" }, { "type", "list" }, { "value", { 1, "x" } } },
+      { { "name", "other" }, { "type", "struct" }, { "value", 3 } } }));
+
+    scriptSystem.start(manager());
+
+    EXPECT_EQ(count("setSaved|spot"), 1);
+    EXPECT_EQ(count("setSaved|waves"), 1);
+    EXPECT_EQ(count("setSaved|other"), 0);
+    EXPECT_EQ(state.jsons["waves"], R"([1,"x"])");
+
+    scriptSystem.applyScriptFieldEdit(a->getUUID(), "Mover", nlohmann::json::array({ spot }));
+
+    EXPECT_EQ(count("setJson|spot"), 1);
+  }
+
+  TEST_F(ScriptSystemTest, AFloatThatIsNullReachesTheBridgeAsJson)
+  {
+    state.exposedByClass["Mover"] = R"([ { "name": "speed", "type": "float" } ])";
+    const auto a = fixtures::addObject(scene, "A");
+    const nlohmann::json speed = { { "name", "speed" }, { "type", "float" }, { "value", nullptr } };
+    addScript(a, "Mover", nlohmann::json::array({ speed }));
+
+    scriptSystem.start(manager());
+    scriptSystem.applyScriptFieldEdit(a->getUUID(), "Mover", nlohmann::json::array({ speed }));
+
+    EXPECT_EQ(count("setSaved|speed"), 1);
+    EXPECT_EQ(count("setJson|speed"), 2);
+    EXPECT_EQ(count("setFloat|speed"), 0);
+    EXPECT_EQ(state.jsons["speed"], "null");
+  }
+
   TEST_F(ScriptSystemTest, AttachWritesAStoredStringField)
   {
     state.exposedByClass["Mover"] = exposedStringFieldJson;
@@ -658,6 +729,27 @@ namespace {
     EXPECT_GT(count("setJson|mode"), writes);
     EXPECT_EQ(state.jsons["cell"], "[5.0,6.0]");
     EXPECT_EQ(state.jsons["mode"], "\"Chase\"");
+  }
+
+  TEST_F(ScriptSystemTest, ABatchDuplicateDuringPlayWritesTheOtherCopyToItsInstance)
+  {
+    state.exposedByClass["Door"] = R"([{"name":"button","type":"string","object":true}])";
+    const auto door = fixtures::addObject(scene, "Door");
+    const auto button = fixtures::addObject(scene, "Button");
+    addScript(door, "Door", { { { "name", "button" }, { "type", "string" }, { "object", true },
+                                { "value", uuids::to_string(button->getUUID()) } } });
+    manager().start();
+    scriptSystem.start(manager());
+
+    ASSERT_EQ(replication::applySceneEdit(manager(), replication::buildBatch({
+                replication::buildDuplicateObject(door->getUUID()),
+                replication::buildDuplicateObject(button->getUUID()) })),
+              replication::SceneEditResult::applied);
+    scriptSystem.attachAll(manager());
+
+    const auto& buttonCopy = manager().getObjects().back();
+    ASSERT_NE(buttonCopy, button);
+    EXPECT_EQ(state.strings["button"], uuids::to_string(buttonCopy->getUUID()));
   }
 
   TEST_F(ScriptSystemHotReloadTest, AFieldRenamedByAReloadKeepsItsValue)

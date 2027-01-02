@@ -97,6 +97,11 @@ void HingeJoint::setConnectedObject(const uuids::uuid& connectedObject)
   m_connectedObject.set(connectedObject);
 }
 
+void HingeJoint::retargetConnectedObject(const std::unordered_map<uuids::uuid, uuids::uuid>& replacements)
+{
+  m_connectedObject.replace(replacements);
+}
+
 glm::vec3 HingeJoint::getAnchor() const
 {
   return m_anchor.get();

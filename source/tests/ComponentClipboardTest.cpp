@@ -268,6 +268,42 @@ TEST(ComponentClipboard, VectorTwoAndEnumScriptFieldsTakeOnlyWhatTheyHold)
   EXPECT_EQ(pastedState(target, source, ownerId), expected);
 }
 
+TEST(ComponentClipboard, AnObjectReferenceIsPastedAsItIsAndOnlyOntoAReferenceField)
+{
+  auto button = field("button", "string", "");
+  button["object"] = true;
+  const auto target = scriptState({ button, field("text", "string", "") });
+
+  auto sourceButton = button;
+  sourceButton["value"] = uuids::to_string(ownerId);
+  auto sourceText = field("text", "string", uuids::to_string(ownerId));
+  sourceText["object"] = true;
+
+  auto expected = target;
+  expected["fields"][0]["value"] = uuids::to_string(ownerId);
+
+  EXPECT_EQ(pastedState(target, scriptState({ sourceButton, sourceText }), ownerId), expected);
+}
+
+TEST(ComponentClipboard, ANullPartOfAScriptFieldIsNotPasted)
+{
+  auto spawn = field("spawn", "struct", { { "count", 5.0 }, { "size", 1.0 } });
+  spawn["fields"] = { { { "name", "count" }, { "type", "float" } }, { { "name", "size" }, { "type", "float" } } };
+  const auto target = scriptState({ spawn, field("tint", "vector3", { 5.0, 2.0, 3.0 }),
+                                    field("speed", "float", 4.0) });
+
+  auto sourceSpawn = spawn;
+  sourceSpawn["value"] = { { "count", nullptr }, { "size", 9.0 } };
+  const auto source = scriptState({ sourceSpawn, field("tint", "vector3", { nullptr, 7.0, 8.0 }),
+                                    field("speed", "float", nullptr) });
+
+  auto expected = target;
+  expected["fields"][0]["value"] = { { "count", 5.0 }, { "size", 9.0 } };
+  expected["fields"][1]["value"] = { 5.0, 7.0, 8.0 };
+
+  EXPECT_EQ(pastedState(target, source, ownerId), expected);
+}
+
 TEST(ComponentClipboard, ANumberThatDoesNotFitIsReported)
 {
   const nlohmann::json target = { { "layer", 1u }, { "slot", -1 }, { "mass", 1.0 }, { "position", { 0.0, 0.0 } },

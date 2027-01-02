@@ -153,6 +153,12 @@ public:
                             const char* className,
                             const char* fieldName,
                             const char* json) const = 0;
+
+  // As setFieldJson, for a saved value being restored: a part that no longer fits keeps its default.
+  virtual void setSavedFieldJson(const char* uuid,
+                                 const char* className,
+                                 const char* fieldName,
+                                 const char* json) const = 0;
 };
 
 #endif //SCRIPTRUNTIME_H

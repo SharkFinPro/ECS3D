@@ -50,6 +50,7 @@ add_library(${PROJECT_NAME}
   ProjectPaths.h
   ProjectReferenceChecker.cpp
   ProjectReferenceChecker.h
+  ScriptObjectReferences.h
   ProjectSchema.cpp
   ProjectSchema.h
   ProjectSerializer.cpp
@@ -227,6 +228,8 @@ add_library(${PROJECT_NAME}
   objects/ConstantMotionPose.h
   objects/ConstantMotionRunner.cpp
   objects/ConstantMotionRunner.h
+  objects/DuplicateReferences.cpp
+  objects/DuplicateReferences.h
   objects/LiveComponentFields.cpp
   objects/LiveComponentFields.h
   objects/WorldPlacement.cpp

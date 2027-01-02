@@ -8,6 +8,7 @@
 #include <memory>
 #include <set>
 #include <string>
+#include <string_view>
 #include <unordered_set>
 #include <vector>
 
@@ -73,6 +74,12 @@ private:
   void checkScript(const nlohmann::json& script, const std::string& path, std::set<std::string>& classes);
 
   void checkScriptField(const nlohmann::json& field, const std::string& path);
+  bool checkScriptDescriptor(const nlohmann::json& descriptor, const std::vector<std::string>& required,
+                             const std::string& path, std::string_view deepest);
+  bool checkScriptMembers(const nlohmann::json& members, const std::string& path);
+  void checkScriptValue(const nlohmann::json& descriptor, const nlohmann::json& value, const std::string& path);
+  void checkScriptList(const nlohmann::json& element, const nlohmann::json& value, const std::string& path);
+  void checkScriptStruct(const nlohmann::json& descriptor, const nlohmann::json& value, const std::string& path);
 };
 
 #endif //PROJECTCHECKER_H

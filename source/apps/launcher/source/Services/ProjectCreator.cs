@@ -199,9 +199,13 @@ public sealed class ProjectCreator
             RewriteObjects(scene["objects"], newUuid, renamed, []);
         }
 
-        foreach (var item in scenes.OfType<JsonObject>().SelectMany(scene => ObjectsIn(scene["objects"])))
+        foreach (var scene in scenes.OfType<JsonObject>())
         {
-            RewriteReferences(item, old => renamed.GetValueOrDefault(old));
+            RewriteScriptReferences(scene["scripts"], old => renamed.GetValueOrDefault(old));
+            foreach (var item in ObjectsIn(scene["objects"]))
+            {
+                RewriteReferences(item, old => renamed.GetValueOrDefault(old));
+            }
         }
 
         RewritePrefabReferences(project["assets"]?["prefabs"], renamed);
@@ -259,7 +263,7 @@ public sealed class ProjectCreator
         }
     }
 
-    // The components that name objects by uuid, as ObjectManager rewrites them for a copied subtree.
+    // The joints and scripts that name objects by uuid, as ObjectManager rewrites them for a copied subtree.
     private static void RewriteReferences(JsonObject item, Func<Guid, string?> renamed)
     {
         foreach (var component in ObjectsIn(item["components"]))
@@ -271,9 +275,61 @@ public sealed class ProjectCreator
             }
         }
 
+        RewriteScriptReferences(item["scripts"], renamed);
         foreach (var child in ObjectsIn(item["children"]))
         {
             RewriteReferences(child, renamed);
+        }
+    }
+
+    private static void RewriteScriptReferences(JsonNode? scripts, Func<Guid, string?> renamed)
+    {
+        foreach (var field in ObjectsIn(scripts).SelectMany(script => ObjectsIn(script["fields"])))
+        {
+            RetargetValue(field, field["value"], fresh => field["value"] = fresh, renamed);
+        }
+    }
+
+    // As ScriptObjectReferences.h: a string described as naming an object, alone, in a list or in a struct.
+    private static void RetargetValue(
+        JsonObject description,
+        JsonNode? value,
+        Action<string> replace,
+        Func<Guid, string?> renamed)
+    {
+        var type = StringOf(description["type"]);
+        if (type == "list" && value is JsonArray elements && description["element"] is JsonObject element)
+        {
+            RetargetElements(element, elements, renamed);
+        }
+        else if (type == "struct" && value is JsonObject members)
+        {
+            RetargetMembers(description["fields"], members, renamed);
+        }
+        else if (type == "string" && IsTrue(description["object"]) &&
+                 TryReadUuid(value, out var old) && renamed(old) is { } fresh)
+        {
+            replace(fresh);
+        }
+    }
+
+    private static void RetargetElements(JsonObject description, JsonArray elements, Func<Guid, string?> renamed)
+    {
+        for (var i = 0; i < elements.Count; i++)
+        {
+            var index = i;
+            RetargetValue(description, elements[i], fresh => elements[index] = fresh, renamed);
+        }
+    }
+
+    private static void RetargetMembers(JsonNode? descriptions, JsonObject members, Func<Guid, string?> renamed)
+    {
+        foreach (var member in ObjectsIn(descriptions))
+        {
+            if (StringOf(member["name"]) is { } name)
+            {
+                RetargetValue(member, members[name], fresh => members[name] = fresh, renamed);
+            }
         }
     }
 
@@ -290,6 +346,8 @@ public sealed class ProjectCreator
 
     private static string? StringOf(JsonNode? node) =>
         node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
+
+    private static bool IsTrue(JsonNode? node) => node is JsonValue value && value.TryGetValue<bool>(out var set) && set;
 
     private static bool TryReadUuid(JsonNode? node, out Guid uuid) => Guid.TryParse(StringOf(node), out uuid);
 

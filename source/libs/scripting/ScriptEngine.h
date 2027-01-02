@@ -140,6 +140,11 @@ public:
                     const char* fieldName,
                     const char* json) const override;
 
+  void setSavedFieldJson(const char* uuid,
+                         const char* className,
+                         const char* fieldName,
+                         const char* json) const override;
+
   [[nodiscard]] bool isInitialized() const { return m_initialized; }
 
 private:
@@ -222,6 +227,7 @@ private:
   SetFieldStringFn m_setFieldString = nullptr;
   SetFieldVector3Fn m_setFieldVector3 = nullptr;
   SetFieldStringFn m_setFieldJson = nullptr;
+  SetFieldStringFn m_setSavedFieldJson = nullptr;
 
   // Reads through an export that returns text for freeString to free. Empty when there is none.
   [[nodiscard]] std::string readText(GetFieldStringFn read,

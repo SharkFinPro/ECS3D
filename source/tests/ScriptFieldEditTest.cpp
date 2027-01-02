@@ -38,9 +38,44 @@ namespace {
 
     EXPECT_EQ(reject(makeField("cell", "vector2", nlohmann::json::array({ 1, 2, 3 })), "vector2"),
               "field 'cell' value does not match type vector2");
-    EXPECT_EQ(reject(makeField("cell", "vector2", nlohmann::json::array({ 1, nullptr })), "vector2"),
-              "field 'cell' value does not match type vector2");
+    // A part the bridge could not write as a number keeps the instance's.
+    EXPECT_EQ(reject(makeField("cell", "vector2", nlohmann::json::array({ 1, nullptr })), "vector2"), "");
+    EXPECT_EQ(reject(makeField("tint", "vector3", nlohmann::json::array({ nullptr, 5, 2 })), "vector3"), "");
+    EXPECT_EQ(reject(makeField("tint", "vector3", nlohmann::json::array({ nullptr, "x", 2 })), "vector3"),
+              "field 'tint' value does not match type vector3");
     EXPECT_EQ(reject(makeField("mode", "enum", 1), "enum"), "field 'mode' value does not match type enum");
+  }
+
+  TEST(ScriptFieldEditTest, ChecksAListAndAStructAgainstTheExposedDescription)
+  {
+    const auto check = [](const nlohmann::json& value, const std::string& type, const nlohmann::json& exposed) {
+      const auto edit = makeField("waves", type, value);
+
+      return scripting::rejectFieldEdit(edit, &type, &exposed);
+    };
+    const nlohmann::json members = nlohmann::json::array({ { { "name", "count" }, { "type", "int" } },
+                                                           { { "name", "delay" }, { "type", "float" } } });
+    const nlohmann::json list = { { "element", { { "type", "struct" }, { "fields", members } } } };
+
+    EXPECT_EQ(check({ { { "count", 1 }, { "delay", 0.5 }, { "gone", "x" } }, nlohmann::json::object() },
+                    "list", list), "");
+    EXPECT_EQ(check({ { { "count", 1 } }, { { "count", 1.5 } } }, "list", list),
+              "field 'waves[1].count' value does not match type int");
+    EXPECT_EQ(check({ 4 }, "list", list), "field 'waves[0]' value does not match type struct");
+    EXPECT_EQ(check(nlohmann::json::object(), "list", list), "field 'waves' value does not match type list");
+    EXPECT_EQ(check({ { "delay", "soon" } }, "struct", { { "fields", members } }),
+              "field 'waves.delay' value does not match type float");
+
+    const nlohmann::json ints = { { "element", { { "type", "int" } } } };
+    EXPECT_EQ(check(nlohmann::json(std::vector<int>(1024, 0)), "list", ints), "");
+    EXPECT_EQ(check(nlohmann::json(std::vector<int>(1025, 0)), "list", ints),
+              "field 'waves' has more than 1024 elements");
+  }
+
+  TEST(ScriptFieldEditTest, AFloatThatIsNullKeepsTheInstancesAndIsNotRefused)
+  {
+    EXPECT_EQ(reject(makeField("speed", "float", nullptr), "float"), "");
+    EXPECT_EQ(reject(makeField("count", "int", nullptr), "int"), "field 'count' value does not match type int");
   }
 
   TEST(ScriptFieldEditTest, AcceptsAnIntegralNumberForFloat)

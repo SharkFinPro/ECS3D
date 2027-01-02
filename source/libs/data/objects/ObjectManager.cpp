@@ -2,6 +2,7 @@
 #include "Object.h"
 #include "Reparent.h"
 #include "WorldPlacement.h"
+#include "../ScriptObjectReferences.h"
 #include "components/Animator.h"
 #include "components/Component.h"
 #include "components/FixedJoint.h"
@@ -368,7 +369,6 @@ namespace
     return canonicalUuid(uuid->get<std::string>());
   }
 
-  // The tree's depth was already checked by the pass that built renamed, so this one does not repeat it.
   void rewriteJointReferences(nlohmann::json& objectData, const std::unordered_map<std::string, std::string>& renamed)
   {
     if (const auto components = objectData.find("components"); components != objectData.end() && components->is_array())
@@ -400,12 +400,42 @@ namespace
         }
       }
     }
+  }
+
+  void rewriteScriptReferences(nlohmann::json& objectData,
+                               const std::unordered_map<std::string, std::string>& renamed)
+  {
+    const auto scripts = objectData.find("scripts");
+    if (scripts == objectData.end() || !scripts->is_array())
+    {
+      return;
+    }
+
+    for (auto& script : *scripts)
+    {
+      if (const auto fields = script.is_object() ? script.find("fields") : script.end();
+          fields != script.end() && fields->is_array())
+      {
+        for (auto& entry : *fields)
+        {
+          retargetScriptObjectReference(entry, renamed);
+        }
+      }
+    }
+  }
+
+  // The tree's depth was already checked by the pass that built renamed, so this one does not repeat it.
+  void rewriteObjectReferences(nlohmann::json& objectData,
+                               const std::unordered_map<std::string, std::string>& renamed)
+  {
+    rewriteJointReferences(objectData, renamed);
+    rewriteScriptReferences(objectData, renamed);
 
     if (const auto children = objectData.find("children"); children != objectData.end() && children->is_array())
     {
       for (auto& child : *children)
       {
-        rewriteJointReferences(child, renamed);
+        rewriteObjectReferences(child, renamed);
       }
     }
   }
@@ -456,7 +486,8 @@ void ObjectManager::assignFreshUUIDs(nlohmann::json& objectData, const std::size
 
   const auto freshUUID = uuids::to_string(uuid);
 
-  if (authored.has_value())
+  // References keep to the first node of a repeated uuid, as a lookup by uuid does.
+  if (isUnique)
   {
     assignment.renamed[*authored] = freshUUID;
   }
@@ -482,7 +513,7 @@ void ObjectManager::reassignUUIDs(nlohmann::json& objectData, const std::size_t 
   }
 
   assignFreshUUIDs(objectData, depth, rootUUID, "0", assignment);
-  rewriteJointReferences(objectData, assignment.renamed);
+  rewriteObjectReferences(objectData, assignment.renamed);
 }
 
 std::shared_ptr<Object> ObjectManager::instantiateUnder(const nlohmann::json& objectData,

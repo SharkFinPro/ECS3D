@@ -270,6 +270,70 @@ TEST(ProjectChecker, AcceptsVectorTwoAndEnumScriptFields)
   EXPECT_TRUE(reports(problems, "fields[1].value", "")) << describe(problems);
 }
 
+TEST(ProjectChecker, HoldsAnObjectReferenceFieldToTheObjectsOfItsScene)
+{
+  json document = projectWith(json::array());
+  const std::string inScene = document["assets"]["scenes"][0]["objects"][0]["uuid"];
+  const std::string asset = document["assets"]["scenes"][0]["uuid"];
+  json field = { { "name", "m_button" }, { "type", "string" }, { "object", true }, { "value", inScene } };
+  const auto withValue = [&document, &field](const std::string& value) {
+    field["value"] = value;
+    document["assets"]["scenes"][0]["scripts"] = json::array(
+      { { { "className", "A" }, { "fields", json::array({ field }) } } });
+
+    return check(document);
+  };
+
+  for (const auto& value : { inScene, std::string(), uuids::to_string(uuids::uuid{}) })
+  {
+    const auto accepted = withValue(value);
+    EXPECT_FALSE(reports(accepted, "fields[0].value", "", true)) << describe(accepted);
+  }
+
+  for (const auto& value : { asset, std::string("door"), inScene.substr(0, 20) })
+  {
+    const auto refused = withValue(value);
+    EXPECT_TRUE(reports(refused, "fields[0].value", "no object here has this uuid", true)) << value << "\n"
+                                                                                          << describe(refused);
+  }
+}
+
+TEST(ProjectChecker, ChecksStructAndListScriptFieldsPartByPart)
+{
+  json document = projectWith(json::array());
+  const std::string inScene = document["assets"]["scenes"][0]["objects"][0]["uuid"];
+  const json members = { { { "name", "count" }, { "type", "int" } },
+                         { { "name", "target" }, { "type", "string" }, { "object", true } } };
+  json spawn = { { "name", "m_spawn" }, { "type", "struct" }, { "fields", members },
+                 { "value", { { "count", 1 }, { "target", inScene } } } };
+  const auto checked = [&document, &spawn] {
+    document["assets"]["scenes"][0]["scripts"] = json::array(
+      { { { "className", "A" }, { "fields", json::array({ spawn }) } } });
+
+    return check(document);
+  };
+
+  const auto accepted = checked();
+  EXPECT_FALSE(reports(accepted, "fields", "")) << describe(accepted);
+
+  spawn["value"] = { { "count", "two" }, { "target", freshId() } };
+  const auto refused = checked();
+  EXPECT_TRUE(reports(refused, "fields[0].value.count", "expected")) << describe(refused);
+  EXPECT_TRUE(reports(refused, "fields[0].value.target", "no object here has this uuid", true)) << describe(refused);
+
+  json waves = { { "name", "m_waves" }, { "type", "list" }, { "value", { { { "count", "two" } } } },
+                 { "element", { { "type", "struct" }, { "fields", members } } } };
+  spawn.swap(waves);
+  const auto list = checked();
+  EXPECT_TRUE(reports(list, "fields[0].value[0].count", "expected")) << describe(list);
+  spawn.swap(waves);
+
+  spawn["fields"] = { { { "name", "inner" }, { "type", "struct" }, { "fields", members } } };
+  spawn["value"] = json::object();
+  const auto nested = checked();
+  EXPECT_TRUE(reports(nested, "fields[0].fields[0].type", "expected float")) << describe(nested);
+}
+
 TEST(ProjectChecker, ReportsTextThatIsNoUuidInEveryUuidField)
 {
   json model = component("ModelRenderer");

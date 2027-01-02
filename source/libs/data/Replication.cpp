@@ -5,6 +5,7 @@
 #include "scenes/SceneManager.h"
 #include "scenes/SceneAsset.h"
 #include "objects/ConstantMotionRunner.h"
+#include "objects/DuplicateReferences.h"
 #include "objects/Object.h"
 #include "objects/ObjectManager.h"
 #include "objects/Reparent.h"
@@ -966,6 +967,47 @@ namespace {
     return { .value = parsed.value() };
   }
 
+  // The object a duplicateObject op copies, null for any other op.
+  std::shared_ptr<Object> duplicateSource(const ObjectManager& objectManager, const nlohmann::json& edit)
+  {
+    if (edit.value("op", std::string{}) != "duplicateObject")
+    {
+      return nullptr;
+    }
+
+    const auto uuid = uuids::uuid::from_string(edit.value("object", std::string{}));
+
+    return uuid ? objectManager.getObjectByUUID(*uuid) : nullptr;
+  }
+
+  // A batch's ops, each already applied to a scratch copy of the scene.
+  SceneEditResult applyCheckedOps(ObjectManager& objectManager, const nlohmann::json& ops,
+                                  const AssetRegistry* assetRegistry)
+  {
+    DuplicateReferences duplicates;
+    for (const auto& subEdit : ops)
+    {
+      const auto source = duplicateSource(objectManager, subEdit);
+      if (applySceneEdit(objectManager, subEdit, assetRegistry) != SceneEditResult::applied)
+      {
+        // The dry run just said every op applies - a real-manager failure here means the scene and the
+        // scratch copy have diverged in some way the dry run could not predict, not a malformed edit.
+        return SceneEditResult::failed;
+      }
+
+      if (source)
+      {
+        // A duplicate is appended beside its source.
+        const auto parent = source->getParent();
+        duplicates.add(*source, parent ? parent->getChildren().back() : objectManager.getObjects().back());
+      }
+    }
+
+    duplicates.retarget();
+
+    return SceneEditResult::applied;
+  }
+
   SceneEditResult applyStructuralEdit(ObjectManager& objectManager, const nlohmann::json& edit,
                                       const AssetRegistry* assetRegistry)
   {
@@ -999,17 +1041,7 @@ namespace {
         }
       }
 
-      for (const auto& subEdit : *opsIt)
-      {
-        if (applySceneEdit(objectManager, subEdit, assetRegistry) != SceneEditResult::applied)
-        {
-          // The dry run just said every op applies - a real-manager failure here means the scene and the
-          // scratch copy have diverged in some way the dry run could not predict, not a malformed edit.
-          return SceneEditResult::failed;
-        }
-      }
-
-      return SceneEditResult::applied;
+      return applyCheckedOps(objectManager, *opsIt, assetRegistry);
     }
 
     if (op == "instantiatePrefab")

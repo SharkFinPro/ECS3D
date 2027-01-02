@@ -69,6 +69,10 @@ namespace componentFieldDelta {
   [[nodiscard]] std::vector<std::string> propagatedKeys(const std::vector<std::string>& namedKeys,
                                                         const nlohmann::json& before, const nlohmann::json& after);
 
+  // A copy of the script field value `source` for a holder whose value is `own`, or nullptr. A null is a number that
+  // is not finite, which one holder does not take from another: it keeps its own part there, or 0 where it has none.
+  [[nodiscard]] nlohmann::json keepOwnParts(const nlohmann::json* own, const nlohmann::json& source);
+
   // `target` with each of `keys` updated from `after`, using `before` to tell which part of a key actually
   // changed. For most keys this is a whole-value replacement (a nested vec3, stored as an array, is
   // swapped in whole rather than merged element-by-element). A key whose `before`/`after` value is a

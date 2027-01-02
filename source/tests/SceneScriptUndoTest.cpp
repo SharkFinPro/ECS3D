@@ -185,6 +185,40 @@ TEST(SceneScriptUndoTest, SetFieldsRoundTrips)
   expectRoundTrip(replication::buildSetSceneScriptFields("Alpha", otherFields), "Edit Scene Script Alpha");
 }
 
+namespace {
+  // Two floats, the first null while it is not finite.
+  nlohmann::json twoFloats(const nlohmann::json& a, const int b)
+  {
+    return { { { "name", "a" }, { "type", "float" }, { "value", a } },
+             { { "name", "b" }, { "type", "float" }, { "value", b } } };
+  }
+}
+
+TEST(SceneScriptUndoTest, ANumberReadBackOverARecordedNullDoesNotRefuseUndoOrRedo)
+{
+  Session session;
+  const auto script = session.scene->findScript("Alpha");
+  script->setFields(twoFloats(nullptr, 1));
+
+  session.edit(replication::buildSetSceneScriptFields("Alpha", twoFloats(nullptr, 2)));
+  session.edit(replication::buildSetSceneScriptFields("Alpha", twoFloats(0, 2)));
+
+  // The instance keeps its number where a null is sent, and the scene takes what is read back at once.
+  const auto step = [&](const edits::HistoryOutcome& outcome, const int b) {
+    session.applyPayload(outcome);
+    script->setFields(twoFloats(0, b));
+  };
+
+  step(session.undo(), 2);
+  step(session.undo(), 1);
+  step(session.redo(), 2);
+  step(session.redo(), 2);
+
+  // Any other number is still compared exactly.
+  script->setFields(twoFloats(0, 7));
+  EXPECT_FALSE(session.undo().ok());
+}
+
 TEST(SceneScriptUndoTest, RedoLabelsNameTheSameAction)
 {
   Session session;

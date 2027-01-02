@@ -341,7 +341,8 @@ private:
   void writeFieldsToInstance(const uuids::uuid& uuid,
                              const std::string& className,
                              const nlohmann::json& fields,
-                             RefusalLog* refusals = nullptr) const;
+                             RefusalLog* refusals = nullptr,
+                             bool saved = false) const;
 
   [[nodiscard]] nlohmann::json readFieldsFromInstance(const uuids::uuid& uuid,
                                                       const std::string& className) const;

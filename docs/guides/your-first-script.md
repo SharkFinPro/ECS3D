@@ -201,8 +201,8 @@ handle with `cancel()`. They count fixed ticks, so they freeze while the scene i
 ## Exposing fields to the editor
 
 Mark a field with `[ExposeToEditor("Label")]` and it becomes editable in the Inspector. The field can be
-private. Supported types are `float`, `int`, `bool`, `string`, `Vector2`, `Vector3` and your own enums. Any other
-type is ignored, a `[Flags]` enum and an enum with no members included.
+private. Supported types are `float`, `int`, `bool`, `string`, `Vector2`, `Vector3` and your own enums, and lists and
+small structs of those (see below). Any other type is ignored, a `[Flags]` enum and an enum with no members included.
 
 An enum field draws as a list of its member names, and the name is what is saved. Reordering the members keeps
 saved values. If you rename or remove the saved member, the field takes its default and the server logs a warning.
@@ -217,6 +217,79 @@ or animation clip from the Assets panel onto it. Right-click the slot and choose
 
 Put `[Color]` on a `Vector3` field as well and the Inspector draws a color picker for it instead of three number
 boxes. X, Y and Z are red, green and blue, where 1 is full strength. The boxes show 0 to 255.
+
+Put `[ObjectReference]` on a `string` field to pick an object of the scene. The Inspector draws a list of the
+objects, and you can also drag one from the Objects panel onto it. The field holds the object's uuid as text, or
+`""` for none. When you duplicate or spawn a group of objects, a reference inside the group points at the copy.
+This includes objects you select and duplicate together, and references held in a struct or a list. A joint's
+connected object follows the same rule.
+A prefab saved before you added `[ObjectReference]` to the field does not do this until you save the prefab again.
+For example, a door that sinks out of the way while a button is pressed:
+
+```csharp
+using System.Numerics;
+using ScriptBridge;
+
+public class Button : ScriptBase
+{
+    public bool isPressed;
+
+    public override void onTriggerEnter(string otherUuid) => isPressed = true;
+
+    public override void onTriggerExit(string otherUuid) => isPressed = false;
+}
+
+public class Door : ScriptBase
+{
+    [ExposeToEditor("Button")]
+    [ObjectReference]
+    private string m_button = "";
+
+    private Vector3 m_closed;
+
+    public override void start() => m_closed = transform.getLocalPosition();
+
+    public override void fixedUpdate(float dt)
+    {
+        bool open = World.tryGetScript(m_button, out Button button) && button.isPressed;
+        transform.setLocalPosition(open ? m_closed - new Vector3(0.0f, 2.0f, 0.0f) : m_closed);
+    }
+}
+```
+
+### Lists and structs
+
+A `List<T>` or array of the types above draws as a list with Up, Down, Remove and Add buttons. Add copies the last
+element. A struct or class marked `[System.Serializable]` draws its public fields as a group, so a list of them can
+describe, say, the waves of a spawner:
+
+```csharp
+using System.Collections.Generic;
+using ScriptBridge;
+
+public class Spawner : ScriptBase
+{
+    [System.Serializable]
+    public struct Wave
+    {
+        [Range(1, 50)] public int count;
+        public float delay;
+        [PrefabReference] public string enemy;
+    }
+
+    [ExposeToEditor("Waves")]
+    private List<Wave> m_waves = new();
+}
+```
+
+Only public fields of a supported type appear; others are left as they are. A class also needs a parameterless
+constructor. Lists cannot hold lists, and a struct cannot hold a list or another struct. A list holds at most 1024
+elements. `[Range]`, `[Color]`, the asset attributes and `[ObjectReference]` on a list field apply to its elements.
+An edit gives the field a new list, so read `m_waves` when you need it rather than keeping a reference to it.
+A list or struct that differs between selected objects shows "(multiple values)" and cannot be edited.
+
+A number, vector or color that has become infinite or NaN shows as text with a Reset button, which sets the bad parts
+to 0, or to the nearest end of a `[Range]`.
 
 More attributes describe how the Inspector shows a field:
 

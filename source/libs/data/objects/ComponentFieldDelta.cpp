@@ -149,6 +149,30 @@ namespace componentFieldDelta {
       }
     }
 
+    nlohmann::json keepOwnElements(const nlohmann::json* own, const nlohmann::json& source)
+    {
+      auto result = source;
+      for (std::size_t i = 0; i < source.size(); ++i)
+      {
+        const bool has = own && own->is_array() && i < own->size();
+        result[i] = keepOwnParts(has ? &own->at(i) : nullptr, source.at(i));
+      }
+
+      return result;
+    }
+
+    nlohmann::json keepOwnMembers(const nlohmann::json* own, const nlohmann::json& source)
+    {
+      auto result = source;
+      for (const auto& [key, part] : source.items())
+      {
+        const bool has = own && own->is_object() && own->contains(key);
+        result[key] = keepOwnParts(has ? &own->at(key) : nullptr, part);
+      }
+
+      return result;
+    }
+
     // Only the value crosses over; an entry `target` doesn't have is left alone rather than added.
     void copyEntries(nlohmann::json& target, const nlohmann::json& source, const std::vector<std::string>& names)
     {
@@ -167,10 +191,27 @@ namespace componentFieldDelta {
 
         if (const auto* sourceEntry = findEntryByName(source, name); sourceEntry && sourceEntry->contains("value"))
         {
-          targetEntry["value"] = sourceEntry->at("value");
+          const bool has = targetEntry.contains("value");
+          auto value = keepOwnParts(has ? &targetEntry.at("value") : nullptr, sourceEntry->at("value"));
+          targetEntry["value"] = std::move(value);
         }
       }
     }
+  }
+
+  nlohmann::json keepOwnParts(const nlohmann::json* own, const nlohmann::json& source)
+  {
+    if (source.is_null())
+    {
+      return own ? *own : nlohmann::json(0.0);
+    }
+
+    if (source.is_array())
+    {
+      return keepOwnElements(own, source);
+    }
+
+    return source.is_object() ? keepOwnMembers(own, source) : source;
   }
 
   std::vector<std::string> commonComponentSignatures(const std::vector<std::shared_ptr<Object>>& objects)

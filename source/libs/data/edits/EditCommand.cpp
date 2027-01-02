@@ -41,6 +41,49 @@ namespace {
     return registryKeyFromComponentJSON(serialized) == registryKey;
   }
 
+  // A number that is not finite is recorded as null, and the instance keeps a finite one where it is sent back.
+  bool readsBackAs(const nlohmann::json& live, const nlohmann::json& recorded)
+  {
+    if (recorded.is_null())
+    {
+      return live.is_null() || live.is_number();
+    }
+
+    if (recorded.is_array())
+    {
+      return live.is_array() && std::equal(live.begin(), live.end(), recorded.begin(), recorded.end(), readsBackAs);
+    }
+
+    if (recorded.is_object())
+    {
+      return live.is_object() && live.size() == recorded.size()
+             && std::ranges::all_of(recorded.items(), [&live](const auto& item) {
+                  return live.contains(item.key()) && readsBackAs(live.at(item.key()), item.value());
+                });
+    }
+
+    return live == recorded;
+  }
+
+  // Exact but for the field values of a script.
+  bool matchesRecorded(const nlohmann::json& live, const nlohmann::json& recorded)
+  {
+    if (live == recorded)
+    {
+      return true;
+    }
+
+    if (recorded.value("type", std::string{}) != "Script" || !recorded.contains("fields") || !live.contains("fields"))
+    {
+      return false;
+    }
+
+    nlohmann::json rest = live;
+    rest["fields"] = recorded.at("fields");
+
+    return rest == recorded && readsBackAs(live.at("fields"), recorded.at("fields"));
+  }
+
   // Finds the live component matching a (registryKey, className) descriptor, the same identity a
   // component is addressed by on the wire (Replication.cpp's removeComponent handling matches the same
   // way). Components carry no uuid of their own, so this is the only way to name one.
@@ -1105,7 +1148,7 @@ Validation EditCommand::validateSceneScriptUndo(const SceneAsset* scene) const
         return { ValidationFailure::targetMissing, data.sceneUUID };
       }
 
-      if (script->getFields() != nlohmann::json::parse(data.afterFieldsJSON))
+      if (!readsBackAs(script->getFields(), nlohmann::json::parse(data.afterFieldsJSON)))
       {
         return { ValidationFailure::targetChanged, data.sceneUUID };
       }
@@ -1186,7 +1229,7 @@ Validation EditCommand::validateSceneScriptRedo(const SceneAsset* scene) const
         return { ValidationFailure::targetMissing, data.sceneUUID };
       }
 
-      if (script->getFields() != nlohmann::json::parse(data.beforeFieldsJSON))
+      if (!readsBackAs(script->getFields(), nlohmann::json::parse(data.beforeFieldsJSON)))
       {
         return { ValidationFailure::targetChanged, data.sceneUUID };
       }
@@ -1286,7 +1329,7 @@ Validation EditCommand::validateForUndo(const ObjectManager& objectManager,
         return { ValidationFailure::targetMissing, data.objectUUID };
       }
 
-      if (component->serialize() != data.after.json())
+      if (!matchesRecorded(component->serialize(), data.after.json()))
       {
         return { ValidationFailure::targetChanged, data.objectUUID };
       }
@@ -1577,7 +1620,7 @@ Validation EditCommand::validateForRedo(const ObjectManager& objectManager,
         return { ValidationFailure::targetMissing, data.objectUUID };
       }
 
-      if (component->serialize() != data.before.json())
+      if (!matchesRecorded(component->serialize(), data.before.json()))
       {
         return { ValidationFailure::targetChanged, data.objectUUID };
       }
@@ -1692,7 +1735,7 @@ Validation EditCommand::validateForRedo(const ObjectManager& objectManager,
         return { ValidationFailure::targetMissing, data.objectUUID };
       }
 
-      if (component->serialize() != data.removed.json())
+      if (!matchesRecorded(component->serialize(), data.removed.json()))
       {
         return { ValidationFailure::targetChanged, data.objectUUID };
       }

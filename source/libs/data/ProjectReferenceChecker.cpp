@@ -1,5 +1,6 @@
 #include "ProjectReferenceChecker.h"
 #include "ProjectAssetChecker.h"
+#include "ScriptObjectReferences.h"
 #include "objects/Object.h"
 #include <nlohmann/json.hpp>
 #include <uuid.h>
@@ -143,7 +144,42 @@ namespace {
     }
   }
 
-  // A script field holds text, so only one that reads as a uuid is taken for a reference.
+  // Empty text and the nil uuid mean none; any other text has to be the uuid of an object here.
+  [[nodiscard]] bool namesNoObject(const Ids& objects, const json& value)
+  {
+    if (!value.is_string() || value.get<std::string>().empty())
+    {
+      return false;
+    }
+
+    const auto uuid = uuidOf(value);
+
+    return !uuid || (!uuid->is_nil() && !objects.contains(*uuid));
+  }
+
+  // A script field holds text, so unless marked as naming an object only text that reads as a uuid is a reference.
+  void checkScriptField(Project& project, const Ids& objects, const json& field, const std::string& path)
+  {
+    forEachScriptValue(field, member(field, "value"), "",
+      [&](const json& descriptor, const json& value, const std::string& suffix) {
+        if (isScriptObjectReference(descriptor))
+        {
+          if (namesNoObject(objects, value))
+          {
+            project.problems.push_back({ path + suffix, "no object here has this uuid", true });
+          }
+          return;
+        }
+
+        const auto uuid = referenceOf(value);
+        if (uuid && !project.assets.contains(*uuid) && !objects.contains(*uuid)
+            && !project.sceneObjects.contains(*uuid))
+        {
+          project.problems.push_back({ path + suffix, "no asset or object has this uuid", true });
+        }
+      });
+  }
+
   void checkScripts(Project& project, const Ids& objects, const json& scripts, const std::string& path)
   {
     for (std::size_t i = 0; i < scripts.size(); ++i)
@@ -151,13 +187,8 @@ namespace {
       const json& fields = arrayIn(scripts[i], "fields");
       for (std::size_t f = 0; f < fields.size(); ++f)
       {
-        const auto uuid = referenceOf(member(fields[f], "value"));
-        if (uuid && !project.assets.contains(*uuid) && !objects.contains(*uuid)
-            && !project.sceneObjects.contains(*uuid))
-        {
-          project.problems.push_back({ childPath(itemPath(childPath(itemPath(path, i), "fields"), f), "value"),
-                                       "no asset or object has this uuid", true });
-        }
+        checkScriptField(project, objects, fields[f],
+                         childPath(itemPath(childPath(itemPath(path, i), "fields"), f), "value"));
       }
     }
   }

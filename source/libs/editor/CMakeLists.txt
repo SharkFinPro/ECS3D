@@ -16,6 +16,7 @@ add_library(ECS3DEditorCore
   GizmoEditSending.h
   MeshCheck.cpp
   MeshCheck.h
+  ObjectChoices.h
   ObjectClipboard.cpp
   ObjectClipboard.h
   ProfilerCapture.cpp
@@ -74,7 +75,6 @@ add_library(${PROJECT_NAME}
   AnimatorClipChoices.h
   AnimatorPreview.h
   AudioSourceEdits.h
-  HingeJointChoices.h
   AnimationAssetDetails.h
   AnimationAssetInspector.cpp
   AnimationAssetInspector.h
@@ -211,6 +211,8 @@ add_library(${PROJECT_NAME}
   components/ScriptFieldColor.h
   components/ScriptFieldDescription.h
   components/ScriptFieldLabel.h
+  components/ScriptFieldList.h
+  components/ScriptFieldRows.h
   components/ScriptFieldSlider.h
   components/ScriptFieldString.h
   components/PlayerControllerEditor.cpp

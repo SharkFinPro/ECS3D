@@ -175,7 +175,7 @@ public class BridgeFieldMarshallingTests
   [InlineData("[1]")]
   [InlineData("[1,2,3]")]
   [InlineData("[1,\"2\"]")]
-  [InlineData("[null,0]")]
+  [InlineData("[null,\"2\"]")]
   [InlineData("[1e999,0]")]
   [InlineData("{}")]
   public void AVector2RefusesWhatIsNotTwoNumbers(string json)
@@ -200,6 +200,27 @@ public class BridgeFieldMarshallingTests
     Assert.Equal(new[] { "Patrol", "Idle", "Chase" }.Where(name => name == "Idle" || name == shared),
                  mode.GetProperty("options").EnumerateArray().Select(option => option.GetString()!));
     Assert.False(Described(new SampleFields())["count"].TryGetProperty("options", out _));
+  }
+
+  private class ReferenceFields
+  {
+    [ExposeToEditor, ObjectReference] public string button = "";
+    [ExposeToEditor, ObjectReference, PrefabReference] public string prefab = "";
+    [ExposeToEditor, ObjectReference] public int number;
+    [ExposeToEditor] public string text = "";
+  }
+
+  [Fact]
+  public void BuildExposedFieldsJson_MarksOnlyAStringObjectReference()
+  {
+    var byName = Described(new ReferenceFields());
+
+    Assert.True(byName["button"].GetProperty("object").GetBoolean());
+    Assert.Equal("prefab", byName["prefab"].GetProperty("asset").GetString());
+    foreach (var name in new[] { "prefab", "number", "text" })
+    {
+      Assert.False(byName[name].TryGetProperty("object", out _), name);
+    }
   }
 
   [Fact]

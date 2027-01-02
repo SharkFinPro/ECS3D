@@ -12,6 +12,31 @@
 #include <uuid.h>
 
 namespace objectTreeOrder {
+  // A plain press on an editable tree selects on release, so that dragging a row leaves the selection, and with
+  // it the Inspector, as it was: a row can be dropped onto a field of the selected object.
+  [[nodiscard]] inline bool selectsOnRelease(const bool editable, const bool ctrl, const bool shift)
+  {
+    return editable && !ctrl && !shift;
+  }
+
+  enum class HeldPress { wait, select, cancel };
+
+  // What a held press has become: a drag cancels it, and a release without one selects.
+  [[nodiscard]] inline HeldPress heldPress(const bool dragging, const bool down, const bool released)
+  {
+    if (dragging)
+    {
+      return HeldPress::cancel;
+    }
+
+    if (down)
+    {
+      return HeldPress::wait;
+    }
+
+    return released ? HeldPress::select : HeldPress::cancel;
+  }
+
   [[nodiscard]] inline SortMode parseSortMode(const std::string& value)
   {
     return value == "alphabetical" ? SortMode::alphabetical : SortMode::authored;

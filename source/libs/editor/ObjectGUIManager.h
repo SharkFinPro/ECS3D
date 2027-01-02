@@ -138,8 +138,8 @@ private:
   // What the object drag in flight moves, resolved once per frame and cleared at the end of it.
   std::vector<std::shared_ptr<Object>> m_moved;
 
-  // A plain press on a row of a multi-object selection, which may start a drag of all of it. The row is
-  // selected alone only if the button is released without one.
+  // A plain press on a row, which may start a drag. The row is selected alone only if the button is released
+  // without one (see objectTreeOrder::selectsOnRelease).
   std::optional<uuids::uuid> m_heldRow;
 
   // The tree's current display order (depth-first, respecting sort mode and which nodes are open) -
@@ -199,7 +199,7 @@ private:
   void applyPendingClick();
 
   // Resolves m_heldRow once its press has turned into a drag or ended.
-  void applyHeldClick();
+  void applyHeldClick(const ObjectManager* objectManager);
 
   // Ctrl+A while this window has focus and no text field is editing: selects every object in the scene, or
   // only the matches while searching, in the tree's depth-first display order. Selecting is not an edit, so

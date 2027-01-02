@@ -376,6 +376,49 @@ public class LauncherProjectCreatorTests : IDisposable
     Assert.Equal(Door, root["uuid"]!.GetValue<string>());
   }
 
+  // A script with a reference alone, in a list, in a struct and in a list of structs, beside strings that are not one.
+  private static string References(string target) =>
+    $$"""
+    [{"className":"S","fields":[
+      {"name":"one","type":"string","object":true,"value":"{{target}}"},
+      {"name":"text","type":"string","value":"{{target}}"},
+      {"name":"wrong","type":"string","object":"yes","value":"{{target}}"},
+      {"name":"many","type":"list","element":{"type":"string","object":true},"value":["{{target}}","{{Outside}}",""]},
+      {"name":"spawn","type":"struct","value":{"at":"{{target}}","note":"{{target}}"},
+       "fields":[{"name":"at","type":"string","object":true},{"name":"note","type":"string"}]},
+      {"name":"waves","type":"list","value":[{"at":"{{target}}"},{}],
+       "element":{"type":"struct","fields":[{"name":"at","type":"string","object":true}]} }
+    ]}]
+    """;
+
+  private static void AssertRetargeted(JsonNode? holder, string old, string fresh)
+  {
+    var fields = holder!["scripts"]![0]!["fields"]!;
+    Assert.Equal(fresh, fields[0]!["value"]!.GetValue<string>());
+    Assert.Equal(old, fields[1]!["value"]!.GetValue<string>());
+    Assert.Equal(old, fields[2]!["value"]!.GetValue<string>());
+    Assert.Equal($"""["{fresh}","{Outside}",""]""", fields[3]!["value"]!.ToJsonString());
+    Assert.Equal(fresh, fields[4]!["value"]!["at"]!.GetValue<string>());
+    Assert.Equal(old, fields[4]!["value"]!["note"]!.GetValue<string>());
+    Assert.Equal($$"""[{"at":"{{fresh}}"},{}]""", fields[5]!["value"]!.ToJsonString());
+  }
+
+  [Fact]
+  public void RewritePointsMarkedScriptFieldsAtTheRenamedObjects()
+  {
+    var scripts = References(Frame);
+    var child = $$"""{"uuid":"{{Door}}","scripts":{{scripts}}}""";
+    var scene = $$"""{"uuid":"s","scripts":{{scripts}},"objects":[{{Obj(Frame, "", child)}}]}""";
+    var body = $$"""{"uuid":"{{Outside}}","scripts":{{scripts}}}""";
+
+    var after = Rewrite(scene, body);
+
+    var rewritten = after["assets"]!["scenes"]![0]!;
+    AssertRetargeted(rewritten, Frame, Fresh(1));
+    AssertRetargeted(rewritten["objects"]![0]!["children"]![0], Frame, Fresh(1));
+    AssertRetargeted(after["assets"]!["prefabs"]![0]!["body"], Frame, Fresh(1));
+  }
+
   [Fact]
   public void ANonEmptyTargetIsRefusedAndUntouched()
   {
