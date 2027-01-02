@@ -44,8 +44,8 @@ AssetInspector::AssetInspector(std::shared_ptr<GpuAssetCache> assetCache,
     m_prefabEdits(std::make_unique<PrefabBodyEdits>(m_componentRegistry)),
     m_prefabInspector(std::make_unique<ObjectInspector>(std::move(componentEditor))),
     m_particleEffectInspector(std::make_unique<ParticleEffectInspector>(m_assetCache)),
-    m_ragdollInspector(std::make_unique<RagdollInspector>()),
     m_animationInspector(std::make_unique<AnimationAssetInspector>()),
+    m_ragdollInspector(std::make_unique<RagdollInspector>()),
     // The thumbnails' page loader, which loads any image file and releases it through the engine.
     m_texturePreview(std::make_unique<TexturePreview>(makeThumbnailPageLoader(m_assetCache->getRenderer())))
 {
