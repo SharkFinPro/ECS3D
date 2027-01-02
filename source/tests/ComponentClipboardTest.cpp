@@ -324,6 +324,22 @@ TEST(ComponentClipboard, ANullPartOfAScriptFieldIsNotPasted)
   EXPECT_EQ(pastedState(target, source, ownerId), expected);
 }
 
+TEST(ComponentClipboard, ANullListElementIsNotPasted)
+{
+  // Braces around one value would pass the value itself instead of an array of it.
+  auto sizes = field("sizes", "list", nlohmann::json::array({ 5.0 }));
+  sizes["element"] = { { "type", "float" } };
+  const auto target = scriptState(nlohmann::json::array({ sizes }));
+
+  auto source = sizes;
+  source["value"] = { nullptr, nullptr };
+
+  auto expected = target;
+  expected["fields"][0]["value"] = { 5.0, 0.0 };
+
+  EXPECT_EQ(pastedState(target, scriptState(nlohmann::json::array({ source })), ownerId), expected);
+}
+
 TEST(ComponentClipboard, ANumberThatDoesNotFitIsReported)
 {
   const nlohmann::json target = { { "layer", 1u }, { "slot", -1 }, { "mass", 1.0 }, { "position", { 0.0, 0.0 } },
