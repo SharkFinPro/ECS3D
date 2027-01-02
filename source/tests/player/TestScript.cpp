@@ -229,6 +229,12 @@ namespace {
       command.asset = readUuid(reader, "the model");
       command.skeleton = readUuid(reader, "the skeleton");
     }
+    else if (what == "animation")
+    {
+      command.kind = CommandKind::expectAnimation;
+      command.text = reader.objectName();
+      command.asset = readUuid(reader, "the clip");
+    }
     else
     {
       reader.fail("unknown expectation \"" + what + "\"");

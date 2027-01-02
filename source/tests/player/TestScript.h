@@ -22,6 +22,7 @@ enum class CommandKind {
   expectSound,
   expectAsset,
   expectSkeleton,
+  expectAnimation,
   log,
   // For a player that joined as an editor.
   play,
@@ -36,7 +37,7 @@ struct Command {
   int key = 0;
   // An object name, or what `log` prints.
   std::string text;
-  // The asset `expect asset` looks for, or the model of a skeleton command.
+  // The asset `expect asset` looks for, the model of a skeleton command, or the clip `expect animation` wants.
   uuids::uuid asset{};
   // What `skeleton` sets and `expect skeleton` wants, nil for none.
   uuids::uuid skeleton{};

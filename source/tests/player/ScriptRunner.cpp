@@ -3,6 +3,7 @@
 #include <assets/AssetRegistry.h>
 #include <objects/Object.h>
 #include <objects/ObjectManager.h>
+#include <objects/components/Animator.h>
 #include <objects/components/Transform.h>
 #include <glm/geometric.hpp>
 #include <sstream>
@@ -20,6 +21,22 @@ namespace {
   {
     const auto transform = object ? object->getComponent<Transform>(ComponentType::transform) : nullptr;
     return transform ? std::optional(transform->getPosition()) : std::nullopt;
+  }
+
+  [[nodiscard]] std::string unmetAnimation(const Command& command, const View& view)
+  {
+    const auto object = named(view, command.text);
+    const auto animator = object ? object->getComponent<Animator>(ComponentType::animator) : nullptr;
+    if (!animator)
+    {
+      return "there is no object \"" + command.text + "\" with an Animator";
+    }
+
+    const auto clip = animator->getState().clip;
+
+    return clip == command.asset ? ""
+      : "\"" + command.text + "\" did not play clip " + uuids::to_string(command.asset) + " (it plays "
+        + uuids::to_string(clip) + ")";
   }
 
   [[nodiscard]] std::string numberText(const double value)
@@ -174,6 +191,8 @@ std::string ScriptRunner::unmet(const Command& command, const View& view) const
     case CommandKind::expectAsset:
     case CommandKind::expectSkeleton:
       return unmetAsset(command, view);
+    case CommandKind::expectAnimation:
+      return unmetAnimation(command, view);
     default:
       return unmetPosition(command, view);
   }

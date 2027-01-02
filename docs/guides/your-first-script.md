@@ -187,8 +187,8 @@ To reach other objects, use `World`:
   carries on from where it is, and its travel starts again from there, so a `BackAndForth` platform changed on
   its way back heads forward again. Stopping the scene restores the saved values.
 - `World.tryGetAnimator(uuid, out Animator animator)` reaches an object's Animator. `animator.play("run")` plays a
-  clip of the model's skeleton by the name it was imported with, and `stop`, `setSpeed` and `setPhase` change what
-  plays.
+  clip of the model's skeleton by the name it was imported with, and `stop`, `setSpeed`, `setPhase` and `setLoop`
+  change what plays.
   `animator.play("run", 0.2f, animator.getPhase())` keeps the feet in step when changing from a walk. Stopping the
   scene discards what scripts played.
 

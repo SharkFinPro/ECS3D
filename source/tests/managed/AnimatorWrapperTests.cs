@@ -22,11 +22,13 @@ public class AnimatorWrapperTests : IDisposable
     var animator = new Animator("obj-1");
     FakeNatives.Set("Animator.getSpeed", 2f);
     FakeNatives.Set("Animator.getPhase", 0.25f);
+    FakeNatives.Set("Animator.getLoop", true);
     FakeNatives.Set("Animator.isFinished", true);
     FakeNatives.SetString("Animator.getClipName", "run");
 
     Assert.Equal(2f, animator.getSpeed());
     Assert.Equal(0.25f, animator.getPhase());
+    Assert.True(animator.getLoop());
     Assert.True(animator.isFinished());
     Assert.Equal("run", animator.getClipName());
 
@@ -50,6 +52,8 @@ public class AnimatorWrapperTests : IDisposable
     animator.setSpeed(-1.5f);
     animator.setPhase(0.5f);
     animator.setPhase(0.25f, 2f);
+    animator.setLoop(true);
+    animator.setLoop(false);
 
     // A start phase that was not given crosses as NaN.
     Assert.Equal(new[]
@@ -62,7 +66,9 @@ public class AnimatorWrapperTests : IDisposable
       "Animator.stop(obj-1,0.5)",
       "Animator.setSpeed(obj-1,-1.5)",
       "Animator.setPhase(obj-1,0.5,0)",
-      "Animator.setPhase(obj-1,0.25,2)"
+      "Animator.setPhase(obj-1,0.25,2)",
+      "Animator.setLoop(obj-1,1)",
+      "Animator.setLoop(obj-1,0)"
     }, FakeNatives.Calls);
   }
 
