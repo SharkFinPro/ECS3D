@@ -193,55 +193,45 @@ public sealed class ProjectCreator
             throw new InvalidDataException("project.ecs3d has no scenes list.");
         }
 
-        var everywhere = new Dictionary<Guid, string>();
-        var perScene = new List<(JsonObject Scene, Dictionary<Guid, string> Renamed)>();
+        var renamed = new Dictionary<Guid, string>();
         foreach (var scene in scenes.OfType<JsonObject>())
         {
-            var renamed = new Dictionary<Guid, string>();
-            RewriteObjects(scene["objects"], newUuid, renamed);
-            perScene.Add((scene, renamed));
-            foreach (var (old, fresh) in renamed)
-            {
-                everywhere.TryAdd(old, fresh);
-            }
+            RewriteObjects(scene["objects"], newUuid, renamed, []);
         }
 
-        RewriteSceneReferences(perScene, everywhere);
-        RewritePrefabReferences(project["assets"]?["prefabs"], everywhere);
+        foreach (var item in scenes.OfType<JsonObject>().SelectMany(scene => ObjectsIn(scene["objects"])))
+        {
+            RewriteReferences(item, old => renamed.GetValueOrDefault(old));
+        }
+
+        RewritePrefabReferences(project["assets"]?["prefabs"], renamed);
         return project.ToJsonString(WriteOptions);
     }
 
-    private static void RewriteObjects(JsonNode? list, Func<Guid> newUuid, Dictionary<Guid, string> renamed)
+    // Scenes holding the same uuid get the same new one, so that a prefab naming it resolves in each. A second use
+    // within a scene gets its own, and references keep to the first object, as the engine's lookup does.
+    private static void RewriteObjects(
+        JsonNode? list,
+        Func<Guid> newUuid,
+        Dictionary<Guid, string> renamed,
+        HashSet<Guid> inScene)
     {
         foreach (var item in ObjectsIn(list))
         {
-            var fresh = newUuid().ToString("D");
-            if (TryReadUuid(item["uuid"], out var old))
+            var first = TryReadUuid(item["uuid"], out var old) && inScene.Add(old);
+            var fresh = first && renamed.TryGetValue(old, out var known) ? known : newUuid().ToString("D");
+            if (first)
             {
                 renamed[old] = fresh;
             }
 
             item["uuid"] = fresh;
-            RewriteObjects(item["children"], newUuid, renamed);
-        }
-    }
-
-    // Two scenes may hold the same uuid, so a scene's own object wins.
-    private static void RewriteSceneReferences(
-        List<(JsonObject Scene, Dictionary<Guid, string> Renamed)> scenes,
-        Dictionary<Guid, string> everywhere)
-    {
-        foreach (var (scene, own) in scenes)
-        {
-            foreach (var item in ObjectsIn(scene["objects"]))
-            {
-                RewriteReferences(item, old => own.GetValueOrDefault(old) ?? everywhere.GetValueOrDefault(old));
-            }
+            RewriteObjects(item["children"], newUuid, renamed, inScene);
         }
     }
 
     // A prefab body keeps its own uuids, so only what it names outside itself is renamed.
-    private static void RewritePrefabReferences(JsonNode? prefabs, Dictionary<Guid, string> everywhere)
+    private static void RewritePrefabReferences(JsonNode? prefabs, Dictionary<Guid, string> renamed)
     {
         foreach (var prefab in ObjectsIn(prefabs))
         {
@@ -252,7 +242,7 @@ public sealed class ProjectCreator
 
             var own = new HashSet<Guid>();
             CollectUuids(body, own);
-            RewriteReferences(body, old => own.Contains(old) ? null : everywhere.GetValueOrDefault(old));
+            RewriteReferences(body, old => own.Contains(old) ? null : renamed.GetValueOrDefault(old));
         }
     }
 

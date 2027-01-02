@@ -277,6 +277,9 @@ public class LauncherProjectCreatorTests : IDisposable
       }
 
       Assert.True(JsonNode.DeepEquals(before, JsonNode.Parse(restored)), file);
+      var rewrittenScenes = after["assets"]!["scenes"]!.ToJsonString();
+      Assert.All(oldObjects, o => Assert.DoesNotContain(o["uuid"]!.GetValue<string>(), rewrittenScenes,
+        StringComparison.OrdinalIgnoreCase));
     }
   }
 
@@ -320,18 +323,31 @@ public class LauncherProjectCreatorTests : IDisposable
   }
 
   [Fact]
-  public void ASceneJointPrefersItsOwnScenesObject()
+  public void ScenesSharingAUuidGetTheSameNewOne()
   {
     var first = Scene(Obj(Door, Hinge(Frame)), Obj(Frame, ""));
-    var second = Scene(Obj(Door, Hinge(Frame)), Obj(Frame, ""));
-    var third = Scene(Obj(Outside, Hinge(Frame)));
+    var second = Scene(Obj(Frame, ""), Obj(Outside, Hinge(Frame)));
 
-    var scenes = Rewrite(first + "," + second + "," + third)["assets"]!["scenes"]!;
+    var after = Rewrite(first + "," + second, Obj(Outside, Hinge(Frame)));
 
-    Assert.Equal(Fresh(2), Connected(scenes[0]!["objects"]![0]));
-    Assert.Equal(Fresh(4), Connected(scenes[1]!["objects"]![0]));
-    // Without one of its own, the first scene that has it.
-    Assert.Equal(Fresh(2), Connected(scenes[2]!["objects"]![0]));
+    var scenes = after["assets"]!["scenes"]!;
+    var shared = scenes[0]!["objects"]![1]!["uuid"]!.GetValue<string>();
+    Assert.Equal(Fresh(2), shared);
+    Assert.Equal(shared, scenes[1]!["objects"]![0]!["uuid"]!.GetValue<string>());
+    Assert.Equal(shared, Connected(scenes[0]!["objects"]![0]));
+    Assert.Equal(shared, Connected(scenes[1]!["objects"]![1]));
+    Assert.Equal(shared, Connected(after["assets"]!["prefabs"]![0]!["body"]));
+  }
+
+  [Fact]
+  public void AUuidUsedTwiceInASceneIsSplitAndReferencesKeepTheFirst()
+  {
+    var after = Rewrite(Scene(Obj(Frame, ""), Obj(Frame, ""), Obj(Door, Hinge(Frame))));
+
+    var objects = after["assets"]!["scenes"]![0]!["objects"]!;
+    Assert.Equal(Fresh(1), objects[0]!["uuid"]!.GetValue<string>());
+    Assert.Equal(Fresh(2), objects[1]!["uuid"]!.GetValue<string>());
+    Assert.Equal(Fresh(1), Connected(objects[2]));
   }
 
   [Fact]
