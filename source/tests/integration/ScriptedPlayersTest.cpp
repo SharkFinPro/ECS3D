@@ -195,6 +195,17 @@ namespace {
     return { std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>() };
   }
 
+  [[nodiscard]] int occurrences(const std::string& text, const std::string& part)
+  {
+    int count = 0;
+    for (auto at = text.find(part); at != std::string::npos; at = text.find(part, at + part.size()))
+    {
+      ++count;
+    }
+
+    return count;
+  }
+
   [[nodiscard]] json transform(const std::vector<float>& position, const std::vector<float>& scale)
   {
     return { { "type", "Transform" }, { "position", position }, { "rotation", { 0, 0, 0 } }, { "scale", scale } };
@@ -396,6 +407,98 @@ public class TravelerTicks : ScriptBase
              uuids::to_string(skeleton.uuid), uuids::to_string(clip.uuid) };
   }
 
+  // Plays a one-shot by name and holds it at speed 0 until a player presses W, so that a player sees it however long
+  // it takes to join. Its finished handler plays the second.
+  constexpr const char* animatedHeroScript = R"(using ScriptBridge;
+
+public class Hero : ScriptBase
+{
+    private Animator m_animator;
+    private bool m_released;
+    private int m_sinceWalk = -1;
+
+    public override void start()
+    {
+        World.tryGetAnimator(EntityId, out m_animator);
+        Log.info($"hero: play {m_animator.play("attack")}");
+        m_animator.setSpeed(0.0f);
+    }
+
+    public override void fixedUpdate(float dt)
+    {
+        // Steps in which a finished clip could be reported again.
+        if (m_sinceWalk >= 0 && ++m_sinceWalk == 30)
+        {
+            Log.info("hero: settled");
+        }
+
+        if (!m_released && InputUtils.keyIsPressed(Key.W))
+        {
+            m_released = true;
+            m_animator.setSpeed(1.0f);
+        }
+    }
+
+    public override void onAnimationFinished(string clipName)
+    {
+        Log.info($"hero: finished {clipName}");
+        if (clipName == "attack")
+        {
+            m_animator.play("walk");
+        }
+        else if (m_sinceWalk < 0)
+        {
+            m_sinceWalk = 0;
+        }
+    }
+}
+)";
+
+  struct AnimatedProject {
+    json document;
+    std::string attack;
+    std::string walk;
+  };
+
+  // "Hero" has a model with a skeleton and two clips, and an Animator that plays nothing by itself and does not loop.
+  [[nodiscard]] AnimatedProject animatedHero()
+  {
+    const auto model = uuids::uuid::from_string(knight).value();
+    const auto clipNamed = [model](const char* name) {
+      return makeClipRecord(model, { .name = name, .duration = 0.5f,
+                                     .tracks = { { "hip", {}, { glm::vec3(1.0f) }, {} } } });
+    };
+    const auto attack = clipNamed("attack");
+    const auto walk = clipNamed("walk");
+
+    AssetRegistry registry;
+    registry.registerAsset({ .uuid = model, .type = AssetType::Model, .path = "models/knight.glb" });
+    registry.registerAsset(makeSkeletonRecord(model, Skeleton::create({ Bone{ .name = "hip" } }).value()));
+    registry.registerAsset(attack);
+    registry.registerAsset(walk);
+
+    const std::string none = uuids::to_string(uuids::uuid{});
+    const json hero = object("Hero", "9c3d4e5f-0000-4000-8000-000000000004", json::array({
+      transform({ 0, 0, 0 }, { 1, 1, 1 }),
+      { { "type", "ModelRenderer" }, { "shouldRender", true }, { "reflectivity", 0 }, { "modelUUID", knight },
+        { "textureUUID", none }, { "specularMapUUID", none } },
+      { { "type", "Animator" }, { "clip", "" }, { "playOnStart", false }, { "speed", 1.0 }, { "loop", false } }
+    }), json::array({ sceneScript("Hero") }));
+
+    const std::string scene = "9c3d4e5f-0000-4000-8000-000000000003";
+    json assets = registry.serialize();
+    assets["scenes"] = json::array({ { { "uuid", scene }, { "name", "Main" }, { "scripts", json::array() },
+                                       { "objects", json::array({ hero }) } } });
+
+    return { { { "formatVersion", 1 }, { "currentSceneUUID", scene }, { "assets", std::move(assets) } },
+             uuids::to_string(attack.uuid), uuids::to_string(walk.uuid) };
+  }
+
+  [[nodiscard]] std::string heroPlays(const std::string& clip, const int seconds)
+  {
+    return "expect animation \"Hero\" " + clip + " within " + std::to_string(seconds) + "\n";
+  }
+
   // The host finds a runtime that no installer registered (a user-local one) only through DOTNET_ROOT.
   void pointChildrenAtDotnet()
   {
@@ -449,6 +552,19 @@ protected:
   void write(const char* name, const std::string& text) const
   {
     std::ofstream(m_directory / name, std::ios::binary) << text;
+  }
+
+  // Serves the animated hero, and lets one observer join with this script.
+  void watchHero(const AnimatedProject& hero, const std::string& observerScript)
+  {
+    write("project.ecs3d", hero.document.dump());
+    std::filesystem::create_directories(m_directory / "scripts");
+    write("scripts/Hero.cs", animatedHeroScript);
+    write("observer.txt", observerScript);
+
+    int port = 0;
+    ASSERT_NO_FATAL_FAILURE(startServer(false, port));
+    startPlayer(m_observer, "observer", port);
   }
 
   [[nodiscard]] bool logs(const char* file, const std::string& text) const
@@ -596,6 +712,30 @@ TEST_F(ScriptedPlayers, FailsWhenTheOtherPlayerStandsStill)
 
   EXPECT_EQ(exitCode, 1);
   EXPECT_TRUE(logs("observer.log", "line 2: \"Player 1\" did not move more than 3"));
+}
+
+TEST_F(ScriptedPlayers, AViewFollowsTheClipsAScriptAndItsFinishedHandlerPlay)
+{
+  const AnimatedProject hero = animatedHero();
+  ASSERT_NO_FATAL_FAILURE(watchHero(hero, heroPlays(hero.attack, 20) + "press W\n" + heroPlays(hero.walk, 20)
+                                            + "log saw both clips\nwait 60\n"));
+
+  ASSERT_TRUE(awaitLog(*m_observer, "observer.log", "saw both clips"));
+  // Some steps after the second clip ended, which stays on the Animator and so could be reported again.
+  ASSERT_TRUE(awaitLog(*m_server, "server.log", "hero: settled"));
+
+  const std::string log = contentsOf(m_directory / "server.log");
+  EXPECT_EQ(occurrences(log, "hero: finished attack"), 1);
+  EXPECT_EQ(occurrences(log, "hero: finished walk"), 1);
+}
+
+TEST_F(ScriptedPlayers, FailsWhenTheObjectPlaysAnotherClip)
+{
+  const AnimatedProject hero = animatedHero();
+  ASSERT_NO_FATAL_FAILURE(watchHero(hero, heroPlays(hero.attack, 20) + heroPlays(hero.walk, 1)));
+
+  EXPECT_EQ(awaitExit(*m_observer), 1);
+  EXPECT_TRUE(logs("observer.log", "line 2: \"Hero\" did not play clip " + hero.walk));
 }
 
 TEST_F(ScriptedPlayers, AScriptTakesBothPlayersToAnotherSceneWithACarriedObject)
