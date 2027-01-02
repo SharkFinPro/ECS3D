@@ -107,6 +107,7 @@ add_executable(${PROJECT_NAME}
   AnimationPlaybackTest.cpp
   AnimatorTest.cpp
   SkeletonTest.cpp
+  SkeletonMatchTest.cpp
   AnimationClipTest.cpp
   AnimationCodecTest.cpp
   AnimationAssetsTest.cpp
@@ -243,6 +244,7 @@ add_executable(${PROJECT_NAME}
   PhysicsCombinationTest.cpp
   RiggedModelAssetsTest.cpp
   RigEditsTest.cpp
+  RigImportTest.cpp
   RigidBodyAxisLockDataTest.cpp
   RigidBodyAxisLockTest.cpp
   RigidBodyCenterOfMassTest.cpp

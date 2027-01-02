@@ -105,7 +105,7 @@ libraries is the part of its parent that needs neither, and the parent links it,
 | `ECS3DScriptingCore` | All of scripting but `ScriptEngine` and its factory. |
 | `ECS3DServerCore` | In `apps/server`: the built-in project generators, `ParentChannel`, `RestPose` and `ShutdownSignal`. |
 | `ECS3DClrHelp` | `DotnetRuntimeHelp.cpp`. |
-| `ECS3DRenderCore` | The render sources that need no Vulkan or engine library: billboard math, input focus and view, terrain sampling and the volume source, the particle description mapping and the thumbnail pipeline. |
+| `ECS3DRenderCore` | The render sources that need no Vulkan or engine library: billboard math, input focus and view, terrain sampling and the volume source, the particle description mapping, the rig conversion and the thumbnail pipeline. |
 | `ECS3DEditorCore` | The editor sources that need no ImGui: asset references, the gizmo core, gizmo edit sending, profiler captures, the terrain create and save steps, transient objects and the hull rebuild. |
 
 A headless source joins its core library, not the test source list. The render and editor cores use the engine's

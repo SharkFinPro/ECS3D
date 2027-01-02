@@ -26,6 +26,8 @@ add_library(ECS3DRenderCore
   RenderComponents.h
   RenderSceneCache.cpp
   RenderSceneCache.h
+  RigImport.cpp
+  RigImport.h
   SceneLoading.cpp
   SceneLoading.h
   ScenePreviewOverlay.h

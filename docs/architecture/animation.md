@@ -19,6 +19,8 @@ transforms baked into the vertices; the file's node hierarchy, skins and clips a
 | `skeletonToJSON`, `clipFromJSON` and their kin | `AnimationCodec.{h,cpp}` | the JSON bodies of a skeleton and a clip |
 | `AnimationClip`, `BoneTrack`, `clipProblem` | `AnimationClip.{h,cpp}` | the samples over time, and the test of whether they can be used |
 | `ClipBinding`, `samplePose`, `blendPoses`, `resolveModelPose` | `PoseMath.{h,cpp}` | sampling, blending and placing bones in model space |
+| `bonesMatch`, `bonesMissing` | `SkeletonMatch.{h,cpp}` | whether two skeletons are the same rig, and what a clip moves that one lacks |
+| `convertRig`, `rigBoneNames` | `../../render/RigImport.{h,cpp}` | a model file's rig as a skeleton and clips |
 
 ## Playback state
 
@@ -88,6 +90,21 @@ interpolated as it is. `inverse` needs a non-zero scale.
   nlerp, the shorter way round.
 - **No allocation per sample:** `samplePose`, `blendPoses` and `resolveModelPose` write into a vector the caller keeps,
   which allocates only when it has to grow.
+
+## Reading a model's rig
+
+`convertRig` turns the bones, clips and warnings that the renderer's `vke::readRiggedModelFile` read into a `Skeleton`
+and its clips. Nothing calls it yet. It is in `ECS3DRenderCore` and needs only the renderer's `RigBones.h`, which has no
+Vulkan in it, so tests build the input by hand.
+
+- **Bones keep the file's order.** A repeated bone or clip name gets `_2`, `_3` and so on, never a name the file has,
+  and bytes that are not UTF-8 are replaced. Match a file's bones to a skeleton through `rigBoneNames`.
+- A clip without a name becomes `clip`, and a name is cut to what fits a record's key.
+- A bone the clip does not move gets no track. A channel that never changes is one sample, also where it differs from
+  the rest.
+- Bones that cannot make a `Skeleton`, such as a mirrored one with its negative scale, throw. A clip that
+  `clipProblem` refuses is left out. The reader's warnings come first, then one for each rename and dropped clip.
+- `bonesMatch` takes bones in any order and allows rounding in their rest transforms.
 
 ## Asset records
 
