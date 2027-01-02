@@ -34,6 +34,8 @@ internal static unsafe class NativeBindings
 
     internal static ConstantMotionBindings ConstantMotion;
 
+    internal static AnimatorBindings Animator;
+
     internal static PlayerControllerBindings PlayerController;
 
     internal static LogBindings Log;

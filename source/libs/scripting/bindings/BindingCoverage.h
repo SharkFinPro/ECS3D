@@ -46,7 +46,7 @@ constexpr std::array<BindingCoverageEntry, static_cast<size_t>(ComponentType::co
   { ComponentType::postProcessing,                 BindingStatus::bound },        // PostProcessingBindings
   { ComponentType::constantMotion,                 BindingStatus::bound },        // ConstantMotionBindings
   { ComponentType::SubComponentType_staticMeshCollider, BindingStatus::bound }, // ColliderBindings
-  { ComponentType::animator,                       BindingStatus::notYetBound },  // no script access to animation yet
+  { ComponentType::animator,                       BindingStatus::bound },        // AnimatorBindings
 }};
 
 // The table is filled positionally: row i must describe ComponentType i, not just appear somewhere in

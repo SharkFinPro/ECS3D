@@ -489,7 +489,7 @@ TEST(PhysicsIntegration, SetMassRefusesToLeaveTheBodyAtZeroOrNegativeMass)
 }
 
 namespace {
-  // Pins the floor RigidBody.cpp applies (kMinMass), which is not exposed.
+  // Pins the value of the floor, RigidBody::minMass.
   constexpr float minimumMass = 0.001f;
 
   nlohmann::json rigidBodyJsonWithMass(const float mass)

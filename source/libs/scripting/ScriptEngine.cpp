@@ -15,6 +15,7 @@
 #include "bindings/EnvironmentBindings.h"
 #include "bindings/PostProcessingBindings.h"
 #include "bindings/ConstantMotionBindings.h"
+#include "bindings/AnimatorBindings.h"
 #include "bindings/PlayerControllerBindings.h"
 #include "bindings/LogBindings.h"
 #include "bindings/ScriptFaultBindings.h"
@@ -202,6 +203,11 @@ void ScriptEngine::registerBindings(const std::string& assemblyPath,
   const auto registerConstantMotion = reinterpret_cast<RegisterConstantMotionFn>(
     m_host->getDelegate(assemblyPath, typeName, "registerConstantMotionBindings"));
   registerConstantMotion(ConstantMotionBindingsProvider::getBindings());
+
+  using RegisterAnimatorFn = void(*)(AnimatorBindings);
+  const auto registerAnimator = reinterpret_cast<RegisterAnimatorFn>(
+    m_host->getDelegate(assemblyPath, typeName, "registerAnimatorBindings"));
+  registerAnimator(AnimatorBindingsProvider::getBindings());
 }
 
 bool ScriptEngine::reloadScripts() const

@@ -79,8 +79,13 @@ add_library(${PROJECT_NAME}
   animation/AnimationCodec.cpp
   animation/AnimationCodec.h
   animation/BoneTransform.h
+  animation/JsonBody.h
   animation/PoseMath.cpp
   animation/PoseMath.h
+  animation/Ragdoll.cpp
+  animation/Ragdoll.h
+  animation/RagdollCodec.cpp
+  animation/RagdollCodec.h
   animation/Skeleton.cpp
   animation/Skeleton.h
   animation/SkeletonMatch.cpp
@@ -196,6 +201,8 @@ add_library(${PROJECT_NAME}
   terrain/TerrainViewSync.h
   terrain/TerrainVolume.cpp
   terrain/TerrainVolume.h
+  timeline/TimelineTracks.cpp
+  timeline/TimelineTracks.h
   objects/Object.cpp
   objects/Object.h
   objects/ObjectIndex.cpp
@@ -216,6 +223,8 @@ add_library(${PROJECT_NAME}
   objects/ConstantMotionPose.h
   objects/ConstantMotionRunner.cpp
   objects/ConstantMotionRunner.h
+  objects/LiveComponentFields.cpp
+  objects/LiveComponentFields.h
   objects/WorldPlacement.cpp
   objects/WorldPlacement.h
   objects/components/Component.cpp

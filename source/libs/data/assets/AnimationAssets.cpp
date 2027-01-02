@@ -247,6 +247,21 @@ std::vector<uuids::uuid> clipsForSkeleton(const AssetRegistry& registry, const u
   return uuids;
 }
 
+std::optional<uuids::uuid> clipNamed(const AssetRegistry& registry, const uuids::uuid& skeleton,
+                                     const std::string_view name)
+{
+  const auto rig = registry.skeleton(skeleton);
+  if (!rig)
+  {
+    return std::nullopt;
+  }
+
+  const auto uuid = animationAssetId(rig->model, clipRole(std::string(name)));
+  const auto clip = registry.animationClip(uuid);
+
+  return clip && clip->skeleton == skeleton ? std::optional(uuid) : std::nullopt;
+}
+
 std::vector<uuids::uuid> assetsRemovedWith(const AssetRegistry& registry, const uuids::uuid& asset)
 {
   const auto* record = registry.getByUUID(asset);

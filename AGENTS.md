@@ -132,6 +132,7 @@ Each design note is the single home for its topic. A folder's `AGENTS.md` loads 
 | Audio | `ECS3DAudio` | [audio.md](docs/architecture/audio.md) |
 | Particles | an effect body, the emitter component, playback, the render bridge or effect lifetime | [particles.md](docs/architecture/particles.md) |
 | Animation | anything in `data/animation/` or the rigged test models | [animation.md](docs/architecture/animation.md) |
+| Timelines | anything in `data/timeline/` | [timeline.md](docs/architecture/timeline.md) |
 | Physics and collision | response, friction, resting, the narrow phase, inertia, hulls | [physics.md](docs/architecture/physics.md) |
 | Editor library | inspector, selection, asset panel, settings, save/load | [editor.md](docs/architecture/editor.md) |
 | Undo and redo | an edit kind, `EditHistory`, an editor mutation path | [undo-redo.md](docs/architecture/undo-redo.md) |
