@@ -244,7 +244,8 @@ separate history for the play session, and Stop returns you to your authored his
 ## The Assets panel
 
 The "Assets" panel shows models, textures, sounds, scripts, prefabs, scenes, physics materials, skeletons,
-animation clips and ragdolls. It has a search box, a sort combo and type filter chips. A texture's tile shows the image and a model's
+animation clips, ragdolls and blend spaces. It has a search box, a sort combo and type filter chips. A texture's tile
+shows the image and a model's
 shows its shape; a .glb or .gltf model over 64 MiB
 (counting the files it names) or an .obj or .fbx model over 32 MiB keeps the model icon.
 
@@ -293,8 +294,9 @@ shows its shape; a .glb or .gltf model over 64 MiB
 - The Inspector's Delete Asset button removes an asset after a confirmation. For a scene it also deletes the
   scene's objects and scene scripts; Edit > Undo restores the whole scene. You can't delete the active scene
   or a project's only scene, and scenes can only be deleted while the scene is stopped.
-- Deleting a model also deletes its skeleton, animation clips and ragdoll, unless another model uses that skeleton.
-  Deleting a skeleton deletes its clips and ragdoll. The confirmation says so, and one Edit > Undo restores them all.
+- Deleting a model also deletes its skeleton, animation clips, ragdoll and blend spaces, unless another model uses
+  that skeleton. Deleting a skeleton deletes its clips, ragdoll and blend spaces. The confirmation says so, and one
+  Edit > Undo restores them all.
 - A selected model is shown live in the Inspector, on its own and without its textures. Drag with the left mouse
   button to orbit, scroll to zoom and double-click to reset the view.
 - A selected skeleton shows its bone tree. A selected animation clip shows its length, sample rate and how many bones it

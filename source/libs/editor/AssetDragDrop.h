@@ -36,7 +36,8 @@ namespace assetDragDrop {
       case AssetType::AnimationClip: return animationClip;
       case AssetType::Terrain:
       case AssetType::Skeleton:
-      case AssetType::Ragdoll: return nullptr;
+      case AssetType::Ragdoll:
+      case AssetType::BlendSpace: return nullptr;
       default: return nullptr;
     }
   }

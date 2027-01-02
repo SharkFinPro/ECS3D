@@ -17,7 +17,7 @@ inline void addRemovalPart(std::vector<std::string>& parts, const std::size_t co
   }
 }
 
-// The delete confirmation's line about the skeletons, clips and ragdolls that go with an asset; empty when none do.
+// The delete confirmation's line about the skeletons, clips, ragdolls and blend spaces that go with an asset; empty when none do.
 [[nodiscard]] inline std::string assetRemovalNote(const AssetRegistry& registry, const uuids::uuid& asset)
 {
   const auto removed = assetsRemovedWith(registry, asset);
@@ -28,16 +28,19 @@ inline void addRemovalPart(std::vector<std::string>& parts, const std::size_t co
 
   std::size_t skeletons = 0;
   std::size_t ragdolls = 0;
+  std::size_t blendSpaces = 0;
   for (const auto& uuid : removed)
   {
     skeletons += registry.getByUUIDOfType(uuid, AssetType::Skeleton) ? 1 : 0;
     ragdolls += registry.getByUUIDOfType(uuid, AssetType::Ragdoll) ? 1 : 0;
+    blendSpaces += registry.getByUUIDOfType(uuid, AssetType::BlendSpace) ? 1 : 0;
   }
 
   std::vector<std::string> parts;
   addRemovalPart(parts, skeletons, "skeleton", " skeletons");
-  addRemovalPart(parts, removed.size() - skeletons - ragdolls, "1 animation clip", " animation clips");
+  addRemovalPart(parts, removed.size() - skeletons - ragdolls - blendSpaces, "1 animation clip", " animation clips");
   addRemovalPart(parts, ragdolls, "ragdoll", " ragdolls");
+  addRemovalPart(parts, blendSpaces, "1 blend space", " blend spaces");
 
   std::string note = "Its " + parts.front();
   for (std::size_t i = 1; i < parts.size(); ++i)

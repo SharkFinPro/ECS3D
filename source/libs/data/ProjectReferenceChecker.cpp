@@ -267,6 +267,56 @@ namespace {
     }
   }
 
+  // The skeleton the body of the clip record with this uuid names.
+  [[nodiscard]] std::optional<uuids::uuid> skeletonOfClip(const json& clips, const uuids::uuid& clip)
+  {
+    const auto found = std::ranges::find_if(clips, [&clip](const json& record) {
+      return uuidOf(member(record, "uuid")) == clip;
+    });
+
+    return found != clips.end() ? referenceOf(member(member(*found, "body"), "skeleton")) : std::nullopt;
+  }
+
+  void checkBlendSpaceClips(Project& project, const json& body, const json& clips, const std::string& path)
+  {
+    const auto skeleton = referenceOf(member(body, "skeleton"));
+    const json& entries = arrayIn(body, "entries");
+    for (std::size_t i = 0; i < entries.size(); ++i)
+    {
+      const auto clip = referenceOf(member(entries[i], "clip"));
+      if (!clip)
+      {
+        continue;
+      }
+
+      const std::string at = childPath(itemPath(childPath(path, "entries"), i), "clip");
+      if (!project.hasAsset(*clip, AssetType::AnimationClip))
+      {
+        project.problems.push_back({ at, "no animation clip has this uuid", true });
+      }
+      else if (skeletonOfClip(clips, *clip) != skeleton)
+      {
+        project.problems.push_back({ at, "this clip belongs to another skeleton", true });
+      }
+    }
+  }
+
+  void checkBlendSpaces(Project& project, const json& spaces, const json& clips)
+  {
+    for (std::size_t i = 0; i < spaces.size(); ++i)
+    {
+      const json& body = member(spaces[i], "body");
+      const std::string path = childPath(itemPath("assets.blendSpaces", i), "body");
+      const auto skeleton = referenceOf(member(body, "skeleton"));
+      if (skeleton && !project.hasAsset(*skeleton, AssetType::Skeleton))
+      {
+        project.problems.push_back({ childPath(path, "skeleton"), "no skeleton has this uuid", true });
+      }
+
+      checkBlendSpaceClips(project, body, clips, path);
+    }
+  }
+
   void checkModelSkeletons(Project& project, const json& models)
   {
     for (std::size_t i = 0; i < models.size(); ++i)
@@ -322,5 +372,6 @@ void checkProjectReferences(const json& document, ProjectProblems& problems)
   checkPrefabs(project, arrayIn(assets, "prefabs"));
   checkEffectTextures(project, arrayIn(assets, "particleEffects"));
   checkModelSkeletons(project, arrayIn(assets, "models"));
+  checkBlendSpaces(project, arrayIn(assets, "blendSpaces"), arrayIn(assets, "animationClips"));
   checkCurrentScene(project, document);
 }

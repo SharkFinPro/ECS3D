@@ -2,6 +2,7 @@
 #include "AssetRecordValidation.h"
 #include "AssetRegistry.h"
 #include "../animation/AnimationCodec.h"
+#include "../animation/BlendSpaceCodec.h"
 #include "../animation/RagdollCodec.h"
 #include <nlohmann/json.hpp>
 #include <algorithm>
@@ -162,6 +163,47 @@ namespace {
     return std::nullopt;
   }
 
+  // No skeleton or clip has to be registered: importing a model again can remove a clip, and that must not drop
+  // authored work on the next save.
+  std::optional<std::string> blendSpaceRecordProblem(const AssetRecord& record, const json& body,
+                                                     ParsedAnimationAsset& parsed)
+  {
+    if (record.path.empty())
+    {
+      return "it has no name";
+    }
+
+    if (record.path.size() > maxAssetNameLength)
+    {
+      return "its name is longer than " + std::to_string(maxAssetNameLength) + " bytes";
+    }
+
+    std::string problem;
+    auto space = blendSpaceFromJSON(body, &problem);
+    if (!space)
+    {
+      return problem;
+    }
+
+    parsed.blendSpace = std::make_shared<const BlendSpace>(std::move(*space));
+
+    return std::nullopt;
+  }
+
+  std::vector<uuids::uuid> uuidsByPath(std::vector<const AssetRecord*> records)
+  {
+    std::ranges::sort(records, {}, &AssetRecord::path);
+
+    std::vector<uuids::uuid> uuids;
+    uuids.reserve(records.size());
+    for (const auto* record : records)
+    {
+      uuids.push_back(record->uuid);
+    }
+
+    return uuids;
+  }
+
   bool usedByAnotherModel(const AssetRegistry& registry, const uuids::uuid& skeleton, const uuids::uuid& model)
   {
     return std::ranges::any_of(registry.getAssets(), [&](const auto& entry) {
@@ -179,6 +221,9 @@ namespace {
     {
       removed.push_back(*ragdoll);
     }
+
+    const auto spaces = blendSpacesForSkeleton(registry, skeleton);
+    removed.insert(removed.end(), spaces.begin(), spaces.end());
   }
 }
 
@@ -215,6 +260,11 @@ AssetRecord makeRagdollRecord(const uuids::uuid& model, const RagdollDefinition&
            .path = assetKey(model, ragdollRole), .body = body.dump() };
 }
 
+AssetRecord makeBlendSpaceRecord(const uuids::uuid& uuid, const std::string& name, const BlendSpace& space)
+{
+  return { .uuid = uuid, .type = AssetType::BlendSpace, .path = name, .body = blendSpaceToJSON(space).dump() };
+}
+
 void markSeparateClip(AssetRecord& record)
 {
   json body = json::parse(record.body);
@@ -231,6 +281,11 @@ bool isSeparateClip(const AssetRecord& record)
 
 std::string animationAssetLabel(const AssetType type, const std::string& path)
 {
+  if (type == AssetType::BlendSpace)
+  {
+    return path;
+  }
+
   if (type == AssetType::Skeleton)
   {
     return "Skeleton " + path.substr(0, shownUuidLength);
@@ -259,6 +314,7 @@ std::optional<std::string> animationRecordProblem(const AssetRegistry& registry,
   {
     case AssetType::Skeleton: problem = skeletonProblem(record, body, read); break;
     case AssetType::Ragdoll: problem = ragdollRecordProblem(registry, record, body, read); break;
+    case AssetType::BlendSpace: problem = blendSpaceRecordProblem(record, body, read); break;
     default: problem = clipRecordProblem(registry, record, body, read); break;
   }
   if (!problem && parsed)
@@ -294,16 +350,7 @@ std::vector<uuids::uuid> clipsForSkeleton(const AssetRegistry& registry, const u
     }
   }
 
-  std::ranges::sort(clips, {}, &AssetRecord::path);
-
-  std::vector<uuids::uuid> uuids;
-  uuids.reserve(clips.size());
-  for (const auto* record : clips)
-  {
-    uuids.push_back(record->uuid);
-  }
-
-  return uuids;
+  return uuidsByPath(std::move(clips));
 }
 
 std::optional<uuids::uuid> clipNamed(const AssetRegistry& registry, const uuids::uuid& skeleton,
@@ -336,6 +383,35 @@ std::optional<uuids::uuid> ragdollForSkeleton(const AssetRegistry& registry, con
   }
 
   return uuid;
+}
+
+std::vector<uuids::uuid> blendSpacesForSkeleton(const AssetRegistry& registry, const uuids::uuid& skeleton)
+{
+  std::vector<const AssetRecord*> spaces;
+  for (const auto& [uuid, record] : registry.getAssets())
+  {
+    const auto space = registry.blendSpace(uuid);
+    if (space && space->skeleton == skeleton)
+    {
+      spaces.push_back(&record);
+    }
+  }
+
+  return uuidsByPath(std::move(spaces));
+}
+
+std::optional<uuids::uuid> blendSpaceNamed(const AssetRegistry& registry, const uuids::uuid& skeleton,
+                                           const std::string_view name)
+{
+  const auto* record = registry.getByPath(std::string(name));
+  if (!record)
+  {
+    return std::nullopt;
+  }
+
+  const auto space = registry.blendSpace(record->uuid);
+
+  return space && space->skeleton == skeleton ? std::optional(record->uuid) : std::nullopt;
 }
 
 std::vector<uuids::uuid> assetsRemovedWith(const AssetRegistry& registry, const uuids::uuid& asset)

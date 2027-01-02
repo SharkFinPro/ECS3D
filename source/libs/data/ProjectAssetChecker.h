@@ -19,12 +19,12 @@ struct ProjectAssetList {
 };
 
 // The lists under "assets" that hold records; "scenes" is checked apart.
-inline constexpr std::array<ProjectAssetList, 11> projectAssetLists{{
+inline constexpr std::array<ProjectAssetList, 12> projectAssetLists{{
   { "models", AssetType::Model }, { "textures", AssetType::Texture }, { "audio", AssetType::Audio },
   { "terrains", AssetType::Terrain }, { "scripts", AssetType::Script }, { "prefabs", AssetType::Prefab },
   { "particleEffects", AssetType::ParticleEffect }, { "physicsMaterials", AssetType::PhysicsMaterial },
   { "skeletons", AssetType::Skeleton }, { "animationClips", AssetType::AnimationClip },
-  { "ragdolls", AssetType::Ragdoll }
+  { "ragdolls", AssetType::Ragdoll }, { "blendSpaces", AssetType::BlendSpace }
 }};
 
 // The loader keeps one script record per class. True for a record it drops because an earlier one has the class.

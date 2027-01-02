@@ -25,6 +25,7 @@ namespace edits {
     case AssetType::Skeleton: return "skeleton";
     case AssetType::AnimationClip: return "animationClip";
     case AssetType::Ragdoll: return "ragdoll";
+    case AssetType::BlendSpace: return "blendSpace";
     default: return "";
   }
 }
@@ -89,6 +90,11 @@ namespace edits {
   if (type == "ragdoll")
   {
     return AssetType::Ragdoll;
+  }
+
+  if (type == "blendSpace")
+  {
+    return AssetType::BlendSpace;
   }
 
   return AssetType::Unknown;
