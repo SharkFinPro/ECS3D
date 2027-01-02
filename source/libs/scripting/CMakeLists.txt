@@ -56,6 +56,8 @@ add_library(ECS3DScriptingCore
   bindings/EnvironmentBindings.h
   bindings/PostProcessingBindings.cpp
   bindings/PostProcessingBindings.h
+  bindings/AnimatorBindings.cpp
+  bindings/AnimatorBindings.h
   bindings/ConstantMotionBindings.cpp
   bindings/ConstantMotionBindings.h
   bindings/PlayerControllerBindings.cpp

@@ -15,6 +15,7 @@
 #include <vector>
 #include <uuid.h>
 
+class AnimationAssetInspector;
 struct AssetRecord;
 class AssetRegistry;
 enum class AssetType;
@@ -139,6 +140,7 @@ private:
   std::unique_ptr<PrefabBodyEdits> m_prefabEdits;
   std::unique_ptr<ObjectInspector> m_prefabInspector;
   std::unique_ptr<ParticleEffectInspector> m_particleEffectInspector;
+  std::unique_ptr<AnimationAssetInspector> m_animationInspector;
   PhysicsMaterialEdits m_physicsMaterialEdits;
   std::unique_ptr<RagdollInspector> m_ragdollInspector;
   std::unique_ptr<TexturePreview> m_texturePreview;

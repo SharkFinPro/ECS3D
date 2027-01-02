@@ -1,4 +1,5 @@
 #include "AssetInspector.h"
+#include "AnimationAssetInspector.h"
 #include "AssetDisplay.h"
 #include "AssetNaming.h"
 #include "AssetRemovalNote.h"
@@ -44,6 +45,7 @@ AssetInspector::AssetInspector(std::shared_ptr<GpuAssetCache> assetCache,
     m_prefabInspector(std::make_unique<ObjectInspector>(std::move(componentEditor))),
     m_particleEffectInspector(std::make_unique<ParticleEffectInspector>(m_assetCache)),
     m_ragdollInspector(std::make_unique<RagdollInspector>()),
+    m_animationInspector(std::make_unique<AnimationAssetInspector>()),
     // The thumbnails' page loader, which loads any image file and releases it through the engine.
     m_texturePreview(std::make_unique<TexturePreview>(makeThumbnailPageLoader(m_assetCache->getRenderer())))
 {
@@ -131,6 +133,7 @@ void AssetInspector::setAssetRegistry(const AssetRegistry* registry)
   m_assetRegistry = registry;
   m_particleEffectInspector->setAssetRegistry(registry);
   m_ragdollInspector->setAssetRegistry(registry);
+  m_animationInspector->setAssetRegistry(registry);
   m_prefabInspector->setAssetRegistry(registry);
 }
 
@@ -218,10 +221,10 @@ void AssetInspector::display(const AssetRecord& record, const std::optional<uuid
     case AssetType::Prefab:  displayPrefabBody(record);   break;
     case AssetType::ParticleEffect: m_particleEffectInspector->display(record); break;
     case AssetType::PhysicsMaterial: displayPhysicsMaterialBody(record); break;
-    case AssetType::Terrain:
-    case AssetType::Skeleton:
-    case AssetType::AnimationClip: break;
+    case AssetType::Terrain: break;
     case AssetType::Ragdoll: m_ragdollInspector->display(record); break;
+    case AssetType::Skeleton:
+    case AssetType::AnimationClip: m_animationInspector->display(record); break;
     case AssetType::Audio: displayAudioBody(); break;
     default: break;
   }

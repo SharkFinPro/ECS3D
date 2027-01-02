@@ -275,6 +275,9 @@ private:
   // Queues Animator states the server rewrote, to replicate with the tick's other component edits.
   static void recordAnimators(const AnimationSystem::Changed& changed);
 
+  // Gives the bindings their tick: the one passed, or while paused the one the pause began.
+  void setScriptTick(uint64_t tick) const;
+
   // Starts, pauses or resumes the ConstantMotion and animation clocks with the scene.
   void controlMotion(const SceneControlPlan& plan, bool wasStopped, const ObjectManager& objectManager);
 

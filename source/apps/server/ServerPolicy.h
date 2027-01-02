@@ -371,6 +371,13 @@ struct SceneControlPlan
   return !wasStopped;
 }
 
+// The tick scripts see. Event handlers run while paused, and the time paused must not count as played.
+[[nodiscard]] constexpr uint64_t scriptTickFor(const SceneStatus status, const std::optional<uint64_t> pausedAt,
+                                               const uint64_t tick) noexcept
+{
+  return status == SceneStatus::paused ? pausedAt.value_or(tick) : tick;
+}
+
 // The scene Stop goes back to: the one Play was pressed in, when a script has since left it and it still exists.
 [[nodiscard]] inline std::shared_ptr<SceneAsset> sceneToReturnTo(const SceneManager& scenes,
                                                                  const std::optional<uuids::uuid>& played)
