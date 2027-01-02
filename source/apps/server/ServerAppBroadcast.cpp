@@ -354,12 +354,7 @@ void ServerApp::broadcastStructuralChanges() const
     scene ? scene->getObjectManager().get() : nullptr,
     BindingContext::takeComponentEdits,
     BindingContext::takeMoves,
-    [this]
-    {
-      auto spawned = BindingContext::takeSpawned();
-      AnimationSystem::startSpawned(spawned, m_simulationTick);
-      return spawned;
-    },
+    BindingContext::takeSpawned,
     BindingContext::takeDestroyed,
     BindingContext::takeStructuralComponentChanges,
     [this](const net::Message& message) { m_netServer->broadcast(message); },

@@ -6,6 +6,7 @@
 #include "NewUuid.h"
 #include "Replication.h"
 #include "bindings/WorldBindings.h"
+#include "objects/components/Animator.h"
 #include "objects/components/Transform.h"
 #include "scenes/SceneAsset.h"
 
@@ -374,6 +375,51 @@ namespace {
     EXPECT_EQ(rootCount(child), 0u);
     EXPECT_EQ(parent->getChildren().size(), 1u);
     EXPECT_EQ(std::ranges::count(manager().getAllObjects(), child), 1);
+  }
+
+  TEST_F(ScriptHierarchyTest, ASpawnedAnimatorIsPackedStartedHoweverItIsSent)
+  {
+    const auto parent = addObject(scene, "Parent");
+    const auto mover = addObject(scene, "Mover");
+    manager().start();
+    const auto view = replica();
+    const auto clip = newUuid();
+    BindingContext::setTick(7);
+
+    std::vector<std::shared_ptr<Object>> spawned;
+    const auto spawnAnimated = [&](const char* name)
+    {
+      spawned.push_back(spawn(name));
+      const auto animator = std::make_shared<Animator>();
+      animator->setClip(clip);
+      spawned.back()->addComponent(animator);
+    };
+    {
+      const ObjectManager::ScriptPassGuard guard(manager());
+      // Sealed by its own move, sealed by another object's move, and taken at the flush.
+      spawnAnimated("Moved");
+      ASSERT_TRUE(setParent(spawned.back(), parent));
+      spawnAnimated("Beside");
+      ASSERT_TRUE(setParent(mover, parent));
+      spawnAnimated("Still");
+    }
+
+    for (const auto& message : replicate())
+    {
+      if (message.getType() == net::MessageType::objectSpawned)
+      {
+        replication::applyObjectSpawned(*view.objectManager, message);
+      }
+    }
+
+    for (const auto& object : spawned)
+    {
+      const auto copy = view.objectManager->getObjectByUUID(object->getUUID());
+      ASSERT_NE(copy, nullptr) << object->getName();
+      const auto state = copy->getComponent<Animator>(ComponentType::animator)->getState();
+      EXPECT_EQ(state.clip, clip) << object->getName();
+      EXPECT_EQ(state.startTick, 7u) << object->getName();
+    }
   }
 
   TEST_F(ScriptHierarchyTest, ASpawnMovedBackToTheRootBeforeTheFlushIsListedOnce)

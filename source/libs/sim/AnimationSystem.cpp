@@ -53,19 +53,6 @@ AnimationSystem::Changed AnimationSystem::start(const ObjectManager& objectManag
   return started;
 }
 
-void AnimationSystem::startSpawned(const std::vector<std::shared_ptr<Object>>& spawned, const uint64_t tick)
-{
-  for (const auto& object : spawned)
-  {
-    if (const auto animator = object->findComponent<Animator>(ComponentType::animator))
-    {
-      static_cast<void>(animator->startIfNeeded(tick));
-    }
-
-    startSpawned(object->getChildren(), tick);
-  }
-}
-
 AnimationSystem::Changed AnimationSystem::fixedUpdate(const ObjectManager& objectManager,
                                                       const AssetRegistry& assetRegistry, const uint64_t tick,
                                                       const float tickSeconds)

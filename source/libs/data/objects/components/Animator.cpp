@@ -2,6 +2,7 @@
 #include "ComponentFieldReader.h"
 #include "FiniteCheck.h"
 #include "../../WireTypes.h"
+#include "../Object.h"
 #include <nlohmann/json.hpp>
 #include <Protocol.h>
 #include <algorithm>
@@ -133,6 +134,13 @@ bool Animator::takeFinished(const std::uint64_t tick, const float tickSeconds, c
   m_finishedTaken = true;
 
   return true;
+}
+
+void Animator::continueFrom(const Animator& source)
+{
+  m_sequenceRaised = source.m_sequenceRaised;
+  m_started = source.m_started;
+  m_finishedTaken = source.m_finishedTaken;
 }
 
 void Animator::play(const uuids::uuid& clip, const float blendSeconds, const float startPhase, const std::uint64_t tick)
@@ -275,4 +283,17 @@ void Animator::unpack(net::MessageReader& messageReader)
   setLoop(loop);
   m_state.set(state);
   m_sequenceRaised = false;
+}
+
+void startAnimators(const std::vector<std::shared_ptr<Object>>& roots, const std::uint64_t tick)
+{
+  for (const auto& object : roots)
+  {
+    if (const auto animator = object->getComponent<Animator>(ComponentType::animator))
+    {
+      static_cast<void>(animator->startIfNeeded(tick));
+    }
+
+    startAnimators(object->getChildren(), tick);
+  }
 }

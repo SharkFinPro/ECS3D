@@ -11,7 +11,6 @@
 
 class Animator;
 class AssetRegistry;
-class Object;
 class ObjectManager;
 
 // A clip that does not loop and reached the end it plays toward.
@@ -31,9 +30,6 @@ public:
 
   // Starts every Animator that has not started.
   static Changed start(const ObjectManager& objectManager, uint64_t tick);
-
-  // The same for spawned subtrees, before they are sent.
-  static void startSpawned(const std::vector<std::shared_ptr<Object>>& spawned, uint64_t tick);
 
   // One tick of a running scene. Returns those it started, and records the clips that finished.
   Changed fixedUpdate(const ObjectManager& objectManager, const AssetRegistry& assetRegistry, uint64_t tick,

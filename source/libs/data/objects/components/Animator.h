@@ -5,6 +5,10 @@
 #include "../../animation/AnimationPlayback.h"
 #include <uuid.h>
 #include <cstdint>
+#include <memory>
+#include <vector>
+
+class Object;
 
 // Says what its owner plays. This is data only: every side works out the pose from the state.
 class Animator final : public Component {
@@ -33,17 +37,20 @@ public:
 
   // These rewrite the state from `tick`, the server's current one.
   void resetForStart(std::uint64_t tick);
+  void play(const uuids::uuid& clip, float blendSeconds, float startPhase, std::uint64_t tick);
+  using Component::stop;
+  void stop(float blendSeconds, std::uint64_t tick);
+  void setSpeed(float speed, std::uint64_t tick, float tickSeconds, float duration);
+  void setPhase(float phase, float seconds, std::uint64_t tick);
+
   // Calls resetForStart unless the component has started already; true when it did.
   bool startIfNeeded(std::uint64_t tick);
   // Moves a started state on by the time since `pausedAt`, so its phase is the one it paused at.
   bool resume(std::uint64_t pausedAt, std::uint64_t tick);
   // True the first time the current sequence is found finished.
   bool takeFinished(std::uint64_t tick, float tickSeconds, float duration);
-  void play(const uuids::uuid& clip, float blendSeconds, float startPhase, std::uint64_t tick);
-  using Component::stop;
-  void stop(float blendSeconds, std::uint64_t tick);
-  void setSpeed(float speed, std::uint64_t tick, float tickSeconds, float duration);
-  void setPhase(float phase, float seconds, std::uint64_t tick);
+  // Takes over what pack leaves out, for a live copy of `source`.
+  void continueFrom(const Animator& source);
 
   [[nodiscard]] nlohmann::json serialize() override;
 
@@ -73,5 +80,8 @@ private:
   bool m_started = false;
   bool m_finishedTaken = false;
 };
+
+// Starts every Animator in the subtrees that has not started, as objects spawned mid-run need before they are sent.
+void startAnimators(const std::vector<std::shared_ptr<Object>>& roots, std::uint64_t tick);
 
 #endif //ANIMATOR_H

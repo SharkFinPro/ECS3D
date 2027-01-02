@@ -509,6 +509,8 @@ void ServerApp::applySceneControl(const net::SceneControlOp op, SceneAsset& scen
   if (plan.startScripts)
   {
     m_playedScene = scene.getUUID();
+    // The snapshot that follows carries the started states, so they are not recorded.
+    static_cast<void>(AnimationSystem::start(*scene.getObjectManager(), m_simulationTick));
     startSceneScripts(scene);
   }
 
@@ -551,7 +553,8 @@ void ServerApp::controlMotion(const SceneControlPlan& plan, const bool wasStoppe
   else if (plan.startScene)
   {
     m_constantMotion.resume(m_simulationTick);
-    recordAnimators(m_animationSystem.resume(objectManager, m_simulationTick));
+    // Nor are these, for the same reason.
+    static_cast<void>(m_animationSystem.resume(objectManager, m_simulationTick));
   }
 
   if (plan.pauseScene)

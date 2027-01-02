@@ -20,6 +20,7 @@ is still drawn as one mesh with its node transforms baked into the vertices.
 | `AnimationClip`, `BoneTrack`, `clipProblem` | `AnimationClip.{h,cpp}` | the samples over time, and the test of whether they can be used |
 | `ClipBinding`, `samplePose`, `blendPoses`, `resolveModelPose` | `PoseMath.{h,cpp}` | sampling, blending and placing bones in model space |
 | `bonesMatch`, `bonesMissing` | `SkeletonMatch.{h,cpp}` | whether two skeletons are the same rig, and what a clip moves that one lacks |
+| `AnimationSystem` | `../../sim/AnimationSystem.{h,cpp}` | the server's [running](#server) of the Animators |
 | `convertRig`, `rigBoneNames` | `../../render/RigImport.{h,cpp}` | a model file's rig as a skeleton and clips |
 
 ## Playback state
@@ -41,7 +42,7 @@ follows from the state and a tick, so every side computes the same one.
 
 The component holds what plays when a scene starts (`clip`, `playOnStart`, `speed` of -10 to 10 and `loop`) and an
 `AnimationState`. The state goes on the wire and never into the file. The authored setters do not touch it. Each
-runtime method rewrites the state from the server's current tick and sets `startTick` to it:
+method below rewrites the state from the server's current tick and sets `startTick` to it:
 
 | Method | `sequence` | `startPhase` | `blendSeconds` | Also sets |
 |--------|------------|--------------|----------------|-----------|
@@ -65,7 +66,9 @@ runtime method rewrites the state from the server's current tick and sets `start
 reads only the state and the clip's duration and name, and evaluates no pose.
 
 - **Starting:** every Animator that has not started gets `resetForStart`, before the scripts start and on each
-  tick, and a spawned one before it is sent. `Animator::startIfNeeded` does it once, so an earlier `play` holds.
+  tick. `BindingContext::takeSpawned` does the same for spawned ones, so a spawn message carries their state.
+  `Animator::startIfNeeded` does it once, so an earlier `play` holds.
+- **Copies:** duplicating a running object carries over whether it has started and reported its end.
 - **Pause:** a resume moves every `startTick` by the time paused (`Animator::resume`), so no phase jumps.
 - **Finishing:** a clip that does not loop raises one event per `sequence`, which calls `onAnimationFinished` on
   the object's scripts. A clip that is not registered never finishes and does not count as playing.

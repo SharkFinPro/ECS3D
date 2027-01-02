@@ -499,6 +499,9 @@ void ServerApp::run()
       }
     }
 
+    // What runs outside a step, until the next iteration's steps, is at the latest tick.
+    BindingContext::setTick(m_simulationTick);
+
     // Only stream a delta when the sim actually advanced. The server is headless (no vsync), so without
     // this guard the unbounded loop would flood every client with deltas and stall their drain loops.
     if (ticked)
@@ -863,6 +866,7 @@ void ServerApp::fixedUpdate(const float dt, const uint64_t tick) const
   m_terrainBinder->bind(*m_terrainStore, *m_sceneManager);
 
   BindingContext::beginSoundTick();
+  BindingContext::setTick(tick);
 
   if (!sceneRunning())
   {

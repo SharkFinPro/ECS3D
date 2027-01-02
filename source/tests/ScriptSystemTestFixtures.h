@@ -380,6 +380,7 @@ namespace scriptSystemFixtures {
     {
       BindingContext::setObjectManager(nullptr);
       BindingContext::setStepSeconds(BindingContext::defaultStepSeconds);
+      BindingContext::setTick(0);
     }
 
     [[nodiscard]] ObjectManager& manager() const

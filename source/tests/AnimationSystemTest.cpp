@@ -227,6 +227,42 @@ TEST_F(AnimationSystemTest, AClipThatIsNotRegisteredNeitherPlaysNorFinishes)
   EXPECT_FALSE(m_system.needsClock(100));
 }
 
+TEST_F(AnimationSystemTest, ADuplicateMadeMidClipKeepsItsStateAndFinishesWithItsSource)
+{
+  const auto animator = addAnimator();
+  const auto source = m_object;
+  const auto child = fixtures::addChildObject(m_scene, "Child", source);
+  const auto childAnimator = std::make_shared<Animator>();
+  childAnimator->setClip(m_clip);
+  childAnimator->setLoop(false);
+  child->addComponent(childAnimator);
+  m_scene.objectManager->start();
+  step(10);
+
+  m_scene.objectManager->duplicateObject(source);
+  const auto copy = m_scene.objectManager->getObjects().back();
+
+  const auto copied = copy->getComponent<Animator>(ComponentType::animator);
+  const auto copiedChild = copy->getChildren().at(0)->getComponent<Animator>(ComponentType::animator);
+  EXPECT_EQ(copied->getState(), animator->getState());
+  EXPECT_EQ(copiedChild->getState(), childAnimator->getState());
+  EXPECT_TRUE(step(11).empty());
+  EXPECT_EQ(finishTicks(11, 200), std::vector<uint64_t>(4, 10 + clipTicks));
+}
+
+TEST_F(AnimationSystemTest, ADuplicateOfAFinishedOneShotDoesNotFinishAgain)
+{
+  addAnimator();
+  const auto source = m_object;
+  m_scene.objectManager->start();
+  step(10);
+  ASSERT_EQ(finishTicks(10, 100), std::vector<uint64_t>{ 10 + clipTicks });
+
+  m_scene.objectManager->duplicateObject(source);
+
+  EXPECT_EQ(finishTicks(100, 300), std::vector<uint64_t>{});
+}
+
 TEST_F(AnimationSystemTest, SpawnedSubtreesStartAndStartedOnesAreLeftAlone)
 {
   const auto root = addAnimator();
@@ -237,7 +273,7 @@ TEST_F(AnimationSystemTest, SpawnedSubtreesStartAndStartedOnesAreLeftAlone)
   child->addComponent(childAnimator);
   EXPECT_TRUE(root->startIfNeeded(3));
 
-  AnimationSystem::startSpawned({ rootObject }, 8);
+  startAnimators({ rootObject }, 8);
 
   EXPECT_EQ(root->getState().startTick, 3u);
   EXPECT_EQ(childAnimator->getState().clip, m_clip);
