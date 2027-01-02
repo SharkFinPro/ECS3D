@@ -2,6 +2,7 @@
 #define ANIMATIONPOSE_H
 
 #include "AnimationTimeline.h"
+#include "AnimationTransition.h"
 #include <TransformInterpolator.h>
 #include <animation/PoseMath.h>
 #include <assets/AnimationAssets.h>
@@ -74,30 +75,53 @@ private:
     bool operator==(const ModelBone&) const = default;
   };
 
-  // What the skeleton's pose is made from.
-  struct Source {
-    std::shared_ptr<const SkeletonAsset> skeleton;
+  // A clip at a phase.
+  struct Playing {
     std::shared_ptr<const BoundClip> clip;   // null: the rest pose
     float phase = 0.0f;
     bool loop = false;
 
+    bool operator==(const Playing&) const = default;
+  };
+
+  // What the skeleton's pose is made from.
+  struct Source {
+    std::shared_ptr<const SkeletonAsset> skeleton;
+    Playing to;
+    // While weight is below 1, what fades out: a clip that plays on, or else the kept pose of this number.
+    std::optional<Playing> from;
+    uint64_t kept = 0;
+    float weight = 1.0f;
+
     bool operator==(const Source&) const = default;
   };
 
-  void follow(const AnimationFrame& frame, Animator& animator);
-  [[nodiscard]] Source playingSource(const AssetRegistry& assets, ClipBindings& bindings,
+  void follow(const AnimationFrame& frame, Animator& animator, const AssetRegistry& assets, ClipBindings& bindings,
+              const std::shared_ptr<const SkeletonAsset>& skeleton);
+  void takeOver(const AnimationState& state, bool resumed, float tickSeconds, const AssetRegistry& assets,
+                ClipBindings& bindings, const std::shared_ptr<const SkeletonAsset>& skeleton);
+  [[nodiscard]] Source playingSource(const ShownTick& tick, const AssetRegistry& assets, ClipBindings& bindings,
                                      const std::shared_ptr<const SkeletonAsset>& skeleton) const;
+  [[nodiscard]] Playing playing(const PlayedState& played, const ShownTick& tick, const AssetRegistry& assets,
+                                ClipBindings& bindings,
+                                const std::shared_ptr<const SkeletonAsset>& skeleton) const;
   // True when these are not the bones the pose was built for.
   [[nodiscard]] bool takeModelBones(const RigSkeleton& skeleton, std::span<const vke::RigBone> bones);
+  static void samplePlaying(const Playing& playing, const SkeletonAsset* skeleton, Pose& out);
   void sample(const Source& source);
+  void fade(const Source& source);
   void resolve(const Source& source);
   void accept(bool otherBones);
 
   AnimationTimeline m_timeline;
+  AnimationTransition m_transition;
   std::optional<ShownTick> m_held;
   std::optional<Source> m_source;
   std::vector<ModelBone> m_bones;
   Pose m_local;
+  Pose m_from;   // the kept pose, or else room to sample the clip that fades out
+  std::shared_ptr<const SkeletonAsset> m_fromSkeleton;   // of the kept pose
+  uint64_t m_kept = 0;                                   // raised for every kept pose
   std::vector<BoneTransform> m_model;
   std::vector<vke::BoneTransform> m_next;
   std::vector<vke::BoneTransform> m_pose;

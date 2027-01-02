@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <vector>
 
 namespace {
   // Told apart by their sequence.
@@ -19,6 +20,15 @@ namespace {
   int shownSequence(const AnimationTimeline& timeline)
   {
     return timeline.shown() ? timeline.shown()->sequence : -1;
+  }
+
+  // The resumed flag of every state that takes over by the tick.
+  std::vector<bool> resumedBy(AnimationTimeline& timeline, const double tick)
+  {
+    std::vector<bool> resumed;
+    timeline.advance(tick, [&resumed](const AnimationState&, const bool flag) { resumed.push_back(flag); });
+
+    return resumed;
   }
 }
 
@@ -175,4 +185,32 @@ TEST(AnimationTimeline, ClearForgetsTheShownAndTheQueued)
   timeline.receive(stateAt(50, 3));
   timeline.advance(1000.0);
   EXPECT_EQ(shownSequence(timeline), 3);
+}
+
+TEST(AnimationTimeline, OnlyAStateMovedPastAJumpOfTheTicksIsResumed)
+{
+  AnimationTimeline paused;
+  paused.receive(stateAt(99, 1));
+  paused.advance(95.0);
+  paused.receive(stateAt(999, 1));
+  EXPECT_EQ(resumedBy(paused, 994.0), std::vector<bool>{ true });
+
+  // The same state again, as a script sends it: the ticks just go on.
+  AnimationTimeline repeated;
+  repeated.receive(stateAt(10, 1));
+  repeated.advance(14.0);
+  repeated.receive(stateAt(16, 1));
+  EXPECT_EQ(resumedBy(repeated, 15.0), std::vector<bool>{});
+  EXPECT_EQ(resumedBy(repeated, 16.0), std::vector<bool>{ false });
+
+  AnimationTimeline other;
+  other.receive(stateAt(10, 1));
+  other.advance(11.0);
+  other.receive(stateAt(500, 2));
+  EXPECT_EQ(resumedBy(other, 600.0), std::vector<bool>{ false });
+
+  AnimationTimeline noTick;
+  noTick.receive(stateAt(10, 1));
+  noTick.receive(stateAt(16, 1));
+  EXPECT_EQ(resumedBy(noTick, 12.0), std::vector<bool>{ true });
 }

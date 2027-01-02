@@ -56,6 +56,13 @@ namespace {
              .tracks = { { .bone = "spine", .translations = { { 2.0f, 0.0f, 0.0f }, { end, 0.0f, 0.0f } } } } };
   }
 
+  // The spine goes from x = 6 to x = 10 over one second.
+  AnimationClip runClip()
+  {
+    return { .name = "run", .duration = 1.0f, .sampleRate = 1.0f,
+             .tracks = { { .bone = "spine", .translations = { { 6.0f, 0.0f, 0.0f }, { 10.0f, 0.0f, 0.0f } } } } };
+  }
+
   // The spine ends up past what a float holds.
   AnimationClip hugeClip()
   {
@@ -73,6 +80,7 @@ namespace {
     RigSkeleton rig;
     RigPlayback playback;
     uuids::uuid walk;
+    uuids::uuid run;
     uuids::uuid huge;
 
     Stage()
@@ -80,6 +88,7 @@ namespace {
       const auto skeletonRecord = makeSkeletonRecord(model, testSkeleton());
       registry.registerAsset(skeletonRecord);
       walk = add(walkClip());
+      run = add(runClip());
       huge = add(hugeClip());
       rig = matchRigSkeleton(registry.skeleton(skeletonRecord.uuid), bones);
     }
@@ -112,6 +121,29 @@ namespace {
     {
       server.play(clip, 0.0f, phase, tick);
       deliver();
+    }
+
+    void fadeTo(const uuids::uuid& clip, const float blend, const std::uint64_t tick, const float phase = 0.0f)
+    {
+      server.play(clip, blend, phase, tick);
+      deliver();
+    }
+
+    void setPhase(const float phase, const float seconds, const std::uint64_t tick)
+    {
+      server.setPhase(phase, seconds, tick);
+      deliver();
+    }
+
+    void setSpeed(const float speed, const std::uint64_t tick)
+    {
+      server.setSpeed(speed, tick, tickSeconds, 1.0f);
+      deliver();
+    }
+
+    [[nodiscard]] float spineX() const
+    {
+      return position("spine").y;
     }
 
     void update(const AnimationFrame& frame)
@@ -478,4 +510,349 @@ TEST(AnimationPose, RepeatedBoneNamesMatchAsTheImportNamedThem)
   const auto rig = matchRigSkeleton(asset, bones);
 
   EXPECT_EQ(rig.boneOf, (std::vector<int32_t>{ 0, 1, -1 }));
+}
+
+TEST(AnimationPose, ANewClipFadesInOverTheOneThatPlaysOn)
+{
+  Stage stage;
+  stage.play(stage.walk, 0);
+  stage.at(5.0);
+  stage.fadeTo(stage.run, 1.0f, 12);
+
+  // Walk at x = 2 + 2 * phase, run at 6 + 4 * phase, and the weight eased.
+  stage.at(12.0);
+  expectSpine(stage, 2.4f);
+  stage.at(14.5);
+  expectSpine(stage, 2.9f + 0.15625f * (7.0f - 2.9f));
+  stage.at(17.0);
+  expectSpine(stage, (3.4f + 8.0f) / 2.0f);
+  stage.at(23.0);
+  expectSpine(stage, 6.4f);
+}
+
+TEST(AnimationPose, AChangeMidFadeStartsFromTheShownPose)
+{
+  Stage stage;
+  stage.play(stage.walk, 0);
+  stage.at(5.0);
+  stage.fadeTo(stage.run, 1.0f, 12);
+  stage.at(15.0);
+
+  stage.fadeTo(stage.walk, 1.0f, 17);
+  stage.at(16.999);
+  EXPECT_NEAR(stage.spineX(), 5.7f, 1e-2f);
+  stage.at(17.0);
+  expectSpine(stage, 5.7f);
+  stage.at(17.001);
+  EXPECT_NEAR(stage.spineX(), 5.7f, 1e-2f);
+
+  stage.at(22.0);
+  expectSpine(stage, (5.7f + 3.0f) / 2.0f);
+
+  stage.fadeTo(stage.run, 1.0f, 22);
+  stage.at(22.0);
+  expectSpine(stage, 4.35f);
+  stage.at(27.0);
+  expectSpine(stage, (4.35f + 8.0f) / 2.0f);
+}
+
+TEST(AnimationPose, ChangesOfSpeedLeaveTheFadeAsItWas)
+{
+  Stage stage;
+  stage.play(stage.walk, 0);
+  stage.at(5.0);
+  stage.fadeTo(stage.run, 0.2f, 12);
+  stage.at(12.0);
+
+  for (std::uint64_t tick = 13; tick <= 32; ++tick)
+  {
+    stage.setSpeed(1.0f, tick);
+    stage.at(static_cast<double>(tick));
+
+    const float phase = static_cast<float>((tick - 12) % 10) * 0.1f;
+    const float run = 6.0f + 4.0f * phase;
+    EXPECT_NEAR(stage.spineX(), tick == 13 ? (2.6f + run) / 2.0f : run, 1e-3f) << tick;
+  }
+}
+
+TEST(AnimationPose, APhaseGlidesTheShorterWayRound)
+{
+  Stage stage;
+  stage.setSpeed(0.0f, 0);
+  stage.play(stage.walk, 0, 0.9f);
+  stage.at(5.0);
+  stage.setPhase(0.1f, 1.0f, 10);
+
+  stage.at(10.0);
+  expectSpine(stage, 3.8f);
+  stage.at(15.0);
+  expectSpine(stage, 2.0f);
+  stage.at(20.0);
+  expectSpine(stage, 2.2f);
+  stage.at(30.0);
+  expectSpine(stage, 2.2f);
+}
+
+TEST(AnimationPose, AGlideAlsoWorksAtSpeed)
+{
+  Stage stage;
+  stage.play(stage.walk, 0);
+  stage.at(5.0);
+  stage.setPhase(0.5f, 1.0f, 12);
+
+  stage.at(12.0);
+  expectSpine(stage, 2.4f);
+  stage.at(17.0);
+  expectSpine(stage, 3.7f);
+  stage.at(22.0);
+  expectSpine(stage, 3.0f);
+}
+
+TEST(AnimationPose, ANewGlideStartsFromThePhaseShown)
+{
+  Stage stage;
+  stage.setSpeed(0.0f, 0);
+  stage.play(stage.walk, 0);
+  stage.at(5.0);
+  stage.setPhase(0.4f, 1.0f, 10);
+  stage.at(15.0);
+  expectSpine(stage, 2.4f);
+
+  stage.setPhase(0.1f, 1.0f, 15);
+  stage.at(15.0);
+  expectSpine(stage, 2.4f);
+  stage.at(20.0);
+  expectSpine(stage, 2.3f);
+  stage.at(25.0);
+  expectSpine(stage, 2.2f);
+}
+
+TEST(AnimationPose, AGlideDuringAFadeDoesBoth)
+{
+  Stage stage;
+  stage.setSpeed(0.0f, 0);
+  stage.play(stage.walk, 0);
+  stage.at(5.0);
+  stage.fadeTo(stage.run, 1.0f, 10);
+  stage.setPhase(0.4f, 1.0f, 12);
+
+  stage.at(15.0);
+  expectSpine(stage, (2.0f + 6.48f) / 2.0f);
+  stage.at(22.0);
+  expectSpine(stage, 7.6f);
+}
+
+TEST(AnimationPose, AChangeOfSpeedKeepsTheGlideAndZeroSecondsCut)
+{
+  Stage stage;
+  stage.setSpeed(0.0f, 0);
+  stage.play(stage.walk, 0);
+  stage.at(5.0);
+  stage.setPhase(0.4f, 1.0f, 10);
+  stage.at(15.0);
+  expectSpine(stage, 2.4f);
+
+  stage.setSpeed(1.0f, 15);
+  stage.at(15.0);
+  expectSpine(stage, 2.4f);
+  stage.at(17.0);
+  expectSpine(stage, 2.96f);
+
+  stage.setPhase(0.7f, 0.0f, 17);
+  stage.at(17.0);
+  expectSpine(stage, 3.4f);
+
+  stage.fadeTo(stage.run, 0.0f, 18);
+  stage.at(18.0);
+  expectSpine(stage, 6.0f);
+}
+
+TEST(AnimationPose, ARepeatedPhaseGlidesEachTime)
+{
+  Stage stage;
+  stage.play(stage.walk, 0);
+  stage.at(5.0);
+  stage.setPhase(0.5f, 0.5f, 12);
+  stage.at(12.0);
+  stage.at(14.0);
+
+  stage.setPhase(0.5f, 0.5f, 16);
+  stage.at(15.0);
+  stage.at(16.0);
+  expectSpine(stage, 3.68f);
+  stage.at(18.5);
+  expectSpine(stage, 3.84f);
+  stage.at(21.0);
+  expectSpine(stage, 2.0f);
+}
+
+TEST(AnimationPose, AFadeAndAGlideGoOnAfterAPause)
+{
+  const auto start = [](Stage& stage) {
+    static_cast<void>(stage.server.startIfNeeded(0));
+    stage.play(stage.walk, 0);
+    stage.at(5.0);
+    stage.fadeTo(stage.run, 1.0f, 12);
+    stage.setPhase(0.5f, 1.0f, 14);
+    stage.at(16.0);
+  };
+
+  Stage straight;
+  start(straight);
+  Stage paused;
+  start(paused);
+
+  paused.paused();
+  static_cast<void>(paused.server.resume(17, 1000));
+  paused.deliver();
+  paused.at(16.0);
+  expectSpine(paused, straight.spineX());
+
+  for (const double tick : { 16.0, 16.5, 19.0, 23.0, 26.0 })
+  {
+    SCOPED_TRACE(tick);
+    straight.at(tick);
+    paused.at(tick + 983.0);
+    expectSpine(paused, straight.spineX());
+  }
+}
+
+TEST(AnimationPose, AFinishedFadeStaysFinishedAfterAPause)
+{
+  Stage stage;
+  static_cast<void>(stage.server.startIfNeeded(0));
+  stage.play(stage.walk, 0);
+  stage.at(5.0);
+  stage.fadeTo(stage.run, 1.0f, 12);
+  stage.at(25.0);
+
+  static_cast<void>(stage.server.resume(27, 1000));
+  stage.deliver();
+  // Drawn behind the server, so on a tick that the fade would still have covered.
+  stage.at(990.0);
+  expectSpine(stage, 8.0f);
+}
+
+TEST(AnimationPose, StopFadesToRestAndAPlayFromRestFadesIn)
+{
+  Stage stage;
+  stage.setSpeed(0.0f, 0);
+  stage.play(stage.walk, 0, 0.5f);
+  stage.at(5.0);
+
+  stage.server.stop(1.0f, 10);
+  stage.deliver();
+  stage.at(15.0);
+  expectSpine(stage, 2.5f);
+  stage.at(20.0);
+  expectSpine(stage, 2.0f);
+
+  stage.fadeTo(stage.walk, 1.0f, 30, 0.5f);
+  stage.at(35.0);
+  expectSpine(stage, 2.5f);
+  stage.at(40.0);
+  expectSpine(stage, 3.0f);
+}
+
+TEST(AnimationPose, AViewThatFirstSeesAFadeShowsTheNewClip)
+{
+  Stage stage;
+  stage.play(stage.walk, 0);
+  stage.fadeTo(stage.run, 1.0f, 10);
+
+  stage.at(15.0);
+  expectSpine(stage, 8.0f);
+}
+
+TEST(AnimationPose, FadesAndGlidesDoNotDependOnTheFrameRate)
+{
+  std::vector<float> expected;
+
+  for (const double step : { 1.0, 0.3, 2.5 })
+  {
+    SCOPED_TRACE(step);
+    Stage stage;
+    stage.play(stage.walk, 0);
+    stage.at(5.0);
+    stage.fadeTo(stage.run, 1.0f, 12);
+    stage.fadeTo(stage.walk, 1.0f, 17);
+    stage.setPhase(0.5f, 0.8f, 20);
+
+    std::vector<float> shown;
+    double tick = 5.0;
+    for (const double common : { 18.0, 21.0, 24.0, 30.0 })
+    {
+      while (tick + step < common)
+      {
+        tick += step;
+        stage.at(tick);
+      }
+
+      tick = common;
+      stage.at(tick);
+      shown.push_back(stage.spineX());
+    }
+
+    if (expected.empty())
+    {
+      expected = shown;
+    }
+
+    for (std::size_t i = 0; i < shown.size(); ++i)
+    {
+      EXPECT_NEAR(shown[i], expected[i], 1e-4f) << i;
+    }
+  }
+}
+
+TEST(AnimationPose, AFadeLastsThroughAModelSwapAndAPausedViewButNotAStop)
+{
+  Stage stage;
+  stage.setSpeed(0.0f, 0);
+  stage.play(stage.walk, 0, 0.5f);
+  stage.at(5.0);
+  stage.fadeTo(stage.run, 1.0f, 10, 0.5f);
+  stage.at(15.0);
+  expectSpine(stage, 5.5f);
+  const auto* data = stage.playback.pose().data();
+
+  stage.paused();
+  expectSpine(stage, 5.5f);
+
+  // From here what fades out is a kept pose.
+  stage.fadeTo(stage.walk, 1.0f, 15, 0.5f);
+  stage.at(20.0);
+  expectSpine(stage, 4.25f);
+  EXPECT_EQ(stage.playback.pose().data(), data);
+
+  stage.useModel({ rigBone("hips", -1, { 1.0f, 0.0f, 0.0f }, quarterTurn), rigBone("arm", 0, { 0.0f, 3.0f, 0.0f }),
+                   rigBone("spine", 0, { 2.0f, 0.0f, 0.0f }) });
+  stage.at(20.0);
+  expectSpine(stage, 4.25f);
+
+  stage.update({ .stopped = true });
+  expectSpine(stage, 2.0f);
+  stage.at(21.0);
+  expectSpine(stage, 3.0f);
+}
+
+TEST(AnimationPose, AKeptPoseIsNotUsedOnAnotherSkeleton)
+{
+  Stage stage;
+  const auto other = makeSkeletonRecord(uuids::uuid::from_string("11234567-89ab-4def-8123-456789abcdef").value(),
+                                        testSkeleton());
+  stage.registry.registerAsset(other);
+
+  stage.setSpeed(0.0f, 0);
+  stage.play(stage.walk, 0, 0.5f);
+  stage.at(5.0);
+  stage.fadeTo(stage.run, 1.0f, 10, 0.5f);
+  stage.at(12.0);
+  stage.fadeTo(stage.walk, 1.0f, 15, 0.5f);
+  stage.at(18.0);
+  EXPECT_GT(stage.spineX(), 3.5f);
+
+  stage.rig = matchRigSkeleton(stage.registry.skeleton(other.uuid), stage.bones);
+  stage.at(18.0);
+  expectSpine(stage, 3.0f);
 }

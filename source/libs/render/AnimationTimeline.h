@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <optional>
+#include <utility>
 #include <vector>
 
 // Which state of an object shows. Transforms are drawn a little in the past, so a state waits for its tick.
@@ -27,7 +28,7 @@ public:
       return;
     }
 
-    const Queued next{ state, showsFrom(state) };
+    const Queued next{ state, showsFrom(state), movedBy(state) };
 
     std::erase_if(m_queued, [&state](const Queued& queued) {
       const bool moved = queued.showsFrom < static_cast<double>(queued.state.startTick);
@@ -45,18 +46,28 @@ public:
   // Lets every state that shows by the tick take over, in order.
   void advance(const double tick)
   {
-    m_tick = tick;
+    advance(tick, [](const AnimationState&, bool) {});
+  }
 
+  // Also hands each of them to visit(state, resumed). resumed: it is the state before it, moved past a pause that the
+  // ticks have now jumped over. A state that a script merely repeated is reached by ticks that go on.
+  template <typename Visit>
+  void advance(const double tick, Visit&& visit)
+  {
     const auto waiting = std::ranges::find_if(m_queued, [tick](const Queued& queued) {
       return queued.showsFrom > tick;
     });
 
     for (auto it = m_queued.begin(); it != waiting; ++it)
     {
+      const bool resumed = it->movedBy > 0.0 && (!m_tick || tick - *m_tick >= it->movedBy / 2.0);
+
       takeOver(it->state);
+      visit(std::as_const(it->state), resumed);
     }
 
     m_queued.erase(m_queued.begin(), waiting);
+    m_tick = tick;
   }
 
   // Null before the first.
@@ -82,23 +93,36 @@ private:
   struct Queued {
     AnimationState state;
     double showsFrom = 0.0;
+    double movedBy = 0.0;   // ticks its start is past the same state's before it, else 0
   };
 
-  // A resume sends the newest state again with its start moved by the time paused. Ticks go on from before the pause
-  // until the first delta after it, then jump by that time, so half of it tells the two apart.
-  [[nodiscard]] double showsFrom(const AnimationState& state) const
+  [[nodiscard]] double movedBy(const AnimationState& state) const
   {
-    const auto start = static_cast<double>(state.startTick);
     const auto& last = *newest();
     auto moved = last;
     moved.startTick = state.startTick;
 
     if (moved != state || state.startTick <= last.startTick)
     {
+      return 0.0;
+    }
+
+    return static_cast<double>(state.startTick - last.startTick);
+  }
+
+  // A resume sends the newest state again with its start moved by the time paused. Ticks go on from before the pause
+  // until the first delta after it, then jump by that time, so half of it tells the two apart.
+  [[nodiscard]] double showsFrom(const AnimationState& state) const
+  {
+    const auto start = static_cast<double>(state.startTick);
+    const double moved = movedBy(state);
+
+    if (moved == 0.0)
+    {
       return start;
     }
 
-    return m_tick ? std::min(start, *m_tick + (start - static_cast<double>(last.startTick)) / 2.0) : 0.0;
+    return m_tick ? std::min(start, *m_tick + moved / 2.0) : 0.0;
   }
 
   void takeOver(const AnimationState& state)
