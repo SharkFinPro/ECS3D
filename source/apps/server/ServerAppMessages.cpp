@@ -534,6 +534,9 @@ void ServerApp::applySceneControl(const net::SceneControlOp op, SceneAsset& scen
     restoreTerrainAfterStop();
   }
 
+  // Nothing later in the same drain is to see the tick of the state left.
+  setScriptTick(m_simulationTick);
+
   // A fresh run or a stop drops contact history so the next tick doesn't fire spurious enter/exit events
   // against stale pairs.
   if (plan.resetCollisions)

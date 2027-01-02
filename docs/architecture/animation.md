@@ -91,9 +91,12 @@ reads only the state and the clip's duration and name, and evaluates no pose.
   `Animator::startIfNeeded` does it once, and [every script call](#scripts) does it first, so an earlier `play`
   holds.
 - **Copies:** duplicating a running object carries over whether it has started and reported its end.
-- **Pause:** a resume moves every `startTick` by the time paused (`Animator::resume`), so no phase jumps.
+- **Pause:** a resume moves every `startTick` by the time paused (`Animator::resume`), so no phase jumps. While
+  paused, the tick scripts' handlers and spawns use is the one the pause began (`ServerApp::setScriptTick`), so
+  what they set or start is as of then.
 - **Finishing:** a clip that does not loop raises one event per `sequence`, which calls `onAnimationFinished` on
-  the object's scripts. A clip that is not registered never finishes and does not count as playing.
+  the object's scripts. An event is dropped when, before its turn, the object goes or its Animator plays or stops
+  (`AnimationSystem::stillFinished`). A clip that is not registered never finishes and does not count as playing.
 - **Clock:** views read the server's tick from state deltas. A running scene's delta is sent even when empty
   while a clip plays or a fade or glide runs, when a state is new, and for half a second after.
 
