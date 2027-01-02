@@ -211,6 +211,52 @@ TEST_F(BackgroundReadsTest, CountsTheCurrentLoadAndStartsOverOnceItIsDone)
   EXPECT_EQ(m_reads.total(), 1u);
 }
 
+TEST_F(BackgroundReadsTest, ATakeMayAskForTheSameUuidAgain)
+{
+  ask(m_first, "a", 1);
+  m_jobs[0]();
+
+  std::vector<std::string> taken;
+  m_reads.takeFinished([] { return false; },
+                       [this, &taken](const uuids::uuid& uuid, const std::string& label, const auto& load) {
+                         static_cast<void>(load());
+                         taken.push_back(label);
+                         ask(uuid, "again", 2);
+                       });
+
+  // The only read was taken, yet the new one goes on with the same load.
+  EXPECT_EQ(taken, std::vector<std::string>{ "a" });
+  EXPECT_TRUE(m_reads.isPending(m_first));
+  EXPECT_EQ(m_reads.ready(), 1u);
+  EXPECT_EQ(m_reads.total(), 2u);
+
+  ASSERT_EQ(m_jobs.size(), 2u);
+  m_jobs[1]();
+
+  EXPECT_EQ(take(), std::vector<std::string>{ "again" });
+  EXPECT_EQ(m_filesRead, (std::vector<int>{ 1, 2 }));
+
+  // Outside a take, an empty queue starts a new load.
+  ask(m_second, "b", 3);
+  EXPECT_EQ(m_reads.total(), 1u);
+}
+
+TEST_F(BackgroundReadsTest, AfterATakeThatThrewAnEmptyQueueStartsANewLoad)
+{
+  ask(m_first, "a", 1);
+  m_jobs[0]();
+
+  EXPECT_THROW(m_reads.takeFinished([] { return false; },
+                                    [](const uuids::uuid&, const std::string&, const auto&) {
+                                      throw std::runtime_error("no room");
+                                    }),
+               std::runtime_error);
+
+  ask(m_second, "b", 2);
+  EXPECT_EQ(m_reads.ready(), 0u);
+  EXPECT_EQ(m_reads.total(), 1u);
+}
+
 TEST_F(BackgroundReadsTest, AUuidAlreadyPendingIsReadOnce)
 {
   ask(m_first, "a", 1);
