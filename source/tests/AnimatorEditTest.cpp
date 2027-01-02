@@ -33,7 +33,17 @@ namespace {
     return { bytes.begin(), bytes.end() };
   }
 
-  // A running server's scene and a view of it, each holding the same object with an Animator.
+  void expectAuthored(const Animator& animator, const uuids::uuid& clip, const float speed, const bool playOnStart,
+                      const bool loop)
+  {
+    EXPECT_EQ(animator.getClip(), clip);
+    EXPECT_EQ(animator.getSpeed(), speed);
+    EXPECT_EQ(animator.getPlayOnStart(), playOnStart);
+    EXPECT_EQ(animator.getLoop(), loop);
+  }
+
+  // A running server's scene and an editor's view of it, each holding the same object with an Animator. The view
+  // is never started, as in the editor, so its history reads the values it was sent.
   struct Sides {
     fixtures::Scene server = fixtures::makeScene();
     fixtures::Scene view = fixtures::makeScene();
@@ -50,7 +60,6 @@ namespace {
       viewObject->addComponent(viewed);
 
       server.objectManager->start();
-      view.objectManager->start();
       animator->play(run, 0.5f, 0.25f, 42);
     }
 
@@ -85,29 +94,35 @@ namespace {
 TEST(AnimatorEdit, AnUndoAndARedoChangeTheAuthoredFieldsAndKeepTheRunningState)
 {
   const Sides sides;
-  const auto before = sides.animator->serialize();
-  sides.animator->setClip(walk);
-  sides.animator->setSpeed(2.0f);
-  const auto after = sides.animator->serialize();
   const auto running = sides.animator->getState();
+
+  const auto before = sides.viewed->serialize();
+  sides.viewed->setClip(walk);
+  sides.viewed->setSpeed(2.0f);
+  sides.viewed->setPlayOnStart(false);
+  sides.viewed->setLoop(false);
+  const auto after = sides.viewed->serialize();
+  ASSERT_NE(before, after);
 
   edits::EditHistory history;
   history.record(edits::EditCommand::componentEdit(sides.object->getUUID(), before, after));
+  sides.deliver(replication::buildComponentEdit(sides.object->getUUID(), sides.viewed));
+  expectAuthored(*sides.animator, walk, 2.0f, false, false);
 
-  const auto undone = history.undo(*sides.server.objectManager);
+  const auto undone = history.undo(*sides.view.objectManager);
   ASSERT_TRUE(undone.ok());
   sides.deliver(*undone.messagePayload);
-  EXPECT_EQ(sides.animator->serialize(), before);
+  expectAuthored(*sides.animator, uuids::uuid{}, 1.0f, true, true);
+  expectAuthored(*sides.viewed, uuids::uuid{}, 1.0f, true, true);
   EXPECT_EQ(sides.animator->getState(), running);
-  EXPECT_EQ(sides.viewed->serialize(), before);
   EXPECT_EQ(sides.viewed->getState(), running);
 
-  const auto redone = history.redo(*sides.server.objectManager);
+  const auto redone = history.redo(*sides.view.objectManager);
   ASSERT_TRUE(redone.ok());
   sides.deliver(*redone.messagePayload);
-  EXPECT_EQ(sides.animator->serialize(), after);
+  expectAuthored(*sides.animator, walk, 2.0f, false, false);
+  expectAuthored(*sides.viewed, walk, 2.0f, false, false);
   EXPECT_EQ(sides.animator->getState(), running);
-  EXPECT_EQ(sides.viewed->serialize(), after);
   EXPECT_EQ(sides.viewed->getState(), running);
 }
 
@@ -136,7 +151,6 @@ TEST(AnimatorEdit, AStaleStateIsDroppedAndAFadeRaisedThisTickStaysProtected)
 TEST(AnimatorEdit, ARefusedEditChangesAndBroadcastsNothing)
 {
   const Sides sides;
-  const auto authored = sides.animator->serialize();
   const auto running = sides.animator->getState();
 
   AnimationState badState;
@@ -149,7 +163,8 @@ TEST(AnimatorEdit, ARefusedEditChangesAndBroadcastsNothing)
     EXPECT_EQ(replication::applyEditorComponentEdit(*sides.server.objectManager, edit, broadcast),
               replication::ComponentEditResult::malformedPayload);
     EXPECT_FALSE(broadcast.has_value());
-    EXPECT_EQ(sides.animator->serialize(), authored);
+    // Each differs from what the payloads carry.
+    expectAuthored(*sides.animator, uuids::uuid{}, 1.0f, true, true);
     EXPECT_EQ(sides.animator->getState(), running);
   }
 }
