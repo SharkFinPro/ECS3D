@@ -10,10 +10,6 @@
 #include <string>
 
 namespace {
-  // Zero or negative mass is no body at all - floored here so every path that can set mass (the setter,
-  // loading a project, unpacking a replicated snapshot) shares one rule instead of each guarding it separately.
-  constexpr float kMinMass = 0.001f;
-
   // False when nothing was stored, so the caller wakes a sleeper only for a change.
   bool storeDamping(ComponentVariable<float>& variable, const float damping)
   {
@@ -203,12 +199,12 @@ void RigidBody::setMass(const float mass)
     return;
   }
 
-  if (std::max(mass, kMinMass) != m_mass.get())
+  if (std::max(mass, minMass) != m_mass.get())
   {
     wake();
   }
 
-  m_mass.set(std::max(mass, kMinMass));
+  m_mass.set(std::max(mass, minMass));
 }
 
 glm::vec3 RigidBody::getCenterOfMass() const

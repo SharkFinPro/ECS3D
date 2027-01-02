@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -180,6 +181,83 @@ TEST_F(AnimationSystemTest, APauseKeepsThePhaseAndDelaysTheFinish)
   EXPECT_NEAR(phaseAt(animator->getState(), 130.0, tickSeconds, 1.0f), phase, 1e-5f);
   EXPECT_TRUE(m_system.resume(*m_scene.objectManager, 130).empty());
   EXPECT_EQ(finishTicks(130, 300), std::vector<uint64_t>{ 10 + clipTicks + 100 });
+}
+
+TEST_F(AnimationSystemTest, WhatIsSetAtThePausesTickKeepsItsPhaseAcrossTheResume)
+{
+  const auto animator = addAnimator(true);
+  const auto spawned = addAnimator(true);
+  step(10);
+  EXPECT_FALSE(m_system.pausedAt());
+  m_system.pause(30);
+  ASSERT_EQ(m_system.pausedAt(), std::optional<uint64_t>(30));
+  const float phase = phaseAt(animator->getState(), 30.0, tickSeconds, 1.0f);
+
+  // As a handler and a spawn made during the pause do.
+  animator->setSpeed(2.0f, *m_system.pausedAt(), tickSeconds, 1.0f);
+  spawned->play(m_clip, 0.0f, 0.25f, *m_system.pausedAt());
+  static_cast<void>(m_system.resume(*m_scene.objectManager, 130));
+
+  EXPECT_FALSE(m_system.pausedAt());
+  EXPECT_NEAR(phaseAt(animator->getState(), 130.0, tickSeconds, 1.0f), phase, 1e-5f);
+  EXPECT_EQ(spawned->getState().startTick, 130u);
+  EXPECT_EQ(spawned->getState().startPhase, 0.25f);
+}
+
+TEST_F(AnimationSystemTest, AnObjectSpawnedAtThePausesTickStartsWhereTheResumeIs)
+{
+  step(10);
+  m_system.pause(30);
+
+  // As BindingContext::takeSpawned does with the tick scripts have while paused.
+  const auto spawned = addAnimator(true);
+  startAnimators({ m_object }, *m_system.pausedAt());
+  static_cast<void>(m_system.resume(*m_scene.objectManager, 130));
+
+  EXPECT_EQ(spawned->getState().startTick, 130u);
+  EXPECT_EQ(spawned->getState().startPhase, 0.0f);
+}
+
+TEST_F(AnimationSystemTest, AFinishedEventGoesStaleOnceItsAnimatorPlaysStopsOrGoes)
+{
+  const auto played = addAnimator();
+  const auto stopped = addAnimator();
+  const auto adjusted = addAnimator();
+  const auto removed = addAnimator();
+  const auto removedObject = m_object;
+  addAnimator();
+  const auto destroyed = m_object;
+  step(10);
+  step(10 + clipTicks);
+
+  const auto finished = m_system.finished();
+  ASSERT_EQ(finished.size(), 5u);
+  const auto holds = [this](const FinishedAnimation& event) {
+    return AnimationSystem::stillFinished(*m_scene.objectManager, event);
+  };
+  for (const auto& event : finished)
+  {
+    EXPECT_TRUE(holds(event));
+  }
+
+  played->play(m_clip, 0.0f, 0.0f, 10 + clipTicks);
+  stopped->stop(0.0f, 10 + clipTicks);
+  adjusted->setSpeed(2.0f, 10 + clipTicks, tickSeconds, 1.0f);
+  removedObject->removeComponent(removed);
+  m_scene.objectManager->removeObject(destroyed);
+
+  EXPECT_FALSE(holds(finished[0]));
+  EXPECT_FALSE(holds(finished[1]));
+  EXPECT_TRUE(holds(finished[2]));
+  EXPECT_FALSE(holds(finished[3]));
+  EXPECT_FALSE(holds(finished[4]));
+
+  // A new one in the removed one's place has its sequence, 0.
+  removedObject->addComponent(std::make_shared<Animator>());
+  EXPECT_FALSE(holds(finished[3]));
+
+  m_scene.objectManager->deleteObjectsMarkedForDeletion();
+  EXPECT_FALSE(holds(finished[4]));
 }
 
 TEST_F(AnimationSystemTest, TheClockIsNeededWhilePlayingAndForATailAfter)

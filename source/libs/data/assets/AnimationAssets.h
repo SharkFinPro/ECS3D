@@ -57,6 +57,10 @@ void markSeparateClip(AssetRecord& record);
 // Sorted by clip name.
 [[nodiscard]] std::vector<uuids::uuid> clipsForSkeleton(const AssetRegistry& registry, const uuids::uuid& skeleton);
 
+// The skeleton's clip of this name. There is at most one, since a clip's uuid is derived from its name.
+[[nodiscard]] std::optional<uuids::uuid> clipNamed(const AssetRegistry& registry, const uuids::uuid& skeleton,
+                                                   std::string_view name);
+
 // What is removed along with an asset, before it and in this order: a skeleton's clips, and each skeleton of a model
 // that no other model uses, after its clips.
 [[nodiscard]] std::vector<uuids::uuid> assetsRemovedWith(const AssetRegistry& registry, const uuids::uuid& asset);

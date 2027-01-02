@@ -72,7 +72,7 @@ AnimationSystem::Changed AnimationSystem::fixedUpdate(const ObjectManager& objec
     const auto clip = assetRegistry.animationClip(state.clip);
     if (clip && animator->takeFinished(tick, tickSeconds, clip->clip.duration))
     {
-      m_finished.push_back({ uuid, clip->clip.name });
+      m_finished.push_back({ uuid, clip->clip.name, state.sequence, animator });
     }
 
     noteBlend(state, tick, tickSeconds);
@@ -83,6 +83,19 @@ AnimationSystem::Changed AnimationSystem::fixedUpdate(const ObjectManager& objec
   });
 
   return started;
+}
+
+bool AnimationSystem::stillFinished(const ObjectManager& objectManager, const FinishedAnimation& finished)
+{
+  const auto object = objectManager.getObjectByUUID(finished.object);
+  if (!object || objectManager.isMarkedForDeletion(object))
+  {
+    return false;
+  }
+
+  const auto animator = object->getComponent<Animator>(ComponentType::animator);
+
+  return animator && animator == finished.animator.lock() && animator->getState().sequence == finished.sequence;
 }
 
 bool AnimationSystem::needsClock(const uint64_t tick) const

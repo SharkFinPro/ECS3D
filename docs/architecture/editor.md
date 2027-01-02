@@ -259,6 +259,14 @@ after a change (model, reload, camera, size, lighting detail, ray tracing, level
 changing its levels, and none while idle; the renderer itself renders a view whose size or sample count changed. The model
 and its light are submitted every frame the image is placed, so a frame the renderer adds is complete.
 
+A selected animation clip uses the same view. `ModelPreview::show` then takes a `ClipPreview` and draws the model's
+rig (`GpuAssetCache::createPreviewRig`), posed through its own `RigPlayback` with a stopped `AnimationFrame`, on the
+model `animationAssetDetails::previewModel` picks. `AnimationAssetInspector` keeps the time in a `ClipPreviewClock`,
+which only tells time, so previewing makes no edit; a paused preview requests no frames. A clip selected again starts
+paused at 0 with loop on (`SelectedClipClock`), while hiding the Inspector keeps the time. Where the rig or the view
+cannot be made, a line replaces the controls, and no view stays open. Skeletons and clips are otherwise read-only there
+apart from the name, and both can be deleted there.
+
 A preview shows one thing alone, through view masks. `EditorApp::syncPreviewViews` passes every live preview's mask to
 `RenderSystem::setSceneViewMask`, which every scene submission and scene light takes (with no preview the mask stays
 all views, so hidden objects shadow as before). The views draw no grid. The model has its own directional light
@@ -280,8 +288,11 @@ Clear button resets it to none), Play On Start, Speed and Destroy When Finished.
 runtime state whose authored value must follow Play On Start (an edit while stopped would make the object start paused,
 contrary to the file), and serialize-based undo records and multi-select deltas do not see it.
 
-The Animator section (`components/AnimatorEditor.cpp`) is only a header and a line saying that its fields cannot be
-edited yet.
+The Animator section (`components/AnimatorEditor.cpp`) edits the authored fields only: a Clip asset slot with a
+Choose... list and Clear, Play On Start, Loop and Speed. The section assigns a clip only if it is of the
+skeleton of the edited model, which the headless `AnimatorClipChoices.h` works out: for a multi-selection, every
+selected object with an Animator needs a model with that same skeleton. Otherwise a warning says why, Choose... is
+disabled and the slot refuses a drop (`AssetSlotStyle::accepts`), while Clear still works.
 
 The Audio Source section (`components/AudioSourceEditor.cpp`) has a Clip asset slot (drop a sound; Clear resets it to
 none), a Group combo, Play On Start, a read-only Playing box as on the emitter, Loop, Volume, Pitch, Spatial, and Min

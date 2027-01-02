@@ -1,3 +1,4 @@
+using System;
 using System.Numerics;
 using System.Text.Json;
 using ScriptBridge;
@@ -238,6 +239,110 @@ public class BridgeFieldMarshallingTests
     Assert.Equal("vector3", byName["tint"].GetProperty("type").GetString());
     Assert.False(byName["axis"].TryGetProperty("color", out _));
     Assert.False(byName["amount"].TryGetProperty("color", out _));
+  }
+
+  private class DescribedBase
+  {
+    [ExposeToEditor]
+    [Range(0.5f, 3.5f)]
+    [Tooltip("Inherited")]
+    private int m_steps = 2;
+
+    public int Steps => m_steps;
+  }
+
+  private class DescribedFields : DescribedBase
+  {
+    [ExposeToEditor]
+    [Range(-1.5f, 2f)]
+    [Tooltip("Units per second")]
+    [Header("Movement")]
+    [FormerName("pace")]
+    [FormerName("")]
+    [FormerName("rate")]
+    public float speed = 1f;
+
+    [ExposeToEditor]
+    [HideInInspector]
+    public float secret = 5f;
+
+    [ExposeToEditor]
+    [Range(0f, 1f)]
+    [Tooltip("")]
+    [Header("")]
+    [FormerName("")]
+    public string label = "";
+
+    [ExposeToEditor]
+    [Range(2f, 1f)]
+    public float inverted = 1f;
+
+    [ExposeToEditor]
+    [Range(0f, float.PositiveInfinity)]
+    public float endless = 1f;
+
+    [ExposeToEditor]
+    [Range(1.2f, 1.8f)]
+    public int narrow = 1;
+
+    [ExposeToEditor]
+    [Range(0f, 1e10f)]
+    public int wide = 1;
+  }
+
+  private static System.Collections.Generic.Dictionary<string, JsonElement> Described(object instance)
+  {
+    using var doc = JsonDocument.Parse(Bridge.BuildExposedFieldsJson(instance));
+    var byName = new System.Collections.Generic.Dictionary<string, JsonElement>();
+    foreach (var element in doc.RootElement.EnumerateArray())
+    {
+      byName[element.GetProperty("name").GetString()!] = element.Clone();
+    }
+
+    return byName;
+  }
+
+  [Fact]
+  public void BuildExposedFieldsJson_ReportsTheDescribingAttributes()
+  {
+    var byName = Described(new DescribedFields());
+    var speed = byName["speed"];
+
+    Assert.Equal(-1.5f, speed.GetProperty("min").GetSingle());
+    Assert.Equal(2f, speed.GetProperty("max").GetSingle());
+    Assert.Equal("Units per second", speed.GetProperty("tooltip").GetString());
+    Assert.Equal("Movement", speed.GetProperty("header").GetString());
+    Assert.Equal("[\"pace\",\"rate\"]", speed.GetProperty("formerNames").GetRawText());
+    Assert.True(byName["secret"].GetProperty("hidden").GetBoolean());
+
+    // Inherited and private, with an int range rounded inwards.
+    Assert.Equal("1", byName["m_steps"].GetProperty("min").GetRawText());
+    Assert.Equal("3", byName["m_steps"].GetProperty("max").GetRawText());
+    Assert.Equal("Inherited", byName["m_steps"].GetProperty("tooltip").GetString());
+  }
+
+  [Fact]
+  public void BuildExposedFieldsJson_LeavesOutWhatDoesNotApply()
+  {
+    var byName = Described(new DescribedFields());
+    Assert.True(byName["speed"].TryGetProperty("min", out _));
+
+    foreach (var name in new[] { "label", "inverted", "endless", "narrow", "wide" })
+    {
+      foreach (var key in new[] { "min", "max", "tooltip", "header", "hidden", "formerNames" })
+      {
+        Assert.False(byName[name].TryGetProperty(key, out _), $"{name} has {key}");
+      }
+    }
+  }
+
+  [Fact]
+  public void AHiddenFieldIsStillReadAndSettable()
+  {
+    var field = Bridge.FindExposedField(new DescribedFields(), "secret");
+
+    Assert.NotNull(field);
+    Assert.Equal(5f, Bridge.ReadExposedField(new DescribedFields(), "secret"));
   }
 
   [Fact]

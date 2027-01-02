@@ -258,6 +258,9 @@ shows its shape; a .glb or .gltf model over 64 MiB
 - Importing a `.glb` or `.gltf` with animations or a skin also adds its skeleton and animation clips, and one undo
   removes them all. The model appears once the file has been read. Importing it again updates them. Give the
   object an Animator with a clip to play it while the scene runs.
+- An Animator takes a clip into its Clip slot, dropped from the Assets panel or picked with Choose..., and sets Play On
+  Start, Loop and Speed (a negative speed plays backward). The section takes only clips of the object's model's
+  skeleton. With several objects selected, their models must share that skeleton.
 - If its bones match a skeleton the project already has, the editor asks whether to share it. Models that share a
   skeleton share its clips. Importing such a model again adds only the clips the skeleton lacks; it changes and
   removes none.
@@ -291,6 +294,9 @@ shows its shape; a .glb or .gltf model over 64 MiB
   skeleton deletes its clips. The confirmation says so, and one Edit > Undo restores them all.
 - A selected model is shown live in the Inspector, on its own and without its textures. Drag with the left mouse
   button to orbit, scroll to zoom and double-click to reset the view.
+- A selected skeleton shows its bone tree. A selected animation clip shows its length, sample rate and how many bones it
+  has keys for, and plays on its model in the Inspector, with Play, Loop and a time slider, without changing anything in
+  the project. Hovering either tile shows its size.
 - An object whose model or texture is missing, for example after its asset was deleted, draws as a magenta and black
   checker. Undoing the delete or picking another asset brings the real one back.
 

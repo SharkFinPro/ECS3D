@@ -764,7 +764,7 @@ void EditorApp::registerEditors()
   registerParticleEmitterEditor(*m_componentEditor, m_assetCache, m_assetRegistry.get());
   registerAudioSourceEditor(*m_componentEditor, m_assetCache, m_assetRegistry.get());
   registerAudioListenerEditor(*m_componentEditor);
-  registerAnimatorEditor(*m_componentEditor);
+  registerAnimatorEditor(*m_componentEditor, m_assetCache, m_assetRegistry.get());
   registerEnvironmentEditor(*m_componentEditor);
   registerPostProcessingEditor(*m_componentEditor);
 }

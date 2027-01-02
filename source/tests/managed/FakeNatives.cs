@@ -73,6 +73,7 @@ internal static unsafe class FakeNatives
     private readonly PlayerControllerBindings _playerController = NativeBindings.PlayerController;
     private readonly PostProcessingBindings _postProcessing = NativeBindings.PostProcessing;
     private readonly ConstantMotionBindings _constantMotion = NativeBindings.ConstantMotion;
+    private readonly AnimatorBindings _animator = NativeBindings.Animator;
     private readonly ScriptTickBindings _scriptTick = NativeBindings.ScriptTick;
 
     internal Scope()
@@ -100,6 +101,7 @@ internal static unsafe class FakeNatives
       NativeBindings.PlayerController = FakePlayerControllerNatives.Make();
       NativeBindings.PostProcessing = FakePostProcessingNatives.Make();
       NativeBindings.ConstantMotion = FakeConstantMotionNatives.Make();
+      NativeBindings.Animator = FakeAnimatorNatives.Make();
       FakeScriptTickNatives.Needs.Clear();
       NativeBindings.ScriptTick = FakeScriptTickNatives.Make();
     }
@@ -122,6 +124,7 @@ internal static unsafe class FakeNatives
       NativeBindings.PlayerController = _playerController;
       NativeBindings.PostProcessing = _postProcessing;
       NativeBindings.ConstantMotion = _constantMotion;
+      NativeBindings.Animator = _animator;
       NativeBindings.ScriptTick = _scriptTick;
 
       foreach (var ptr in Allocated)

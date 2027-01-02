@@ -6,7 +6,8 @@ rigged test models, and update it in the same change when that behavior moves.
 ## What exists
 
 Skeletal animation is so far data and math in `source/libs/data/animation/`, headless, the
-[asset records](#asset-records) that hold skeletons and clips, and the [`Animator`](#animator) component.
+[asset records](#asset-records) that hold skeletons and clips, the [`Animator`](#animator) component and
+[ragdoll definitions](#ragdolls).
 [Importing a model](#importing-a-model) makes those records. A view [draws](#drawing) a model that has a skeleton as a
 rig, posed by what its `Animator` says ([playing a state in a view](#playing-a-state-in-a-view)); any other model is
 one mesh with its node transforms baked into the vertices. The [server](#server) starts the clips.
@@ -14,16 +15,20 @@ one mesh with its node transforms baked into the vertices. The [server](#server)
 | Piece | Home | What it is |
 |-------|------|------------|
 | `Animator` | `../objects/components/Animator.{h,cpp}` | the component that says what an object plays |
-| `AnimationState`, `phaseAt`, `finishedAt`, `glidePhase` | `AnimationPlayback.{h,cpp}` | what an object plays, where in the clip that is, and its wire form |
+| `AnimationState`, `phaseAt`, `finishedAt`, `phaseStep`, `movePhase` | `AnimationPlayback.{h,cpp}` | what an object plays, where in the clip that is, and its wire form |
 | `BoneTransform`, `Pose` | `BoneTransform.h` | a rotation, translation and uniform scale; a pose is one local transform per bone |
 | `Bone`, `Skeleton` | `Skeleton.{h,cpp}` | the named bones, their parents and their rest transforms |
 | `skeletonToJSON`, `clipFromJSON` and their kin | `AnimationCodec.{h,cpp}` | the JSON bodies of a skeleton and a clip |
 | `AnimationClip`, `BoneTrack`, `clipProblem` | `AnimationClip.{h,cpp}` | the samples over time, and the test of whether they can be used |
 | `ClipBinding`, `samplePose`, `blendPoses`, `resolveModelPose` | `PoseMath.{h,cpp}` | sampling, blending and placing bones in model space |
 | `bonesMatch`, `bonesMissing` | `SkeletonMatch.{h,cpp}` | whether two skeletons are the same rig, and what a clip moves that one lacks |
+| `RagdollDefinition`, `ragdollProblem`, `bindRagdoll` | `Ragdoll.{h,cpp}` | a character's [ragdoll](#ragdolls), whether it can be used, and where it sits on a skeleton |
+| `ragdollToJSON`, `ragdollFromJSON` | `RagdollCodec.{h,cpp}` | the JSON body of a ragdoll |
+| `starterRagdoll` | `RagdollStarter.{h,cpp}` | a ragdoll to adjust, made from a skeleton alone |
 | `AnimationSystem` | `../../sim/AnimationSystem.{h,cpp}` | the server's [running](#server) of the Animators |
 | `convertRig`, `rigBoneNames` | `../../render/RigImport.{h,cpp}` | a model file's rig as a skeleton and clips |
 | `AnimationTimeline` | `../../render/AnimationTimeline.h` | which state of an object shows at a tick |
+| `AnimationTransition` | `../../render/AnimationTransition.{h,cpp}` | the cross-fade and glide from one state to the next |
 | `RigPlayback`, `ClipBindings`, `matchRigSkeleton` | `../../render/AnimationPose.{h,cpp}` | the pose a rigged model is drawn in |
 
 ## Playback state
@@ -34,7 +39,7 @@ follows from the state and a tick, so every side computes the same one.
 
 - `sequence` is raised when a clip is played or stopped, so that playing the same clip again is seen.
 - `blendSeconds` is the cross-fade time when `sequence` is new, and otherwise the time to glide to the new phase.
-  `glidePhase` goes the shorter way round a looping clip, forward on a tie.
+  A glide goes the shorter way round a looping clip, forward on a tie (`phaseStep`).
 - A tick before the start tick reads as the start tick. A looping phase is always below 1. **A clip that does not loop
   holds the end it plays toward**: its last pose, or its first with a negative speed (1e-6 short of it counts).
   `finishedAt` asks `phaseAt`, so that the two cannot disagree.
@@ -75,11 +80,23 @@ A view draws transforms a little in the past (`TransformInterpolator::shownTick`
 - **A state waits for its `startTick`** (`AnimationTimeline`). The first one a view sees shows at once, and from
   several that arrived before it, only the newest counts. `Animator::takeArrivedStates` keeps those between two
   frames, so that none is missed. One that a resume moved shows with the first tick after the pause instead.
-- **Paused, or before the first delta, the pose holds.** **Stopped, every rig is at rest.** A nil clip, or one the
-  registry lacks, is the rest pose too. A view that joins while the scene is paused has no tick yet and shows the
-  state at its start until the scene runs again, so until then it can differ from a view that was there before.
-- **A pose is built in four steps, in order:** sample the clip, fade and glide, solve, resolve to model space. The two
-  middle ones pass the pose through so far.
+- **Paused, or before the first delta, the pose holds.** **Stopped, every rig is at rest**, unless the frame carries
+  a `ClipPreview`: then it shows that clip at the given phase, not looped, and no Animator is read or written. A nil
+  clip, or one the registry lacks, is the rest pose too. A view that joins while the scene is paused has no tick yet
+  and shows the state at its start until the scene runs again, so until then it can differ from a view that was there
+  before.
+- **A pose is built in four steps, in order:** sample the clip, fade and glide, solve, resolve to model space.
+  Solving passes the pose through so far; a glide is part of the phase that is sampled.
+- **A new clip cross-fades** over `blendSeconds` (`AnimationTransition`), eased, from the clip before, which plays on.
+  A new clip during a fade starts instead from the pose at its start tick, which is kept and stands still. A kept pose
+  of another skeleton than the one drawn is not used. A nil clip is the rest pose, so `stop` fades to rest.
+- **A new phase in the same clip glides** over `blendSeconds`: the difference from the phase shown shrinks linearly
+  while the state's own phase goes on. With 0 seconds the phase is taken at once, except that the phase the state was
+  already at is a change of speed, which leaves a running glide as it was.
+- **Fades and glides are counted from the new state's `startTick`**, so they do not depend on the frame rate. A state
+  that a resume moved moves what is under way along. `AnimationTimeline` takes a state for one only if it differs from
+  the one before in a later start alone, the view has drawn a pause since the last one, and the ticks jumped: a script
+  can send the same state on every tick.
 - **A model's bones are matched to the skeleton by name** (`rigBoneNames`), since models that share one may order them
   differently. A bone the skeleton lacks keeps its own rest on its parent.
 - A pose that is not finite is not taken, since the renderer throws for one.
@@ -91,15 +108,41 @@ reads only the state and the clip's duration and name, and evaluates no pose.
 
 - **Starting:** every Animator that has not started gets `resetForStart`, before the scripts start and on each
   tick. `BindingContext::takeSpawned` does the same for spawned ones, so a spawn message carries their state.
-  `Animator::startIfNeeded` does it once, so an earlier `play` holds.
+  `Animator::startIfNeeded` does it once, and [every script call](#scripts) does it first, so an earlier `play`
+  holds.
 - **Copies:** duplicating a running object carries over whether it has started and reported its end.
-- **Pause:** a resume moves every `startTick` by the time paused (`Animator::resume`), so no phase jumps.
+- **Pause:** a resume moves every `startTick` by the time paused (`Animator::resume`), so no phase jumps. While
+  paused, the tick scripts' handlers and spawns use is the one the pause began (`ServerApp::setScriptTick`), so
+  what they set or start is as of then.
 - **Finishing:** a clip that does not loop raises one event per `sequence`, which calls `onAnimationFinished` on
-  the object's scripts. A clip that is not registered never finishes and does not count as playing.
+  the object's scripts. An event is dropped when, before its turn, the object goes or its Animator plays or stops
+  (`AnimationSystem::stillFinished`). A clip that is not registered never finishes and does not count as playing.
 - **Clock:** views read the server's tick from state deltas. A running scene's delta is sent even when empty
   while a clip plays or a fade or glide runs, when a state is new (every one is on a run's first step), and for half
   a second after. A fade or glide is counted to its end even when a later state replaces it, except one that a
   handler outside a step (a player joining, an object spawned) replaces before the next step.
+
+## Scripts
+
+`World.tryGetAnimator(uuid, out Animator)` reaches an object's Animator
+(`../../source/libs/scripting/bindings/AnimatorBindings.{h,cpp}`). The methods change the running state, never the
+authored fields, at the server's tick.
+
+- Every call but `tryGetAnimator` starts a component that has not started, and records it for the views.
+- In an unstarted `ObjectManager` (a stopped scene, a scene script preview) nothing starts or changes, so Play uses
+  the authored values: getters answer what a start would give (`Animator::startState`), `isFinished` false, setters do
+  nothing, `play` and `playClip` return false.
+- `play(name)` takes a clip of the skeleton of the object's `ModelRenderer` model by the name it was imported with,
+  not one given to the asset in the editor (`clipNamed`; a skeleton has one clip of a name). `playClip(uuid)` takes
+  any clip record, without asking about the skeleton. Both return false and change nothing when there is none.
+- Without a start phase a clip begins at 0, or at 1 under a negative speed. So a clip that does not loop, played and
+  then turned backward, is at its beginning and finishes at once: set the speed first.
+- A script may call these every tick. `setSpeed` leaves out a change under 2% of the speed playing, which can rest
+  that far from what was asked; the Animator keeps the asked speed (`requestSpeed`) for `getSpeed`, so a ramp adds
+  up. `setPhase` ignores a change under 1/500 of the clip (the shorter way round a loop), or at speed 0 only an
+  unchanged phase. `stop` does nothing without a clip.
+- `getPhase` and `isFinished` answer for the server's tick: only views fade and glide. A handler's `play` while the
+  scene is paused counts from the resume.
 
 ## Drawing
 
@@ -148,6 +191,23 @@ interpolated as it is. `inverse` needs a non-zero scale.
   nlerp, the shorter way round.
 - **No allocation per sample:** `samplePose`, `blendPoses` and `resolveModelPose` write into a vector the caller keeps,
   which allocates only when it has to grow.
+
+## Ragdolls
+
+A `RagdollDefinition` describes a character's ragdoll as data: which bones become bodies, the shape and mass of each,
+and the joint that holds it to the body above, with that joint's limits. **Nothing simulates one yet**, and of the
+joint kinds only a hinge has a solver (`HingeJoint`'s).
+
+- A body names its bone, and the skeleton says which body is above it: the one on the nearest ancestor bone that has
+  one. Bodies may be listed in any order.
+- A body whose bone the skeleton lacks is ignored and is no body's parent, since re-importing a skeleton must not
+  invalidate authored work.
+- **A joint's angle 0 is the skeleton's rest pose**, whereas a `HingeJoint`'s is the pose it is first solved in.
+- `ragdollProblem` checks every shape size whatever the kind, so that switching the kind never makes a definition
+  unusable.
+- `starterRagdoll` reads only the rest pose, so no mesh and no bone name changes its result. Bones short beside the whole
+  skeleton (fingers) and the bones above a tree's first branch (a root on the floor) get no body. A bone gets a capsule to
+  its one child with a body, a box around several, or a sphere. Every joint is a ball with the same limits.
 
 ## Reading a model's rig
 
@@ -250,14 +310,18 @@ regenerate them. `source/tests/RiggedModelAssetsTest.cpp` checks the committed f
 
 ## File format
 
-Both bodies carry `"version": 1`:
+The skeleton, clip and ragdoll bodies carry `"version": 1`:
 
 ```
 {"version": 1, "bones": [{"name", "parent", "rotation": [x, y, z, w], "translation": [x, y, z], "scale"}]}
 {"version": 1, "name", "duration", "sampleRate", "tracks": [{"bone", "rotations", "translations", "scales"}]}
+{"version": 1, "bodies": [{"bone", "mass",
+  "shape": {"kind", "center": [x, y, z], "rotation": [x, y, z, w], "halfExtents": [x, y, z], "radius", "height"},
+  "joint": {"kind", "axis": [x, y, z], "lowerLimit", "upperLimit", "swingLimit", "damping"}}]}
 ```
 
-- Every key of a bone is required. A channel without samples is left out of its track.
+- Every key of a bone and of a ragdoll is required. A channel without samples is left out of its track.
+- A shape's kind is `capsule`, `box` or `sphere`, and a joint's is `ball`, `hinge` or `fixed`.
 - A channel is one base64 string of a little-endian array, per sample: a rotation is four int16 (x, y, z, w; each
   component clamped to -1..1 and times 32767), a translation three float32 and a scale one float32.
 - A rotation that would be read more than 1e-3 off unit length is written normalized, so that the reader takes it.
@@ -265,4 +329,5 @@ Both bodies carry `"version": 1`:
   normalizes them anyway.
 - The readers return nothing, and say why, for a malformed body rather than throwing: another version, a missing key,
   a wrong type, a number outside the float range, bad base64, a part of a sample, the int16 value -32768 (never
-  written), and whatever `Skeleton::create` or `clipProblem` refuses. Unknown keys are ignored.
+  written), an unknown kind, and whatever `Skeleton::create`, `clipProblem` or `ragdollProblem` refuses. Unknown keys
+  are ignored.

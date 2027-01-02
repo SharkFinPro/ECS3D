@@ -71,8 +71,12 @@ add_library(${PROJECT_NAME}
   ObjectNameField.h
   NameInput.h
   AddComponentOffer.h
+  AnimatorClipChoices.h
   AudioSourceEdits.h
   HingeJointChoices.h
+  AnimationAssetDetails.h
+  AnimationAssetInspector.cpp
+  AnimationAssetInspector.h
   AssetInspector.cpp
   AssetInspector.h
   ParticleEffectInspector.cpp
@@ -95,6 +99,7 @@ add_library(${PROJECT_NAME}
   ParticleEffectEdits.h
   ParticleCurveEdit.h
   ParticlePreviewControls.h
+  ClipPreviewClock.h
   PreviewRenderGate.h
   PreviewView.cpp
   PreviewView.h
@@ -202,7 +207,9 @@ add_library(${PROJECT_NAME}
   components/ScriptEditor.h
   components/ScriptFieldAsset.h
   components/ScriptFieldColor.h
+  components/ScriptFieldDescription.h
   components/ScriptFieldLabel.h
+  components/ScriptFieldSlider.h
   components/ScriptFieldString.h
   components/PlayerControllerEditor.cpp
   components/PlayerControllerEditor.h
