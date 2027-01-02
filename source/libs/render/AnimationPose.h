@@ -49,9 +49,16 @@ private:
   std::map<Key, std::shared_ptr<const BoundClip>> m_bound;
 };
 
+// A clip to show a stopped rig in, without playing it. The phase is clamped to 0..1 and not looped.
+struct ClipPreview {
+  uuids::uuid clip;
+  float phase = 0.0f;
+};
+
 struct AnimationFrame {
   bool stopped = true;              // the scene: every rig is at rest
   std::optional<ShownTick> shown;   // nothing while paused or before the first delta: poses hold
+  std::optional<ClipPreview> preview = std::nullopt;   // only used while stopped
 };
 
 // What one object plays and the pose it is in. Kept while its model is swapped for another one.
@@ -87,6 +94,12 @@ private:
   void follow(const AnimationFrame& frame, Animator& animator);
   [[nodiscard]] Source playingSource(const AssetRegistry& assets, ClipBindings& bindings,
                                      const std::shared_ptr<const SkeletonAsset>& skeleton) const;
+  [[nodiscard]] Source previewSource(const ClipPreview& preview, const AssetRegistry& assets, ClipBindings& bindings,
+                                     const std::shared_ptr<const SkeletonAsset>& skeleton) const;
+  // Null for a nil or unknown clip, and without a skeleton.
+  [[nodiscard]] std::shared_ptr<const BoundClip> boundClip(const uuids::uuid& clip, const AssetRegistry& assets,
+                                                           ClipBindings& bindings,
+                                                           const std::shared_ptr<const SkeletonAsset>& skeleton) const;
   // True when these are not the bones the pose was built for.
   [[nodiscard]] bool takeModelBones(const RigSkeleton& skeleton, std::span<const vke::RigBone> bones);
   void sample(const Source& source);
