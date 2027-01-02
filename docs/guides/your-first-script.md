@@ -257,10 +257,30 @@ public class Door : ScriptBase
 
 ### Structs
 
-A struct or class marked `[System.Serializable]` can be exposed too. Its public fields of a supported type are saved
-with the scene and restored, and a script changes them in code. The Inspector shows it as one line that cannot be
-edited. A class also needs a parameterless constructor, and a struct cannot hold another struct. An
-`[ObjectReference]` inside a struct is not yet moved to the copy when you duplicate or spawn objects.
+A struct or class marked `[System.Serializable]` draws its public fields as a group:
+
+```csharp
+using ScriptBridge;
+
+public class Spawner : ScriptBase
+{
+    [System.Serializable]
+    public struct Wave
+    {
+        [Range(1, 50)] public int count;
+        public float delay;
+        [PrefabReference] public string enemy;
+    }
+
+    [ExposeToEditor("First wave")]
+    private Wave m_wave;
+}
+```
+
+Only public fields of a supported type appear; others are left as they are. A class also needs a parameterless
+constructor. A struct cannot hold another struct. An edit gives the field a new object, so read `m_wave` when you need
+it rather than keeping a reference to it. A struct that differs between selected objects shows "(multiple values)"
+and cannot be edited.
 
 More attributes describe how the Inspector shows a field:
 

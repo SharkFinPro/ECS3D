@@ -97,4 +97,37 @@ template <typename T>
   }
 }
 
+// The value a member with no saved one starts as.
+[[nodiscard]] inline nlohmann::json scriptFieldDefault(const nlohmann::json& descriptor)
+{
+  const auto type = scriptFieldText(descriptor, "type");
+
+  if (type == "struct")
+  {
+    auto value = nlohmann::json::object();
+    if (const auto members = descriptor.find("fields"); members != descriptor.end())
+    {
+      for (const auto& member : *members)
+      {
+        value[scriptFieldText(member, "name")] = scriptFieldDefault(member);
+      }
+    }
+
+    return value;
+  }
+
+  if (type == "enum")
+  {
+    const auto options = scriptFieldOptions(descriptor);
+    return options.empty() ? std::string() : options.front();
+  }
+
+  static const nlohmann::json defaults = {
+    { "float", 0.0 }, { "int", 0 }, { "bool", false }, { "string", "" },
+    { "vector2", { 0.0, 0.0 } }, { "vector3", { 0.0, 0.0, 0.0 } }
+  };
+
+  return defaults.value(type, nlohmann::json());
+}
+
 #endif //SCRIPTFIELDDESCRIPTION_H

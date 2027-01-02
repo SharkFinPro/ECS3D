@@ -88,28 +88,31 @@ void forEachScriptValue(const nlohmann::json& descriptor, Json& value, const std
   }
 }
 
-// Points a reference at the new uuid of a copied object. `renamed` is keyed by canonical uuid text.
+// Points a field's references at the new uuids of copied objects. `renamed` is keyed by canonical uuid text.
 inline void retargetScriptObjectReference(nlohmann::json& entry,
                                           const std::unordered_map<std::string, std::string>& renamed)
 {
-  if (!isScriptObjectReference(entry))
+  const auto value = entry.is_object() ? entry.find("value") : entry.end();
+  if (value == entry.end())
   {
     return;
   }
 
-  const auto value = entry.find("value");
-  if (value == entry.end() || !value->is_string())
-  {
-    return;
-  }
+  forEachScriptValue(entry, *value, "",
+    [&renamed](const nlohmann::json& descriptor, nlohmann::json& single, const std::string&) {
+      if (!isScriptObjectReference(descriptor) || !single.is_string())
+      {
+        return;
+      }
 
-  if (const auto uuid = uuids::uuid::from_string(value->get<std::string>()))
-  {
-    if (const auto it = renamed.find(uuids::to_string(*uuid)); it != renamed.end())
-    {
-      *value = it->second;
-    }
-  }
+      if (const auto uuid = uuids::uuid::from_string(single.get<std::string>()))
+      {
+        if (const auto it = renamed.find(uuids::to_string(*uuid)); it != renamed.end())
+        {
+          single = it->second;
+        }
+      }
+    });
 }
 
 #endif //SCRIPTOBJECTREFERENCES_H

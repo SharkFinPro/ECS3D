@@ -204,6 +204,7 @@ add_library(${PROJECT_NAME}
   components/ScriptFieldColor.h
   components/ScriptFieldDescription.h
   components/ScriptFieldLabel.h
+  components/ScriptFieldRows.h
   components/ScriptFieldSlider.h
   components/ScriptFieldString.h
   components/PlayerControllerEditor.cpp

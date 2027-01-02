@@ -126,7 +126,8 @@ namespace {
   {
     const auto match = std::ranges::find_if(sourceFields, [&field](const nlohmann::json& entry) {
       return member(entry, "name") == member(field, "name") && member(entry, "type") == member(field, "type")
-             && member(entry, "asset") == member(field, "asset") && member(entry, "object") == member(field, "object");
+             && member(entry, "asset") == member(field, "asset") && member(entry, "object") == member(field, "object")
+             && member(entry, "fields") == member(field, "fields");
     });
 
     if (match != sourceFields.end() && field.contains("value") && match->contains("value")

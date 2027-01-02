@@ -91,6 +91,28 @@ namespace {
     }
   };
 
+  TEST(ScriptObjectReference, ACopyRetargetsReferencesInStructs)
+  {
+    const auto scene = fixtures::makeScene();
+    const auto root = fixtures::addObject(scene, "Root");
+    const auto outside = fixtures::addObject(scene, "Outside");
+    const json member = { { "name", "target" }, { "type", "string" }, { "object", true } };
+    json single = { { "name", "spawn" }, { "type", "struct" },
+                    { "fields", { member, { { "name", "text" }, { "type", "string" } } } },
+                    { "value", { { "target", text(root) }, { "text", text(root) } } } };
+    auto other = single;
+    other["name"] = "away";
+    other["value"] = { { "target", text(outside) } };
+    addFields(scene, root, json::array({ single, other }));
+
+    scene.objectManager->duplicateObject(root);
+    const auto copy = scene.objectManager->getObjects().back();
+
+    const auto fields = std::dynamic_pointer_cast<Script>(copy->getScripts().at(0))->getFields();
+    EXPECT_EQ(fields.at(0).at("value"), (json{ { "target", text(copy) }, { "text", text(root) } }));
+    EXPECT_EQ(fields.at(1).at("value").at("target"), text(outside));
+  }
+
   TEST(ScriptObjectReference, ADuplicateNamesItsOwnObjects)
   {
     const Group group;

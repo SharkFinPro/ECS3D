@@ -93,9 +93,8 @@ Scripts panel draw that as that type's `AssetSlot`, and the value stays the uuid
 its value stays the three floats. A string field marked `[ObjectReference]`, with no asset attribute, carries
 `"object": true`: its value is the uuid of an object of the scene, `""` for none. Duplicating and instantiating an
 object tree move a marked value that names an object of the tree to its copy (`data/ScriptObjectReferences.h`, which
-walks struct members for the project checks; one inside a struct is not moved yet); one naming any other object, and
-uuid text in an unmarked field, are left as they are. The project check holds a marked value to the objects of its
-scene. Script field edits are
+walks struct members too, as the project checks do); one naming any other object, and uuid text in an unmarked field, are
+left as they are. The project check holds a marked value to the objects of its scene. Script field edits are
 validated (`ScriptFieldEdit.h`) against the instance's exposed fields before any setter runs; a mismatched field is
 refused with a warning (handed to the server's `RefusalLog` for an editor's edit, see
 [apps.md](apps.md#bad-client-messages)) and does not fault the script. Exposed fields may be float, int, bool, string,

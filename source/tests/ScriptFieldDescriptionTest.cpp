@@ -13,6 +13,19 @@ namespace {
     return { { "name", "m_a" }, { "min", min }, { "max", max } };
   }
 
+  TEST(ScriptFieldDescription, ADefaultValueSuitsEachKind)
+  {
+    const json mode = { { "name", "mode" }, { "type", "enum" }, { "options", { "Idle", "Chase" } } };
+    const json members = { mode, { { "name", "at" }, { "type", "vector3" } },
+                           { { "name", "on" }, { "type", "bool" } } };
+
+    EXPECT_EQ(scriptFieldDefault({ { "type", "struct" }, { "fields", members } }),
+              (json{ { "mode", "Idle" }, { "at", { 0.0, 0.0, 0.0 } }, { "on", false } }));
+    EXPECT_EQ(scriptFieldDefault({ { "type", "string" } }), "");
+    EXPECT_EQ(scriptFieldDefault({ { "type", "vector2" } }), json({ 0.0, 0.0 }));
+    EXPECT_EQ(scriptFieldDefault({ { "type", "float" } }), 0.0);
+  }
+
   TEST(ScriptFieldDescription, ReadsAFloatAndAnIntRange)
   {
     const auto floats = scriptFieldRange<float>(bounds(-1.5, 2));

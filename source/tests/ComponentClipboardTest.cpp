@@ -285,6 +285,26 @@ TEST(ComponentClipboard, AnObjectReferenceIsPastedAsItIsAndOnlyOntoAReferenceFie
   EXPECT_EQ(pastedState(target, scriptState({ sourceButton, sourceText }), ownerId), expected);
 }
 
+TEST(ComponentClipboard, AStructIsPastedOnlyOntoOneDescribedAlike)
+{
+  auto spawn = field("spawn", "struct", { { "count", 1 } });
+  spawn["fields"] = { { { "name", "count" }, { "type", "int" } } };
+  auto other = spawn;
+  other["name"] = "other";
+  const auto target = scriptState({ spawn, other });
+
+  auto sourceSpawn = spawn;
+  sourceSpawn["value"] = { { "count", 2 } };
+  auto sourceOther = other;
+  sourceOther["fields"][0]["type"] = "float";
+  sourceOther["value"] = { { "count", 0.5 } };
+
+  auto expected = target;
+  expected["fields"][0]["value"] = { { "count", 2 } };
+
+  EXPECT_EQ(pastedState(target, scriptState({ sourceSpawn, sourceOther }), ownerId), expected);
+}
+
 TEST(ComponentClipboard, ANumberThatDoesNotFitIsReported)
 {
   const nlohmann::json target = { { "layer", 1u }, { "slot", -1 }, { "mass", 1.0 }, { "position", { 0.0, 0.0 } },
