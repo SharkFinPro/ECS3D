@@ -261,6 +261,9 @@ shows its shape; a .glb or .gltf model over 64 MiB
 - An Animator takes a clip into its Clip slot, dropped from the Assets panel or picked with Choose..., and sets Play On
   Start, Loop and Speed (a negative speed plays backward). The section takes only clips of the object's model's
   skeleton. With several objects selected, their models must share that skeleton.
+- While the scene is stopped, Play, Stop and Preview Time under those fields show the clip on the object in the
+  viewport (with several selected, on the last one picked). It is only a preview: nothing is saved or undone, and it
+  ends when you select something else or start the scene.
 - If its bones match a skeleton the project already has, the editor asks whether to share it. Models that share a
   skeleton share its clips. Importing such a model again adds only the clips the skeleton lacks; it changes and
   removes none.

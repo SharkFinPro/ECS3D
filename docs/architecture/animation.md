@@ -78,9 +78,10 @@ A view draws transforms a little in the past (`TransformInterpolator::shownTick`
   frames, so that none is missed. One that a resume moved shows with the first tick after the pause instead.
 - **Paused, or before the first delta, the pose holds.** **Stopped, every rig is at rest**, unless the frame carries
   a `ClipPreview`: then it shows that clip at the given phase, not looped, and no Animator is read or written. A nil
-  clip, or one the registry lacks, is the rest pose too. A view that joins while the scene is paused has no tick yet
-  and shows the state at its start until the scene runs again, so until then it can differ from a view that was there
-  before.
+  clip, or one the registry lacks, is the rest pose too. The editor's Animator preview
+  ([editor.md](editor.md)) gives one object's rig such a frame (`frameFor`). A view that joins while the scene is
+  paused has no tick yet and shows the state at its start until the scene runs again, so until then it can differ from
+  a view that was there before.
 - **A pose is built in four steps, in order:** sample the clip, fade and glide, solve, resolve to model space. The two
   middle ones pass the pose through so far.
 - **A model's bones are matched to the skeleton by name** (`rigBoneNames`), since models that share one may order them

@@ -100,6 +100,7 @@ void EditorApp::joinServer()
   m_projectLoads.reset();
   m_projectIdentity.reset();
   resetScenePreview();
+  m_animatorPreview.reset();
   m_scriptFaults.clear();
   m_objectIds.clear();
 
