@@ -62,6 +62,24 @@ struct AnimationFrame {
   std::optional<ClipPreview> preview = std::nullopt;   // only used while stopped
 };
 
+// A preview for one object of a scene.
+struct AnimatorPreviewPose {
+  uuids::uuid object;
+  ClipPreview clip;
+};
+
+// The frame `owner`'s rig is posed with.
+[[nodiscard]] inline AnimationFrame frameFor(AnimationFrame frame, const std::optional<AnimatorPreviewPose>& preview,
+                                             const uuids::uuid& owner)
+{
+  if (preview && preview->object == owner)
+  {
+    frame.preview = preview->clip;
+  }
+
+  return frame;
+}
+
 // What one object plays and the pose it is in. Kept while its model is swapped for another one.
 class RigPlayback {
 public:

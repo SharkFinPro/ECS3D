@@ -608,6 +608,7 @@ void EditorApp::onLoadProject()
   m_terrainUpload.clear();
   m_terrainUploadSent = 0;
   resetScenePreview();
+  m_animatorPreview.reset();
 
   // A server that takes no edits would discard the project, and drop this connection for one over its player limits.
   if (m_serverEditable)

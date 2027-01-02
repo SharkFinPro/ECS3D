@@ -274,6 +274,11 @@ void EditorApp::checkSnapshotProject()
   // After any editor's loadProject the server reports no fingerprint, so a second --host editor on the same
   // project is told to choose a folder; line endings that differ across machines also read as a mismatch.
   // Both only drop the save target.
+  if (foreignLoad)
+  {
+    m_animatorPreview.reset();
+  }
+
   if (foreignLoad && !m_terrainUpload.done())
   {
     m_terrainUpload.clear();
