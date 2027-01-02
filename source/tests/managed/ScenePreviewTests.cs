@@ -19,14 +19,28 @@ public unsafe class ScenePreviewTests : IDisposable
     [ExposeToEditor("Level")]
     private float level = 1.0f;
 
-    [ExposeToEditor] public System.Numerics.Vector2 spot;
+    [ExposeToEditor("Spot")]
+    private System.Numerics.Vector2 spot;
 
-    [ExposeToEditor] public DayOfWeek day;
+    [ExposeToEditor("Day")]
+    private DayOfWeek day;
 
     public float Level
     {
       get => level;
       set => level = value;
+    }
+
+    public System.Numerics.Vector2 Spot
+    {
+      get => spot;
+      set => spot = value;
+    }
+
+    public DayOfWeek Day
+    {
+      get => day;
+      set => day = value;
     }
 
     public float SeenTime { get; private set; }
@@ -116,16 +130,16 @@ public unsafe class ScenePreviewTests : IDisposable
   {
     var attached = Attach();
     attached.Level = 7.0f;
-    attached.spot = new System.Numerics.Vector2(2.0f, 3.0f);
-    attached.day = DayOfWeek.Friday;
+    attached.Spot = new System.Numerics.Vector2(2.0f, 3.0f);
+    attached.Day = DayOfWeek.Friday;
 
     Assert.True(Preview());
 
     var temporary = Assert.Single(Previewed.Previews);
     Assert.NotSame(attached, temporary);
     Assert.Equal(8.0f, temporary.Level);
-    Assert.Equal(attached.spot, temporary.spot);
-    Assert.Equal(DayOfWeek.Friday, temporary.day);
+    Assert.Equal(attached.Spot, temporary.Spot);
+    Assert.Equal(DayOfWeek.Friday, temporary.Day);
     Assert.Equal(SceneUuid, temporary.SceneId);
     Assert.Equal(0, temporary.StartCalls);
     Assert.Equal(7.0f, attached.Level);
