@@ -19,9 +19,10 @@ The terrain messages, revisions, streaming, upload, palette answers and the play
 
 The server's `StateDeltaStream` (`data/StateDeltaStream.{h,cpp}`) puts in a delta only the objects whose own
 transform was written since the previous one, judged by `Transform::getLocalUpdateID`, and sends nothing when there
-are none or the scene is stopped. [Constant motion](#constant-motion) adds no entries, and while some runs, a running
-scene's delta is sent even when empty. A delta goes to the joined connections only. So a value that changed and changed back is still sent, and a child is not sent
-when only its parent moves. A paused scene still sends, since script event handlers can move things. What changes
+are none or the scene is stopped. [Constant motion](#constant-motion) adds no entries, and while some runs, or
+something [animates](animation.md#server), a running scene's delta is sent even when empty. A delta goes to the
+joined connections only. So a value that changed and changed back is still sent, and a child is not sent when
+only its parent moves. A paused scene still sends, since script event handlers can move things. What changes
 while stopped goes out with the first delta after it; until then views see it only if a snapshot or a rebroadcast
 edit carries it.
 

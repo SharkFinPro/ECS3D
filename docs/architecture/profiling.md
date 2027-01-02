@@ -78,9 +78,9 @@ ends. It tracks `Server tick` with a 512-entry ring and interns the counters `ti
   discarded past its cap (`Plan::droppedSeconds`). `objects` adds the current scene's object count once, as the sample
   closes. `ServerApp` also keeps running totals of ticks and dropped steps, and the summary reports their change since
   the previous summary, so a long interval is not capped by the history.
-- **Scopes:** `Network in`, `Server tick` (each step, including the input-state calls) holding `Scripts`
-  (`variableUpdate`, `fixedUpdate`), `Physics`, `Collisions` and `Script events`; `Replication` (`Structural`,
-  `State delta`) at the top level; `Snapshot`, `Terrain stream`, `Log forwarding`, `Script reload check` and `Stats`.
+- **Scopes:** `Network in`, `Server tick` (each step, including the input-state calls) holding `Animation`,
+  `Scripts` (`variableUpdate`, `fixedUpdate`), `Physics`, `Collisions` and `Script events`; `Replication`
+  (`Structural`, `State delta`) at the top level; `Snapshot`, `Terrain stream`, `Log forwarding`, `Script reload check` and `Stats`.
 - **Summary line:** every `--stats-interval` seconds `logStatsIfDue` logs one line built by `StatsSummary.h`. The tick
   figures (average, p50, p95, p99 and max, in milliseconds rounded from microseconds) come from the `Server tick`
   durations pushed since the previous line. The per-sample averages of `Scripts`, `Physics`, `Collisions` and

@@ -108,6 +108,7 @@ void ServerApp::changeScene(const std::shared_ptr<SceneAsset>& target, const std
   }
 
   m_constantMotion.reset();
+  m_animationSystem.reset();
   m_sceneManager->startScene();
   placeCarriedObjects(*target->getObjectManager(), carried);
 

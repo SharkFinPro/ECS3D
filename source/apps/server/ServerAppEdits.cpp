@@ -69,7 +69,7 @@ namespace {
 
 void ServerApp::handleEditComponent(const net::Message& message, const int32_t senderId)
 {
-  // An editor changed a component: apply it to the authoritative scene, then re-broadcast so every
+  // An editor changed a component: apply it to the authoritative scene, then broadcast it so every
   // other view (and the editing client, idempotently) converges.
   if (const auto scene = m_sceneManager->getCurrentScene())
   {
@@ -77,7 +77,8 @@ void ServerApp::handleEditComponent(const net::Message& message, const int32_t s
     // apply would push every client away from the authoritative state, and a payload it could not parse
     // would fail identically on every one of them. Nothing below this point can rely on the message
     // being well formed either, since it re-reads it.
-    const auto result = replication::applyComponentEdit(*scene->getObjectManager(), message);
+    std::optional<net::Message> broadcast;
+    const auto result = replication::applyEditorComponentEdit(*scene->getObjectManager(), message, broadcast);
 
     if (result != replication::ComponentEditResult::applied)
     {
@@ -94,11 +95,11 @@ void ServerApp::handleEditComponent(const net::Message& message, const int32_t s
     }
 
     m_editVerdict.noteApplied();
-    m_netServer->broadcast(message);
+    m_netServer->broadcast(*broadcast);
     noteProjectEdit();
 
     // If the edit targets a Script, push the new field values into the live C# instance so the
-    // running behavior reflects the change immediately (applyComponentEdit only updates the data
+    // running behavior reflects the change immediately (applying it only updates the data
     // layer; the C# instance is owned by ScriptSystem and needs an explicit write). The packed layout
     // mirrors Script::pack: [object uuid][type][className][fields].
     net::MessageReader reader(message);

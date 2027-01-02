@@ -9,6 +9,7 @@
 #include "objects/ObjectManager.h"
 #include "objects/Reparent.h"
 #include "objects/WorldPlacement.h"
+#include "objects/components/Animator.h"
 #include "objects/components/Component.h"
 #include "objects/components/FiniteCheck.h"
 #include "objects/components/Transform.h"
@@ -29,6 +30,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <exception>
+#include <functional>
 #include <limits>
 #include <new>
 #include <optional>
@@ -300,7 +302,11 @@ net::Message buildComponentEdit(const uuids::uuid& objectUUID,
   return message;
 }
 
-ComponentEditResult applyComponentEdit(const ObjectManager& objectManager, const net::Message& edit)
+// How the component an edit names takes the rest of the payload. Scripts always unpack whole.
+using ComponentUnpack = std::function<void(const std::shared_ptr<Component>&, net::MessageReader&)>;
+
+static ComponentEditResult applyEdit(const ObjectManager& objectManager, const net::Message& edit,
+                                     const ComponentUnpack& unpack)
 {
   net::MessageReader reader(edit);
 
@@ -382,7 +388,7 @@ ComponentEditResult applyComponentEdit(const ObjectManager& objectManager, const
     }
 
     unpacking = true;
-    componentIt->second->unpack(reader);
+    unpack(componentIt->second, reader);
 
     return ComponentEditResult::applied;
   }
@@ -400,6 +406,39 @@ ComponentEditResult applyComponentEdit(const ObjectManager& objectManager, const
   {
     return unpacking ? ComponentEditResult::partiallyApplied : ComponentEditResult::malformedPayload;
   }
+}
+
+ComponentEditResult applyComponentEdit(const ObjectManager& objectManager, const net::Message& edit)
+{
+  return applyEdit(objectManager, edit, [](const auto& component, auto& reader) { component->unpack(reader); });
+}
+
+ComponentEditResult applyEditorComponentEdit(const ObjectManager& objectManager, const net::Message& edit,
+                                             std::optional<net::Message>& broadcast)
+{
+  std::shared_ptr<Animator> animator;
+
+  const auto result = applyEdit(objectManager, edit, [&animator](const auto& component, auto& reader)
+  {
+    animator = std::dynamic_pointer_cast<Animator>(component);
+    if (animator)
+    {
+      animator->unpackAuthored(reader);
+    }
+    else
+    {
+      component->unpack(reader);
+    }
+  });
+
+  broadcast.reset();
+  if (result == ComponentEditResult::applied)
+  {
+    // The editor's own message would hand the views its copy of an Animator's state.
+    broadcast = animator ? buildComponentEdit(animator->getOwner()->getUUID(), animator) : edit;
+  }
+
+  return result;
 }
 
 std::string_view describe(const ComponentEditResult result)

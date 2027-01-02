@@ -68,6 +68,10 @@ public:
                    int event,
                    const CollisionContact* contact) const override;
 
+  void onAnimationFinished(const char* uuid,
+                           const char* className,
+                           const char* clipName) const override;
+
   // Forward a scene event to one scene script. event matches SceneEvent in ScriptSystem.h; kept as a raw
   // int for the same reason as onCollision.
   void onSceneEvent(const char* sceneUuid,
@@ -154,6 +158,7 @@ private:
                 sizeof(NativeContact) == 56);
 
   using OnCollisionFn = void(*)(const char*, const char*, const char*, int, const NativeContact*);
+  using OnAnimationFinishedFn = void(*)(const char*, const char*, const char*);
   using OnSceneEventFn = void(*)(const char*, const char*, int, const char*, int);
   using ReloadFn = bool(*)();
   using InitBridgeFn = void(*)(const char*, uint8_t);
@@ -187,6 +192,7 @@ private:
   FixedUpdateFn m_fixedUpdate = nullptr;
   VariableUpdateFn m_variableUpdate = nullptr;
   OnCollisionFn m_onCollision = nullptr;
+  OnAnimationFinishedFn m_onAnimationFinished = nullptr;
   OnSceneEventFn m_onSceneEvent = nullptr;
   ReloadFn m_reload = nullptr;
 

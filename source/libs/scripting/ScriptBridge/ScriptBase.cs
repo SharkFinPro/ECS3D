@@ -127,4 +127,7 @@ public abstract class ScriptBase : ScriptInstance
     public virtual void onTriggerEnter(string otherUuid) => onCollisionEnter(otherUuid);
     public virtual void onTriggerStay(string otherUuid) => onCollisionStay(otherUuid);
     public virtual void onTriggerExit(string otherUuid) => onCollisionExit(otherUuid);
+
+    // A clip that does not loop reached the end on this object's Animator.
+    public virtual void onAnimationFinished(string clipName) {}
 }

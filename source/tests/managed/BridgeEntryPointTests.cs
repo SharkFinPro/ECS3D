@@ -46,6 +46,18 @@ public sealed unsafe class BridgeEntryPointTests : IDisposable
     public override void onCollisionStay(string otherUuid) => Collisions.Add("stay:" + otherUuid);
 
     public override void onCollisionExit(string otherUuid) => Collisions.Add("exit:" + otherUuid);
+
+    public readonly List<string> Finished = new();
+    public bool ThrowInFinished;
+
+    public override void onAnimationFinished(string clipName)
+    {
+      Finished.Add(clipName);
+      if (ThrowInFinished)
+      {
+        throw new InvalidOperationException("finished failed");
+      }
+    }
   }
 
   private class SceneRecorder : SceneScript
@@ -297,6 +309,42 @@ public sealed unsafe class BridgeEntryPointTests : IDisposable
 
     onCollision(u.Ptr, c.Ptr, other.Ptr, 0, IntPtr.Zero);
     Assert.Single(counter.Collisions);
+  }
+
+  private static void CallAnimationFinished(string className, string clipName)
+  {
+    delegate* unmanaged<IntPtr, IntPtr, IntPtr, void> finished = &Bridge.onAnimationFinished;
+    using var u = new NativeUtf8(Uuid);
+    using var c = new NativeUtf8(className);
+    using var clip = new NativeUtf8(clipName);
+    finished(u.Ptr, c.Ptr, clip.Ptr);
+  }
+
+  [Fact]
+  public void OnAnimationFinished_ReachesTheOverrideWithTheClipNameAndASceneScriptIgnoresIt()
+  {
+    var counter = Seed<Counter>("Counter");
+    Seed<SceneRecorder>("Recorder");
+
+    CallAnimationFinished("Counter", "walk-\u00e9");
+    CallAnimationFinished("Recorder", "walk");
+
+    Assert.Equal(new[] { "walk-\u00e9" }, counter.Finished);
+    Assert.Equal(1, Healthy("Recorder"));
+    Assert.Equal(1, Healthy("Counter"));
+  }
+
+  [Fact]
+  public void OnAnimationFinished_AThrowFaultsTheScript()
+  {
+    var counter = Seed<Counter>("Counter");
+    counter.ThrowInFinished = true;
+
+    CallAnimationFinished("Counter", "walk");
+    CallAnimationFinished("Counter", "walk");
+
+    Assert.Single(counter.Finished);
+    Assert.Equal(0, Healthy("Counter"));
   }
 
   [Fact]

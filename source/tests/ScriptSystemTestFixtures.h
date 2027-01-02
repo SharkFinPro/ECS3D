@@ -61,7 +61,7 @@ namespace scriptSystemFixtures {
     // that spawns or schedules another script's timer.
     std::function<void(const std::string&, const std::string&)> attachHook;
     std::function<void(const std::string&, const std::string&)> fixedHook;
-    // Runs inside fixedUpdate, variableUpdate and onCollision, with the class name.
+    // Runs inside fixedUpdate, variableUpdate, onCollision and onAnimationFinished, with the class name.
     std::function<void(const std::string&)> updateHook;
     // Runs inside attachSceneScript (uuid, class name), standing in for a constructor's side effects.
     std::function<void(const std::string&, const std::string&)> attachSceneHook;
@@ -234,6 +234,12 @@ namespace scriptSystemFixtures {
       runUpdateHook(className);
     }
 
+    void onAnimationFinished(const char* uuid, const char* className, const char* clipName) const override
+    {
+      m_state.calls.push_back(describe("finished", uuid, className) + "|" + clipName);
+      runUpdateHook(className);
+    }
+
     void onSceneEvent(const char* sceneUuid, const char* className, int event, const char* objectUuid,
                       int slot) const override
     {
@@ -374,6 +380,7 @@ namespace scriptSystemFixtures {
     {
       BindingContext::setObjectManager(nullptr);
       BindingContext::setStepSeconds(BindingContext::defaultStepSeconds);
+      BindingContext::setTick(0);
     }
 
     [[nodiscard]] ObjectManager& manager() const

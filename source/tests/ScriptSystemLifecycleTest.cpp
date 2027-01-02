@@ -287,6 +287,31 @@ namespace {
     EXPECT_TRUE(state.calls.empty());
   }
 
+  TEST_F(ScriptSystemTest, AFinishedAnimationReachesOnlyThatObjectsScripts)
+  {
+    const auto a = addScriptedObject("A", { "Mover", "Spinner" });
+    addScriptedObject("B", { "Mover" });
+    const auto plain = fixtures::addObject(scene, "Plain");
+    scriptSystem.start(manager());
+    state.calls.clear();
+
+    scriptSystem.dispatchAnimationFinished(manager(), a->getUUID(), "walk");
+    scriptSystem.dispatchAnimationFinished(manager(), plain->getUUID(), "walk");
+
+    EXPECT_EQ(state.calls, (std::vector<std::string>{ call("finished", a, "Mover") + "|walk",
+                                                      call("finished", a, "Spinner") + "|walk" }));
+
+    // An object that is gone is skipped.
+    const auto gone = a->getUUID();
+    manager().removeObject(a);
+    manager().deleteObjectsMarkedForDeletion();
+    state.calls.clear();
+
+    scriptSystem.dispatchAnimationFinished(manager(), gone, "walk");
+
+    EXPECT_TRUE(state.calls.empty());
+  }
+
   TEST_F(ScriptSystemTest, StopAlsoStopsAnInstanceWhoseScriptLeftDuringTheRun)
   {
     const auto a = addScriptedObject("A", { "Mover" });

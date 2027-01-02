@@ -1281,6 +1281,24 @@ public static class Bridge
         }
     }
 
+    [UnmanagedCallersOnly]
+    public static void onAnimationFinished(IntPtr uuidPtr, IntPtr classNamePtr, IntPtr clipNamePtr)
+    {
+        DeliverAnimationFinished(Marshal.PtrToStringUTF8(uuidPtr)!, Marshal.PtrToStringUTF8(classNamePtr)!,
+                                 Marshal.PtrToStringUTF8(clipNamePtr)!);
+    }
+
+    // Like collisions, only a ScriptBase has this callback.
+    internal static void DeliverAnimationFinished(string uuid, string className, string clipName)
+    {
+        if (!_instances.TryGetValue(Key(uuid, className), out var found) || found is not ScriptBase instance)
+        {
+            return;
+        }
+
+        RunGuarded(uuid, className, nameof(onAnimationFinished), () => instance.onAnimationFinished(clipName));
+    }
+
     // eventType matches SceneEvent in ScriptSystem.h: 0 = loaded, 1 = unloading, 2 = objectSpawned,
     // 3 = objectDestroyed, 4 = playerJoined, 5 = playerLeft.
     [UnmanagedCallersOnly]

@@ -323,7 +323,8 @@ void ServerApp::broadcastStateDelta()
   const auto changed = scriptsLive() ? m_constantMotion.sync(objects, m_simulationTick)
                                      : std::vector<ObjectMotionSegment>{};
   const auto delta = m_stateDeltaStream.next(objects, m_sceneManager->getSceneStatus(),
-                                             { m_simulationTick, m_fixedUpdateDt }, &m_constantMotion);
+                                             { m_simulationTick, m_fixedUpdateDt }, &m_constantMotion,
+                                             m_animationSystem.needsClock(m_simulationTick));
   const auto segments = m_stateDeltaStream.buildMotionSegments(changed);
 
   const std::vector<int32_t> joined(m_joinedConnections.begin(), m_joinedConnections.end());

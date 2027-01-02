@@ -23,7 +23,8 @@ template <typename File>
 class BackgroundReads {
 public:
   // Queues read, which keeps the file or what it threw. submit hands a reader job to a worker, and is called only
-  // while fewer than maxReaders are active. A uuid already pending is ignored.
+  // while fewer than maxReaders are active. A uuid already pending is ignored. May be called from takeFinished's take,
+  // also for the uuid taken, and then counts as part of the current load.
   template <typename Read, typename Submit>
   void request(const uuids::uuid& uuid, std::string label, Read read, const std::size_t maxReaders, Submit&& submit)
   {
@@ -32,7 +33,7 @@ public:
       return;
     }
 
-    if (m_pending.empty())
+    if (m_pending.empty() && !m_taking)
     {
       m_total = 0;
     }
@@ -59,6 +60,8 @@ public:
   template <typename IsSpent, typename Take>
   void takeFinished(const IsSpent& isSpent, Take&& take)
   {
+    const Taking taking{ m_taking };
+
     for (auto it = m_pending.begin(); it != m_pending.end() && !isSpent();)
     {
       if (!it->result->finished.load(std::memory_order_acquire))
@@ -95,7 +98,7 @@ public:
     m_total = 0;
   }
 
-  // The reads taken, and all those asked for, since a request last found nothing pending.
+  // The reads taken, and all those asked for, since a request from outside takeFinished last found nothing pending.
   [[nodiscard]] std::size_t ready() const
   {
     return m_total - m_pending.size();
@@ -107,6 +110,16 @@ public:
   }
 
 private:
+  // Set for as long as it lives, also when a take throws.
+  struct Taking {
+    explicit Taking(bool& flag) : m_flag(flag) { m_flag = true; }
+    ~Taking() { m_flag = false; }
+    Taking(const Taking&) = delete;
+    Taking& operator=(const Taking&) = delete;
+
+    bool& m_flag;
+  };
+
   struct Result {
     std::optional<File> file;
     std::exception_ptr failure;
@@ -195,6 +208,7 @@ private:
   std::list<Pending> m_pending;
   std::unordered_set<uuids::uuid> m_uuids;
   std::size_t m_total = 0;
+  bool m_taking = false;
 };
 
 #endif //BACKGROUNDREADS_H

@@ -3,7 +3,7 @@
 
 std::optional<net::Message> StateDeltaStream::next(const ObjectManager& objectManager, const SceneStatus status,
                                                    const replication::StateDeltaClock& clock,
-                                                   const ConstantMotionRunner* motion)
+                                                   const ConstantMotionRunner* motion, const bool animating)
 {
   if (status == SceneStatus::stopped)
   {
@@ -19,7 +19,8 @@ std::optional<net::Message> StateDeltaStream::next(const ObjectManager& objectMa
   const auto count = replication::packStateDelta(message, objectManager, m_ids, m_changedAfter, clock, motion);
   m_changedAfter = packedAt;
 
-  if (count == 0 && !(motion && motion->isActive() && status == SceneStatus::running))
+  const bool needsClock = animating || (motion && motion->isActive());
+  if (count == 0 && !(needsClock && status == SceneStatus::running))
   {
     return std::nullopt;
   }

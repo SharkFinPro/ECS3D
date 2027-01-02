@@ -2,6 +2,7 @@
 #include "Object.h"
 #include "Reparent.h"
 #include "WorldPlacement.h"
+#include "components/Animator.h"
 #include "components/Component.h"
 #include "components/FixedJoint.h"
 #include "components/HingeJoint.h"
@@ -258,6 +259,11 @@ namespace {
       }
 
       copyIt->second->unpack(reader);
+
+      if (key == ComponentType::animator)
+      {
+        static_cast<Animator&>(*copyIt->second).continueFrom(static_cast<const Animator&>(*component));
+      }
     }
 
     const auto& sourceChildren = source.getChildren();

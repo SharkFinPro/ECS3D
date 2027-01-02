@@ -106,6 +106,7 @@ add_executable(${PROJECT_NAME}
   ParticleEffectTest.cpp
   AnimationPlaybackTest.cpp
   AnimationTimelineTest.cpp
+  AnimatorEditTest.cpp
   AnimatorTest.cpp
   SkeletonTest.cpp
   SkeletonMatchTest.cpp
@@ -244,6 +245,7 @@ add_executable(${PROJECT_NAME}
   TransformRigidBodyBindingsTest.cpp
   PhysicsCombinationTest.cpp
   RiggedModelAssetsTest.cpp
+  RiggedModelKindsTest.cpp
   RigEditsTest.cpp
   RigImportFlowTest.cpp
   RigImportTest.cpp
@@ -332,6 +334,7 @@ add_executable(${PROJECT_NAME}
   ThumbnailWorkerTest.cpp
   LightGizmoVisibilityTest.cpp
   LightPlacementTest.cpp
+  AnimationSystemTest.cpp
   ParticleLifetimeSystemTest.cpp
   ParticlePlaybackTest.cpp
   ParticleDescriptionTest.cpp

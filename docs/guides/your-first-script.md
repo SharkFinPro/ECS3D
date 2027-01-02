@@ -38,6 +38,7 @@ Override any of these on your class. All are `public override`.
 | `onCollisionStay(string otherUuid)` or `(Collision collision)` | Every tick a contact continues |
 | `onCollisionExit(string otherUuid)` | The tick a contact ends |
 | `onTriggerEnter`, `onTriggerStay`, `onTriggerExit(string otherUuid)` | The same for a contact with a trigger |
+| `onAnimationFinished(string clipName)` | A clip that does not loop reached its end on this object's Animator |
 
 `otherUuid` is the unique identifier of the other object. Scripts run only while the scene is Running.
 

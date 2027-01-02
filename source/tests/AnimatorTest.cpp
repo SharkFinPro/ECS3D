@@ -476,6 +476,72 @@ TEST(Animator, AnEditAndASnapshotCarryARunningStateAndStopRestoresTheAuthoredFie
   }
 }
 
+TEST(Animator, StartIfNeededStartsOnceAndNotAfterAReset)
+{
+  Animator animator;
+  animator.setClip(walk);
+
+  EXPECT_TRUE(animator.startIfNeeded(4));
+  EXPECT_EQ(animator.getState().startTick, 4u);
+  EXPECT_FALSE(animator.startIfNeeded(9));
+  EXPECT_EQ(animator.getState().startTick, 4u);
+
+  Animator reset;
+  reset.resetForStart(2);
+  EXPECT_FALSE(reset.startIfNeeded(9));
+}
+
+TEST(Animator, TakeFinishedIsTrueOncePerSequence)
+{
+  Animator animator;
+  animator.setLoop(false);
+  animator.setClip(walk);
+  animator.resetForStart(0);
+
+  EXPECT_FALSE(animator.takeFinished(3, 0.25f, 1.0f));
+  EXPECT_TRUE(animator.takeFinished(4, 0.25f, 1.0f));
+  EXPECT_FALSE(animator.takeFinished(5, 0.25f, 1.0f));
+
+  // Neither starts another sequence.
+  animator.setSpeed(2.0f, 6, 0.25f, 1.0f);
+  animator.setPhase(1.0f, 0.0f, 6);
+  EXPECT_FALSE(animator.takeFinished(7, 0.25f, 1.0f));
+
+  animator.play(walk, 0.0f, 1.0f, 8);
+  EXPECT_TRUE(animator.takeFinished(8, 0.25f, 1.0f));
+
+  animator.stop(0.0f, 9);
+  EXPECT_FALSE(animator.takeFinished(20, 0.25f, 1.0f));
+
+  animator.resetForStart(30);
+  EXPECT_TRUE(animator.takeFinished(34, 0.25f, 1.0f));
+}
+
+TEST(Animator, ResumeMovesTheStartByThePauseAndKeepsTheRest)
+{
+  Animator unstarted;
+  EXPECT_FALSE(unstarted.resume(1, 5));
+  EXPECT_EQ(unstarted.getState(), AnimationState{});
+
+  Animator animator;
+  animator.resetForStart(10);
+  animator.play(walk, 0.5f, 0.25f, 12);
+  auto expected = animator.getState();
+
+  EXPECT_TRUE(animator.resume(20, 50));
+  expected.startTick = 42;
+  EXPECT_EQ(animator.getState(), expected);
+
+  // A state that began during the pause begins now.
+  animator.play(run, 0.5f, 0.0f, 70);
+  EXPECT_TRUE(animator.resume(60, 90));
+  EXPECT_EQ(animator.getState().startTick, 90u);
+
+  // Its sequence was not raised on this tick, so a change writes its own time.
+  animator.setPhase(0.5f, 0.125f, 90);
+  EXPECT_EQ(animator.getState().blendSeconds, 0.125f);
+}
+
 TEST(Animator, ItIsOfferedUntilTheObjectHasOne)
 {
   const auto scene = fixtures::makeScene();

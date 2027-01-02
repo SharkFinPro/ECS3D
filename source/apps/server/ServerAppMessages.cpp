@@ -509,6 +509,8 @@ void ServerApp::applySceneControl(const net::SceneControlOp op, SceneAsset& scen
   if (plan.startScripts)
   {
     m_playedScene = scene.getUUID();
+    // The snapshot that follows carries the started states, so they are not recorded.
+    static_cast<void>(AnimationSystem::start(*scene.getObjectManager(), m_simulationTick));
     startSceneScripts(scene);
   }
 
@@ -519,7 +521,7 @@ void ServerApp::applySceneControl(const net::SceneControlOp op, SceneAsset& scen
   }
 
   // After the scripts' start, which may move things.
-  controlMotion(plan, wasStopped);
+  controlMotion(plan, wasStopped, *scene.getObjectManager());
 
   if (plan.resetScene)
   {
@@ -541,19 +543,23 @@ void ServerApp::applySceneControl(const net::SceneControlOp op, SceneAsset& scen
   }
 }
 
-void ServerApp::controlMotion(const SceneControlPlan& plan, const bool wasStopped)
+void ServerApp::controlMotion(const SceneControlPlan& plan, const bool wasStopped, const ObjectManager& objectManager)
 {
   if (plan.startScene && wasStopped)
   {
     m_constantMotion.reset();
+    m_animationSystem.reset();
   }
   else if (plan.startScene)
   {
     m_constantMotion.resume(m_simulationTick);
+    // Nor are these, for the same reason.
+    static_cast<void>(m_animationSystem.resume(objectManager, m_simulationTick));
   }
 
   if (plan.pauseScene)
   {
     m_constantMotion.pause(m_simulationTick);
+    m_animationSystem.pause(m_simulationTick);
   }
 }
