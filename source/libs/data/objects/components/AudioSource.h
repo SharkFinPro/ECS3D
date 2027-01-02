@@ -55,6 +55,9 @@ public:
   [[nodiscard]] float getMaxDistance() const;
   void setMaxDistance(float maxDistance);
 
+  // The max as set, which may lie below the min.
+  [[nodiscard]] float getStoredMaxDistance() const;
+
   // Whether the sound plays when the scene starts. While stopped, the setter also sets the authored `playing`,
   // so start() seeds the live value like any field.
   [[nodiscard]] bool getPlayOnStart() const;
