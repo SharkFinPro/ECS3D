@@ -171,6 +171,9 @@ public:
   // owns it and releases it. Null for a model that cannot be loaded. It does not follow an asset reset.
   [[nodiscard]] std::shared_ptr<vke::RenderObject> createPreviewObject(const uuids::uuid& modelUUID);
 
+  // As createPreviewObject, a rigged object of a rig to be posed with poseRig. Null for a model that is no rig.
+  [[nodiscard]] std::shared_ptr<vke::RiggedObject> createPreviewRig(const uuids::uuid& modelUUID);
+
   // Releases the owner's gizmo parts from partCount upward, and all of them for zero. Called each frame with the
   // number of parts the owner's shape drew, so a gizmo that is switched off or changes shape does not keep
   // its old render objects alive; dropping the last reference frees them, as pruneStale does.

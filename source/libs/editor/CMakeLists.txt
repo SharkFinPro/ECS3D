@@ -98,6 +98,7 @@ add_library(${PROJECT_NAME}
   ParticleEffectEdits.h
   ParticleCurveEdit.h
   ParticlePreviewControls.h
+  ClipPreviewClock.h
   PreviewRenderGate.h
   PreviewView.cpp
   PreviewView.h

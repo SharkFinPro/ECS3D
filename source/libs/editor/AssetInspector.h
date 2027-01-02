@@ -79,6 +79,9 @@ public:
   // Draws the live view of a selected model; without one the type icon stands in.
   void setModelPreview(std::shared_ptr<ModelPreview> preview);
 
+  // Once a frame, whatever is selected.
+  void setSelectedAsset(const std::optional<uuids::uuid>& asset);
+
   // True while the registry holds an edit that has not been sent (a particle effect preview).
   [[nodiscard]] bool hasUnsentEdit() const;
 

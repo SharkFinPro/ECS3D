@@ -417,6 +417,7 @@ add_executable(${PROJECT_NAME}
   ParticleEffectEditsTest.cpp
   ParticleCurveEditTest.cpp
   ParticlePreviewControlsTest.cpp
+  ClipPreviewClockTest.cpp
   PreviewRenderGateTest.cpp
   ObjectNameFieldTest.cpp
   PrefabTest.cpp
