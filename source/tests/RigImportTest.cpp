@@ -106,6 +106,27 @@ TEST(RigImport, CollapsesAConstantChannelAndKeepsAMovingOne)
   expectUsable(rig.clips[0]);
 }
 
+TEST(RigImport, KeepsEverySampleOfAChangingRotationAndScale)
+{
+  const glm::quat halfTurn{0.0f, 0.0f, 1.0f, 0.0f};
+  auto file = walker();
+  file.clips[0].tracks[0] = {
+    {.rotation = identity, .scale = 1.0f},
+    {.rotation = quarterTurn, .scale = 2.0f},
+    {.rotation = halfTurn, .scale = 3.0f}
+  };
+
+  const auto rig = convertRig(file);
+
+  ASSERT_EQ(rig.clips.size(), 1u);
+  ASSERT_EQ(rig.clips[0].tracks.size(), 1u);
+  const auto& track = rig.clips[0].tracks[0];
+  EXPECT_EQ(track.rotations, (std::vector<glm::quat>{identity, quarterTurn, halfTurn}));
+  EXPECT_EQ(track.scales, (std::vector<float>{1.0f, 2.0f, 3.0f}));
+  EXPECT_EQ(track.translations.size(), 1u);
+  expectUsable(rig.clips[0]);
+}
+
 TEST(RigImport, NormalizesRotationsOffUnitLength)
 {
   auto file = walker();

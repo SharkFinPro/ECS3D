@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include "animation/SkeletonMatch.h"
+#include <glm/gtc/quaternion.hpp>
 #include <functional>
 #include <string>
 #include <utility>
@@ -55,6 +56,34 @@ TEST(SkeletonMatch, SeesEachDifference)
     EXPECT_FALSE(bonesMatch(original, skeleton(changed))) << what;
     EXPECT_FALSE(bonesMatch(skeleton(changed), original)) << what;
   }
+}
+
+TEST(SkeletonMatch, ScalesTheTranslationToleranceWithTheRig)
+{
+  auto large = bones();
+  large[1].rest.translation.x = 100.0f;
+
+  auto near = large;
+  near[1].rest.translation.x += 0.005f;
+  EXPECT_TRUE(bonesMatch(skeleton(large), skeleton(near)));
+
+  auto far = large;
+  far[1].rest.translation.x += 0.02f;
+  EXPECT_FALSE(bonesMatch(skeleton(large), skeleton(far)));
+}
+
+TEST(SkeletonMatch, AllowsOnlyASmallTurn)
+{
+  const auto turned = [](const float radians) {
+    auto changed = bones();
+    changed[1].rest.rotation = glm::quat{1.0f, 0.0f, 0.0f, 0.0f};
+    changed[2].rest.rotation = glm::angleAxis(radians, glm::vec3{1.0f, 0.0f, 0.0f});
+
+    return skeleton(changed);
+  };
+
+  EXPECT_TRUE(bonesMatch(turned(0.0f), turned(0.001f)));
+  EXPECT_FALSE(bonesMatch(turned(0.0f), turned(0.01f)));
 }
 
 TEST(SkeletonMatch, ListsTheBonesAClipMovesThatAreMissing)
