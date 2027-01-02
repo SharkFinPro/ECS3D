@@ -72,6 +72,7 @@ add_library(${PROJECT_NAME}
   NameInput.h
   AddComponentOffer.h
   AnimatorClipChoices.h
+  AnimatorPreview.h
   AudioSourceEdits.h
   HingeJointChoices.h
   AnimationAssetDetails.h
@@ -218,6 +219,8 @@ add_library(${PROJECT_NAME}
   components/PlayerControllerEditor.h
   components/AnimatorEditor.cpp
   components/AnimatorEditor.h
+  components/AnimatorPreviewControls.cpp
+  components/AnimatorPreviewControls.h
   components/AudioListenerEditor.cpp
   components/AudioListenerEditor.h
   components/AudioSourceEditor.cpp

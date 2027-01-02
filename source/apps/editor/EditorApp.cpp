@@ -764,7 +764,7 @@ void EditorApp::registerEditors()
   registerParticleEmitterEditor(*m_componentEditor, m_assetCache, m_assetRegistry.get());
   registerAudioSourceEditor(*m_componentEditor, m_assetCache, m_assetRegistry.get());
   registerAudioListenerEditor(*m_componentEditor);
-  registerAnimatorEditor(*m_componentEditor, m_assetCache, m_assetRegistry.get());
+  registerAnimatorEditor(*m_componentEditor, m_assetCache, m_assetRegistry.get(), &m_animatorPreview);
   registerEnvironmentEditor(*m_componentEditor);
   registerPostProcessingEditor(*m_componentEditor);
 }
@@ -887,6 +887,7 @@ void EditorApp::variableUpdate()
       m_renderSystem->setParticleFrame({m_sceneStatus, true, editorViewportSettings::readPreviewEffects(*m_settings),
                                         m_particlePreview.takeOverride(), m_particlePreview.target()});
       m_renderSystem->setAnimationFrame({ m_sceneStatus == SceneStatus::stopped, m_interpolator.shownTick() });
+      updateAnimatorPreview(*objectManager);
       m_renderSystem->variableUpdate(*objectManager, *m_assetCache, m_inspectorPanel->getHighlightUUIDs());
     }
 

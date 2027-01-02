@@ -25,6 +25,7 @@
 #include <ParticleBridge.h>
 #include <ParticlePreviewControls.h>
 #include <AnimationAssetDetails.h>
+#include <AnimatorPreview.h>
 #include <ScenePreviewBoxLayout.h>
 #include <ScenePreviewControl.h>
 #include <PlayControls.h>
@@ -377,6 +378,7 @@ private:
   std::optional<scenePreviewBox::StatsReadout> m_statsReadoutBox;
   ParticlePreviewControls m_particlePreview;
   SceneStatus m_particlePreviewSeenStatus = initialEditorSceneStatus;
+  AnimatorPreview m_animatorPreview;
 
   // The Particle Preview panel: a second view that shows one effect alone. It exists only while the panel is open,
   // and the scene is masked out of it while it does. The state is the editor's own and is never sent anywhere.
@@ -778,6 +780,9 @@ private:
   // Points the preview controls at the primary selection when it is a particle emitter, and clears them when the
   // scene status changed since the last frame.
   void retargetParticlePreview(const ObjectManager& objectManager);
+
+  // Follows the selected object's Animator and gives the render system what its preview shows.
+  void updateAnimatorPreview(const ObjectManager& objectManager);
 
   // Draws the local playback controls at the bottom-left of the scene view while a particle emitter is selected.
   void drawParticlePreviewOverlay(const vke::ViewRect& rect);

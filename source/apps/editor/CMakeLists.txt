@@ -3,6 +3,7 @@ project("ECS3DEditor")
 add_executable(${PROJECT_NAME}
   main.cpp
   EditorApp.cpp
+  EditorAppAnimatorPreview.cpp
   EditorAppAssetBody.cpp
   EditorAppConnect.cpp
   EditorAppDockTabs.cpp

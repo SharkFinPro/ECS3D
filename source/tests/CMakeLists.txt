@@ -111,6 +111,7 @@ add_executable(${PROJECT_NAME}
   AnimatorClipChoicesTest.cpp
   AnimatorBindingsTest.cpp
   AnimatorEditTest.cpp
+  AnimatorPreviewTest.cpp
   AnimatorTest.cpp
   SkeletonTest.cpp
   SkeletonMatchTest.cpp
@@ -676,6 +677,7 @@ add_executable(${PROJECT_NAME}
   # The real handler, driven by HingeJointEditorTest.
   ../libs/editor/ComponentEditor.cpp
   ../libs/editor/components/HingeJointEditor.cpp
+  ../libs/editor/components/AnimatorPreviewControls.cpp
 
   # ImGui's core is backend-free and needs no window or GPU, so it compiles in with the Objects panel, the Inspector's
   # object view, the viewport gizmo and its ImGui renderer to let the suite drive real frames headlessly. The glfw and
