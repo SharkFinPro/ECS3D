@@ -178,6 +178,24 @@ TEST(RigEdits, AFreshImportIsOneUndoStepThatRedoBringsBack)
   EXPECT_EQ(sorted(editing.assets()), imported);
 }
 
+TEST(RigEdits, ASkeletonAddedWithoutItsModelIsNamedByItsDisplayName)
+{
+  Editing editing;
+  const AssetRecord model{ .uuid = knight(), .type = AssetType::Model, .path = "models/knight.glb" };
+  editing.assets().registerAsset(model);
+  editing.server.registerAsset(model);
+  editing.import({ clip("walk") });
+  EXPECT_EQ(editing.undoLabel(), "Add Asset knight skeleton");
+
+  editing.step(true);
+  EXPECT_EQ(editing.history.nextRedoLabel(*editing.scene.objectManager, &editing.assets()),
+            "Add Asset knight skeleton");
+
+  editing.step(false);
+  editing.assets().renameAsset(knightRig(), "Body");
+  EXPECT_EQ(editing.undoLabel(), "Add Asset Body");
+}
+
 TEST(RigEdits, TheSameFileTwiceChangesNothing)
 {
   Editing editing;
@@ -348,7 +366,7 @@ TEST(RigEdits, ABoneNameThatIsNotUtf8PlansNothing)
 
   EXPECT_TRUE(plan.ops.empty());
   ASSERT_EQ(plan.warnings.size(), 1u);
-  EXPECT_NE(plan.warnings[0].find("model was not added"), std::string::npos);
+  EXPECT_EQ(plan.warnings[0], "The skeleton was not imported: a bone name is not UTF-8.");
 }
 
 TEST(RigEdits, ALabelThatIsNotUtf8CanStillBeSaved)

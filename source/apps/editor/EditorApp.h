@@ -16,6 +16,7 @@
 #include <edits/EditHistory.h>
 #include <edits/HistoryScope.h>
 #include <edits/PlaySessionHistory.h>
+#include <edits/RigEdits.h>
 #include <edits/TerrainRestore.h>
 #include <UndoRequestGate.h>
 #include <ProjectIdentityCheck.h>
@@ -492,6 +493,9 @@ private:
   void onRenameAsset(const uuids::uuid& assetUUID, const std::string& displayName);
 
   void onRemoveAsset(const uuids::uuid& assetUUID);
+
+  // Applies, sends and records asset changes as one undo step.
+  void onAssetOps(const std::vector<edits::AssetOp>& ops);
 
   void onEditComponent(const uuids::uuid& objectUUID, const std::shared_ptr<Component>& component) const;
 

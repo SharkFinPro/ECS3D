@@ -89,6 +89,9 @@ add_library(${PROJECT_NAME}
   FileDropDialog.h
   ImportBatch.h
   PrefabBodyEdits.h
+  RigImportFlow.h
+  RigReading.cpp
+  RigReading.h
   ParticleEffectEdits.h
   ParticleCurveEdit.h
   ParticlePreviewControls.h

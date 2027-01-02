@@ -55,6 +55,11 @@ void SaveUI::setCanSaveProvider(std::function<bool()> provider)
   m_canSave = std::move(provider);
 }
 
+void SaveUI::setPendingImportProvider(std::function<bool()> provider)
+{
+  m_importPending = std::move(provider);
+}
+
 bool SaveUI::canSave() const
 {
   return !m_canSave || m_canSave();
@@ -347,7 +352,7 @@ void SaveUI::endUncommittedEdit()
 
 bool SaveUI::isDirty() const
 {
-  return m_unsavedChanges.isDirty(historyPosition());
+  return m_unsavedChanges.isDirty(historyPosition(), m_importPending && m_importPending());
 }
 
 void SaveUI::forgetSaveTarget(const std::string& reason)

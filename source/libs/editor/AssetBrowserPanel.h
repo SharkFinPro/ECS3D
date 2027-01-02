@@ -15,11 +15,16 @@
 class AssetCreateFlow;
 class AssetRegistry;
 enum class ImportClashChoice;
+class RigImportFlow;
 class TerrainCreateFlow;
 struct GeneratedTerrain;
 class GpuAssetCache;
 struct ImportedFile;
 class EditorSelection;
+
+namespace edits {
+  struct AssetOp;
+}
 
 // The editor's "Assets" panel: a grid of the replicated AssetRegistry records with thumbnails (the
 // texture image for textures, a labeled tile otherwise). Each tile is a drag-drop source carrying its
@@ -30,6 +35,8 @@ public:
   // The built addAsset blob ({ assetType, uuid, ... }) for the EditorApp to send to the server.
   using AddAssetCallback = std::function<void(const nlohmann::json& addAsset)>;
   using ImportWarningCallback = std::function<void(const std::string& warning)>;
+  // Asset changes that are applied, sent and recorded together as one undo step.
+  using AssetOpsCallback = std::function<void(const std::vector<edits::AssetOp>& ops)>;
   // A generated terrain for the EditorApp to announce, upload and place in the scene. Throws to refuse it, which
   // leaves the form open with the message.
   using CreateTerrainCallback = std::function<void(GeneratedTerrain&& terrain)>;
@@ -44,6 +51,8 @@ public:
 
   // Told about each problem found in an imported model. The import still goes ahead.
   void setImportWarningCallback(ImportWarningCallback callback);
+
+  void setAssetOpsCallback(AssetOpsCallback callback);
 
   void setCreateTerrainCallback(CreateTerrainCallback callback);
 
@@ -65,6 +74,15 @@ public:
   // Makes the asset record for an imported file, or reloads the assets when the path already has one.
   void publishImport(const ImportedFile& file);
 
+  // Adds the models whose files have been read. Called every frame, hidden GUI or not.
+  void pollImports();
+
+  // Drops the models still being read, for a project that is gone.
+  void cancelImports();
+
+  // Whether an import is still being read, so that it has yet to change the project.
+  [[nodiscard]] bool hasPendingImports() const;
+
   void displayMenuItems();
 
 private:
@@ -82,6 +100,7 @@ private:
   LoadSceneCallback m_onLoadScene;
   AddAssetCallback m_onAddAsset;
   ImportWarningCallback m_onImportWarning;
+  AssetOpsCallback m_onAssetOps;
   CreateTerrainCallback m_onCreateTerrain;
   BlockWritesCallback m_blockWrites;
 
@@ -90,6 +109,8 @@ private:
   char m_search[128] = {};
 
   std::unique_ptr<AssetCreateFlow> m_flow;
+
+  std::unique_ptr<RigImportFlow> m_rigImports;
 
   std::unique_ptr<TerrainCreateFlow> m_terrainFlow;
   char m_terrainName[128] = {};

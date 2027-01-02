@@ -244,6 +244,7 @@ add_executable(${PROJECT_NAME}
   PhysicsCombinationTest.cpp
   RiggedModelAssetsTest.cpp
   RigEditsTest.cpp
+  RigImportFlowTest.cpp
   RigImportTest.cpp
   RigidBodyAxisLockDataTest.cpp
   RigidBodyAxisLockTest.cpp

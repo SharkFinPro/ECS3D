@@ -6,9 +6,9 @@ rigged test models, and update it in the same change when that behavior moves.
 ## What exists
 
 Skeletal animation is so far data and math in `source/libs/data/animation/`, headless, the
-[asset records](#asset-records) that hold skeletons and clips, and the [`Animator`](#animator) component. Only code
-makes these records yet. **Nothing in the engine plays a clip yet.** A model imports as one mesh with its node
-transforms baked into the vertices; the file's node hierarchy, skins and clips are discarded.
+[asset records](#asset-records) that hold skeletons and clips, and the [`Animator`](#animator) component.
+[Importing a model](#importing-a-model) makes those records. **Nothing in the engine plays a clip yet**, and a model
+is still drawn as one mesh with its node transforms baked into the vertices.
 
 | Piece | Home | What it is |
 |-------|------|------------|
@@ -94,8 +94,8 @@ interpolated as it is. `inverse` needs a non-zero scale.
 ## Reading a model's rig
 
 `convertRig` turns the bones, clips and warnings that the renderer's `vke::readRiggedModelFile` read into a `Skeleton`
-and its clips. Nothing calls it yet. It is in `ECS3DRenderCore` and needs only the renderer's `RigBones.h`, which has no
-Vulkan in it, so tests build the input by hand.
+and its clips. It is in `ECS3DRenderCore` and needs only the renderer's `RigBones.h`, which has no Vulkan in it, so tests
+build the input by hand.
 
 - **Bones keep the file's order.** A repeated bone or clip name gets `_2`, `_3` and so on, never a name the file has,
   and bytes that are not UTF-8 are replaced. Match a file's bones to a skeleton through `rigBoneNames`.
@@ -134,7 +134,6 @@ A skeleton and a clip are body-carrying assets (`AssetType::Skeleton`, `AssetTyp
   load and by a view that takes a snapshot meanwhile.
 
 `edits/RigEdits.{h,cpp}` plans what a model file's skeleton and clips change, and applies the plan as one undo step.
-Only tests call it so far.
 
 - **Importing a file again** keeps the uuids and display names: for a model with its own skeleton, `planRigImport`
   replaces a changed record, removes a clip the file no longer has and gives no op for an unchanged one.
@@ -146,6 +145,25 @@ Only tests call it so far.
   since an edit server drops a connection that sends a message over 64 MiB.
 - Limits: that cap is per record, and all bodies together still have to fit one snapshot message (64 MiB). Undoing an
   import removes the skeleton even when another editor has since attached clips or models to it.
+
+## Importing a model
+
+The editor reads a `.glb` or `.gltf` file it imports on the renderer's job pool (`readRig`,
+`../../source/libs/editor/RigReading.cpp`, turned as the flattened model is loaded). The headless `RigImportFlow.h`
+plans the result, so the model, its skeleton and its clips are one undo step. Other model formats, `.fbx` included,
+import without a rig.
+
+- **What is imported:** the rig of a file with animations or a skin, as a skeleton and its clips. Any other file gets
+  only its model record. A file of clips without a mesh gets the record and a warning.
+- **The model record waits** for the read. A read that fails, or a rig that cannot be converted or planned, still adds
+  the model and says why. Opening or creating another project drops pending reads, and so does a server that stops
+  being editable. Save As keeps them. A model that had a record and is removed meanwhile is not added again.
+- **A pending import counts as unsaved**, so closing or replacing the project asks first. An import that finishes after
+  Play was pressed is recorded in the play history, so its undo step is discarded at Stop.
+- **Importing again** finds the record by its path and keeps its uuid. A model that has a skeleton is read as a rig
+  whatever the file holds, so it stays one. A shared skeleton is kept while the file's bones still match it, and
+  otherwise the model gets its own, with a warning. Of two imports of one path, only the newer is published.
+- **Not kept:** the mesh is still flattened, so the file's rigid parts and skin weights are not stored.
 
 ## Rigged test models
 

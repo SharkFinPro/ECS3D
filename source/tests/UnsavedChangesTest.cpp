@@ -144,6 +144,19 @@ TEST(UnsavedChanges, AnEditMakesItDirtyAndASaveMakesItCleanAgain)
   EXPECT_FALSE(changes.isDirty(0));
 }
 
+TEST(UnsavedChanges, APendingImportIsDirtyOnlyWhileItIsPending)
+{
+  UnsavedChanges changes;
+  changes.markSaved(0);
+  EXPECT_TRUE(changes.isDirty(0, true));
+
+  changes.beginUncommittedEdit();
+  changes.endUncommittedEdit();
+  changes.markSaved(0);
+  EXPECT_TRUE(changes.isDirty(0, true));
+  EXPECT_FALSE(changes.isDirty(0, false));
+}
+
 TEST(UnsavedChanges, AnEditAfterASaveIsDirtyAgain)
 {
   UnsavedChanges changes;

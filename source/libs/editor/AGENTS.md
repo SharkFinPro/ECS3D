@@ -26,7 +26,7 @@ Related design notes: [undo-redo.md](../../../docs/architecture/undo-redo.md),
   `DefaultDockLayout.h`, `PickClick.h`, `GizmoVisibility.h`, `TerrainStroke.h`, `TerrainToolState.h`,
   `TerrainBrushSession.h`, `TerrainCursor.h`, `TerrainCreateFlow.h`, `TerrainPaletteEditor.h`,
   `TerrainMaterialPrompts.h`, `TerrainPaletteUndo.h`,
-  `ModelImportCheck.h`, `ImportBatch.h`, `DroppedFiles.h`, `DropFlow.h`) so the test suite compiles them without
+  `ModelImportCheck.h`, `RigImportFlow.h`, `ImportBatch.h`, `DroppedFiles.h`, `DropFlow.h`) so the test suite compiles them without
   ImGui. The ImGui code draws. A source that needs no ImGui belongs to `ECS3DEditorCore`, which the suite links.
 - A scene preview's values never enter the replicated scene (Save serializes it, the drift checksum hashes it): they
   only feed the render overlay.

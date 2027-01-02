@@ -77,6 +77,9 @@ void EditorApp::updateGui()
   m_assetBrowser->setEditable(m_serverEditable);
   m_sceneScriptsPanel->setEditable(m_serverEditable);
 
+  // After the editability above, which an import still being read is checked against.
+  m_assetBrowser->pollImports();
+
   // The window's chrome, so it stays when the GUI is hidden: without it the window could not be moved or closed.
   displayTitleBar();
 

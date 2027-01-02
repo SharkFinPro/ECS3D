@@ -9,6 +9,7 @@
 #include "GuiComponents.h"
 #include "ImportBatch.h"
 #include "ModelMeshWarnings.h"
+#include "RigImportFlow.h"
 #include "Selection.h"
 #include "TerrainCreateFlow.h"
 #include <AssetImport.h>
@@ -18,7 +19,9 @@
 #include <ProjectPaths.h>
 #include <TextureThumbnails.h>
 #include <VulkanEngine/VulkanEngine.h>
+#include <VulkanEngine/components/assets/AssetManager.h>
 #include <VulkanEngine/components/window/Window.h>
+#include <VulkanEngine/utilities/JobPool.h>
 #include <nfd.h>
 #include <nlohmann/json.hpp>
 #include <imgui.h>
@@ -84,12 +87,31 @@ namespace {
     const bool exists = std::filesystem::exists(AssetCreateFlow::scriptDirectory(projectRoot) / (name + ".cs"), ec);
     return !ec && exists;
   }
+
+  // Without a job pool the job runs here.
+  [[nodiscard]] RigImportFlow::Actions rigReading(std::shared_ptr<GpuAssetCache> cache)
+  {
+    return {
+      .read = readRig,
+      .submit = [cache = std::move(cache)](std::function<void()> job) {
+        if (const auto pool = cache->getRenderer()->getAssetManager()->getJobPool())
+        {
+          pool->submit(std::move(job));
+        }
+        else
+        {
+          job();
+        }
+      }
+    };
+  }
 }
 
 AssetBrowserPanel::AssetBrowserPanel(const AssetRegistry* assetRegistry, std::shared_ptr<GpuAssetCache> assetCache)
   : m_assetRegistry(assetRegistry),
     m_assetCache(std::move(assetCache)),
     m_flow(std::make_unique<AssetCreateFlow>()),
+    m_rigImports(std::make_unique<RigImportFlow>(rigReading(m_assetCache))),
     m_terrainFlow(std::make_unique<TerrainCreateFlow>())
 {}
 
@@ -108,6 +130,11 @@ void AssetBrowserPanel::setAddAssetCallback(AddAssetCallback callback)
 void AssetBrowserPanel::setImportWarningCallback(ImportWarningCallback callback)
 {
   m_onImportWarning = std::move(callback);
+}
+
+void AssetBrowserPanel::setAssetOpsCallback(AssetOpsCallback callback)
+{
+  m_onAssetOps = std::move(callback);
 }
 
 void AssetBrowserPanel::setCreateTerrainCallback(CreateTerrainCallback callback)
@@ -796,14 +823,50 @@ void AssetBrowserPanel::publishImport(const ImportedFile& file)
     }
   }
 
-  if (AssetCreateFlow::keepsRecord(*m_assetRegistry, file.path))
+  const bool kept = AssetCreateFlow::keepsRecord(*m_assetRegistry, file.path);
+  if (kept)
   {
     m_assetCache->requestAssetReset();
   }
-  else if (m_onAddAsset)
+
+  if (file.kind == ImportKind::model && RigImportFlow::reads(pathFromUtf8(file.path.c_str())))
+  {
+    m_rigImports->request(*m_assetRegistry, file.path,
+                          m_assetCache->getProjectRoot() / pathFromUtf8(file.path.c_str()));
+  }
+  else if (!kept && m_onAddAsset)
   {
     m_onAddAsset(AssetCreateFlow::importedAssetJson(newUuid(), file.path, file.kind));
   }
+}
+
+void AssetBrowserPanel::pollImports()
+{
+  while (const auto result = m_rigImports->poll(*m_assetRegistry, m_editable))
+  {
+    for (const auto& warning : result->plan.warnings)
+    {
+      if (m_onImportWarning)
+      {
+        m_onImportWarning(warning);
+      }
+    }
+
+    if (!result->plan.ops.empty() && m_onAssetOps)
+    {
+      m_onAssetOps(result->plan.ops);
+    }
+  }
+}
+
+void AssetBrowserPanel::cancelImports()
+{
+  m_rigImports->cancel();
+}
+
+bool AssetBrowserPanel::hasPendingImports() const
+{
+  return m_rigImports->hasPending();
 }
 
 void AssetBrowserPanel::activateCreatedScene()
