@@ -19,7 +19,8 @@ struct RagdollShape {
   glm::quat rotation{1.0f, 0.0f, 0.0f, 0.0f};   // w, x, y, z
   glm::vec3 halfExtents{0.1f};                  // boxes
   float radius = 0.1f;                          // capsules and spheres
-  float height = 0.4f;                          // capsules: along local +Y, both caps included
+  // Capsules: along local +Y, both caps included. Below twice the radius it is a sphere, as in CapsuleCollider.
+  float height = 0.4f;
 
   bool operator==(const RagdollShape&) const = default;
 };

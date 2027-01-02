@@ -77,6 +77,21 @@ TEST(RagdollCodec, WritesTheDocumentedForm)
             sampleDefinition().bodies[0].shape.rotation.w);
 }
 
+TEST(RagdollCodec, WritesAndReadsACapsuleOnABallJoint)
+{
+  RagdollDefinition definition = sampleDefinition();
+  definition.bodies[0].shape.kind = RagdollShapeKind::Capsule;
+  definition.bodies[0].joint.kind = RagdollJointKind::Ball;
+
+  const json body = ragdollToJSON(definition);
+  EXPECT_EQ(body.at(json::json_pointer("/bodies/0/shape/kind")), "capsule");
+  EXPECT_EQ(body.at(json::json_pointer("/bodies/0/joint/kind")), "ball");
+
+  const auto read = ragdollFromJSON(body);
+  ASSERT_TRUE(read.has_value());
+  EXPECT_EQ(*read, definition);
+}
+
 TEST(RagdollCodec, RequiresEveryKey)
 {
   const json valid = ragdollToJSON(sampleDefinition());
