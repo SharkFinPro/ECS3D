@@ -170,3 +170,53 @@ TEST_F(ObjectTreeDragTest, ReleasingASelectedRowWithoutADragSelectsItAlone)
   EXPECT_EQ(m_selection->objectUUID(), m_roots[0]->getUUID());
   EXPECT_TRUE(m_edits.empty());
 }
+
+TEST_F(ObjectTreeDragTest, DraggingAnUnselectedRowLeavesTheSelection)
+{
+  m_selection->selectObject(m_roots[0]->getUUID());
+  const float from = rowY(m_roots[1]);
+  const float to = rowY(m_roots[2]);
+
+  moveMouse(from);
+  setMouseDown(true);
+  EXPECT_EQ(m_selection->objectUUID(), m_roots[0]->getUUID());
+  moveMouse(to);
+  setMouseDown(false);
+  renderFrame();
+
+  EXPECT_EQ(m_selection->size(), 1u);
+  EXPECT_EQ(m_selection->objectUUID(), m_roots[0]->getUUID());
+  EXPECT_EQ(m_edits.size(), 1u);
+}
+
+TEST_F(ObjectTreeDragTest, ClickingAnUnselectedRowSelectsItOnRelease)
+{
+  m_selection->selectObject(m_roots[0]->getUUID());
+
+  moveMouse(rowY(m_roots[2]));
+  setMouseDown(true);
+  EXPECT_EQ(m_selection->objectUUID(), m_roots[0]->getUUID());
+
+  setMouseDown(false);
+
+  EXPECT_EQ(m_selection->objectUUID(), m_roots[2]->getUUID());
+}
+
+TEST_F(ObjectTreeDragTest, ReleasingARowRemovedWhileHeldLeavesTheSelection)
+{
+  moveMouse(rowY(m_roots[2]));
+  setMouseDown(true);
+  m_scene.objectManager->removeSubtree(m_roots[2]);
+  renderFrame();
+
+  setMouseDown(false);
+
+  EXPECT_EQ(m_selection->size(), 2u);
+
+  // Control: a press on a row that stays still selects it on release.
+  moveMouse(rowY(m_roots[1]));
+  setMouseDown(true);
+  setMouseDown(false);
+  EXPECT_EQ(m_selection->size(), 1u);
+  EXPECT_EQ(m_selection->objectUUID(), m_roots[1]->getUUID());
+}

@@ -5,6 +5,7 @@
 #include "../EditorTheme.h"
 #include "../GuiComponents.h"
 #include "../MixedFields.h"
+#include "../ObjectChoices.h"
 #include "AssetSlot.h"
 #include "ScriptFieldAsset.h"
 #include "ScriptFieldColor.h"
@@ -12,13 +13,17 @@
 #include "ScriptFieldLabel.h"
 #include "ScriptFieldSlider.h"
 #include "ScriptFieldString.h"
+#include <ScriptObjectReferences.h>
+#include <objects/Object.h>
 #include <objects/components/Script.h>
 #include <nlohmann/json.hpp>
 #include <uuid.h>
 #include <imgui.h>
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 
 namespace {
@@ -217,12 +222,97 @@ namespace {
     return edited;
   }
 
-  bool drawFieldValue(const FieldRow& row, const AssetRegistry* registry, const std::shared_ptr<GpuAssetCache>& cache)
+  // The open combo's rows; holds the value of the one picked this frame.
+  std::optional<std::string> pickObject(const ObjectManager* manager, const std::string& current,
+                                        const bool fieldMixed)
+  {
+    const auto selected = current.empty() ? std::optional(uuids::uuid{}) : uuids::uuid::from_string(current);
+    std::optional<std::string> chosen;
+
+    for (const auto& choice : objectChoices::buildChoices(manager, {}, objectChoices::noneLabel))
+    {
+      ImGui::PushID(uuids::to_string(choice.uuid).c_str());
+      if (ImGui::Selectable(choice.label.c_str(), selected == choice.uuid && !fieldMixed))
+      {
+        chosen = objectChoices::referenceValue(choice.uuid);
+      }
+      ImGui::PopID();
+    }
+
+    return chosen;
+  }
+
+  // An Objects row dragged onto the item just drawn.
+  std::optional<std::string> acceptObjectDrop(const ObjectManager* manager)
+  {
+    if (!ImGui::BeginDragDropTarget())
+    {
+      return std::nullopt;
+    }
+
+    std::optional<std::string> dropped;
+    if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("object"))
+    {
+      dropped = objectChoices::droppedReference(
+        manager, std::string_view(static_cast<const char*>(payload->Data), payload->DataSize));
+    }
+    ImGui::EndDragDropTarget();
+
+    return dropped;
+  }
+
+  bool drawObjectField(const FieldRow& row, const ObjectManager* manager)
+  {
+    const auto& value = row.field.at("value");
+    const std::string current = value.is_string() ? value.get<std::string>() : std::string();
+    const bool fieldMixed = row.isMixed();
+    std::optional<std::string> chosen;
+
+    ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, fieldMixed);
+    const bool open = ImGui::BeginCombo(row.label.c_str(),
+                                        objectChoices::referenceLabel(manager, current).c_str());
+    ImGui::PopItemFlag();
+    if (open)
+    {
+      chosen = pickObject(manager, current, fieldMixed);
+      ImGui::EndCombo();
+    }
+
+    if (ImGui::BeginPopupContextItem("objectMenu"))
+    {
+      if (ImGui::MenuItem("Clear", nullptr, false, fieldMixed || !current.empty()))
+      {
+        chosen = "";
+      }
+      ImGui::EndPopup();
+    }
+
+    if (auto dropped = acceptObjectDrop(manager))
+    {
+      chosen = std::move(dropped);
+    }
+
+    const bool edited = chosen && row.mixed.picked(row.key, *chosen != current);
+    if (edited)
+    {
+      row.field["value"] = *chosen;
+    }
+
+    return edited;
+  }
+
+  bool drawFieldValue(const FieldRow& row, const ObjectManager* manager, const AssetRegistry* registry,
+                      const std::shared_ptr<GpuAssetCache>& cache)
   {
     // Only a string field can be an asset reference, so this goes ahead of the widget for its type.
     if (const auto assetType = scriptFieldAssetType(row.field))
     {
       return drawAssetField(row, *assetType, registry, cache);
+    }
+
+    if (isScriptObjectReference(row.field))
+    {
+      return drawObjectField(row, manager);
     }
 
     static constexpr std::pair<const char*, bool(*)(const FieldRow&)> widgets[] = {
@@ -246,8 +336,8 @@ namespace {
   }
 }
 
-bool drawScriptFieldWidgets(nlohmann::json& fields, const MixedFields& mixed, const AssetRegistry* registry,
-                            const std::shared_ptr<GpuAssetCache>& cache)
+bool drawScriptFieldWidgets(nlohmann::json& fields, const MixedFields& mixed, const ObjectManager* manager,
+                            const AssetRegistry* registry, const std::shared_ptr<GpuAssetCache>& cache)
 {
   bool edited = false;
 
@@ -268,7 +358,7 @@ bool drawScriptFieldWidgets(nlohmann::json& fields, const MixedFields& mixed, co
       ImGui::SeparatorText(header.c_str());
     }
 
-    edited = drawFieldValue(row, registry, cache) || edited;
+    edited = drawFieldValue(row, manager, registry, cache) || edited;
 
     if (const auto tooltip = scriptFieldText(field, "tooltip"); !tooltip.empty() && ImGui::IsItemHovered())
     {
@@ -317,7 +407,8 @@ void registerScriptEditor(ComponentEditor& componentEditor, const AssetRegistry*
       // The exposed-field blob is synced from the live C# instance on the server. Edit a copy and push
       // it back; the editor sends it on as a component edit, the server writes it into the instance.
       nlohmann::json fields = script->getFields();
-      edited = drawScriptFieldWidgets(fields, mixed, registry, cache);
+      const Object* owner = script->getOwner();
+      edited = drawScriptFieldWidgets(fields, mixed, owner ? owner->getManager() : nullptr, registry, cache);
 
       if (edited)
       {

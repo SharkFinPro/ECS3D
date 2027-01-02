@@ -615,6 +615,7 @@ add_executable(${PROJECT_NAME}
   InputUtilsBindingsTest.cpp
   KeyEventLogTest.cpp
   ScriptKeyEnumTest.cpp
+  ScriptObjectReferenceTest.cpp
   PlayerSlotsTest.cpp
   PlayerVisibilityTest.cpp
   WireTypesTest.cpp

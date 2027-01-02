@@ -660,6 +660,25 @@ namespace {
     EXPECT_EQ(state.jsons["mode"], "\"Chase\"");
   }
 
+  TEST_F(ScriptSystemTest, ADuplicateMadeDuringPlayWritesTheRetargetedReferenceToItsInstance)
+  {
+    state.exposedByClass["Door"] = R"([{"name":"button","type":"string","object":true}])";
+    const auto root = fixtures::addObject(scene, "Root");
+    const auto child = fixtures::addChildObject(scene, "Button", root);
+    addScript(root, "Door", { { { "name", "button" }, { "type", "string" }, { "object", true },
+                                { "value", uuids::to_string(child->getUUID()) } } });
+    manager().start();
+    scriptSystem.start(manager());
+    ASSERT_EQ(state.strings["button"], uuids::to_string(child->getUUID()));
+
+    manager().duplicateObject(root);
+    scriptSystem.attachAll(manager());
+
+    const auto& copy = manager().getObjects().back();
+    ASSERT_NE(copy, root);
+    EXPECT_EQ(state.strings["button"], uuids::to_string(copy->getChildren().at(0)->getUUID()));
+  }
+
   TEST_F(ScriptSystemHotReloadTest, AFieldRenamedByAReloadKeepsItsValue)
   {
     state.exposedByClass["Mover"] = R"([{"name":"speed","type":"float"}])";

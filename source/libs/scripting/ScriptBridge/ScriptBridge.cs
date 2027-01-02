@@ -671,12 +671,15 @@ public static class Bridge
     private static object DescribeField(FieldInfo field, string type)
     {
         var (min, max) = RangeBounds(field, type);
+        var asset = AssetKind(field, type);
         return new
         {
             name        = field.Name,
             displayName = field.GetCustomAttribute<ExposeToEditorAttribute>()!.DisplayName ?? field.Name,
             type,
-            asset       = AssetKind(field, type),
+            asset,
+            @object     = TrueOrNull(type == "string" && asset == null &&
+                                     field.IsDefined(typeof(ObjectReferenceAttribute))),
             color       = TrueOrNull(type == "vector3" && field.IsDefined(typeof(ColorAttribute))),
             options     = type == "enum" ? ScriptFieldJson.EnumOptions(field.FieldType) : null,
             min,

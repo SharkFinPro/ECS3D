@@ -218,6 +218,43 @@ or animation clip from the Assets panel onto it. Right-click the slot and choose
 Put `[Color]` on a `Vector3` field as well and the Inspector draws a color picker for it instead of three number
 boxes. X, Y and Z are red, green and blue, where 1 is full strength. The boxes show 0 to 255.
 
+Put `[ObjectReference]` on a `string` field to pick an object of the scene. The Inspector draws a list of the
+objects, and you can also drag one from the Objects panel onto it. The field holds the object's uuid as text, or
+`""` for none. When you duplicate or spawn a group of objects, a reference inside the group points at the copy.
+A prefab saved before you added `[ObjectReference]` to the field does not do this until you save the prefab again.
+For example, a door that sinks out of the way while a button is pressed:
+
+```csharp
+using System.Numerics;
+using ScriptBridge;
+
+public class Button : ScriptBase
+{
+    public bool isPressed;
+
+    public override void onTriggerEnter(string otherUuid) => isPressed = true;
+
+    public override void onTriggerExit(string otherUuid) => isPressed = false;
+}
+
+public class Door : ScriptBase
+{
+    [ExposeToEditor("Button")]
+    [ObjectReference]
+    private string m_button = "";
+
+    private Vector3 m_closed;
+
+    public override void start() => m_closed = transform.getLocalPosition();
+
+    public override void fixedUpdate(float dt)
+    {
+        bool open = World.tryGetScript(m_button, out Button button) && button.isPressed;
+        transform.setLocalPosition(open ? m_closed - new Vector3(0.0f, 2.0f, 0.0f) : m_closed);
+    }
+}
+```
+
 More attributes describe how the Inspector shows a field:
 
 ```csharp

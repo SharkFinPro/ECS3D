@@ -62,9 +62,10 @@ object clears the search.
 row into view on the next frame the window submits its items, clearing a search that hides it. Emptying the search
 field calls it for the selected object once the field is no longer active, unless a click in the panel ended the
 edit. The range, row-action targets, depth-first order, count label and sort rules live in the headless
-`ObjectTreeOrder.h`; the viewport has its own rule, described under Viewport gizmos below. A plain press on a row
-of a multi-object selection keeps the selection, and selects that row alone
-only on a release without a drag. Dragging such a row moves the whole selection. An object whose ancestor also
+`ObjectTreeOrder.h`; the viewport has its own rule, described under Viewport gizmos below. While the scene is
+editable, a plain press on a row keeps the selection, and selects that row alone
+only on a release without a drag, so a row can be dragged onto a field of the selected object. Dragging a row of a
+multi-object selection moves the whole selection. An object whose ancestor also
 moves stays inside it, and the rest keep their scene order. A drop onto a row or the empty area puts them last
 under that parent, in order, including the ones already there; a single object already there is left alone. A
 drop between rows puts them together at the insertion line. A target inside any moved object's subtree is
@@ -266,7 +267,7 @@ all views, so hidden objects shadow as before). The views draw no grid. The mode
 the Particle Preview has none.
 
 The Hinge Joint section (`components/HingeJointEditor.cpp`) edits `connectedObject` through a combo whose entries the
-headless `HingeJointChoices.h` builds only while the combo is open: "(World)" (the nil uuid) first, then every object
+headless `ObjectChoices.h` builds only while the combo is open: "(World)" (the nil uuid) first, then every object
 but the selected ones in the tree's authored order, each labeled by its ancestor path ("Frame / Hinge"), with a short
 uuid suffix when two object labels still match. The closed combo resolves the current target directly: a uuid that
 names no object reads "(missing)" and is kept until another entry is picked, and the joint's own uuid reads "(self)".
@@ -274,6 +275,11 @@ Picking the primary's own target while the selection disagrees sets it on the ot
 selected uuids for that exclusion. Anchor and Axis use
 `xyzGuiBoxed`, so a non-finite entry is refused; the component normalizes the axis and ignores a zero one. The Add
 Component menu (`AddComponentOffer.h`) offers Hinge Joint under the same rule as Rigid Body: not on a terrain.
+
+A script field marked `[ObjectReference]` (`components/ScriptEditor.cpp`, for object and scene scripts) draws the
+same combo from `ObjectChoices.h`, with "(None)" first and no object left out. It also takes a row dragged from the
+Objects panel, which must be an object of the script's own tree (a prefab's, in the prefab editor); with a
+multi-selection the dragged row is the one set. Right-click > Clear empties it.
 
 The Particle Emitter section (`components/ParticleEmitterEditor.cpp`) has an Effect asset slot (drop a particle effect; a
 Clear button resets it to none), Play On Start, Speed and Destroy When Finished. Playing is shown read-only: it is live

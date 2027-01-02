@@ -653,7 +653,7 @@ void ObjectGUIManager::displayGui(const ObjectManager* objectManager)
     // A Shift-click range needs the full on-screen order, which isn't known until every row above has
     // been visited - so the click a row registered this frame is only resolved now.
     applyPendingClick();
-    applyHeldClick();
+    applyHeldClick(objectManager);
     handleSelectAll(objectManager);
 
     // The empty area below the tree is the scene root: drop an object there to reparent it to the root,
@@ -842,7 +842,7 @@ void ObjectGUIManager::displayObjectTree(const std::shared_ptr<Object>& object)
     // Shift-click range needs it). The Inspector's ObjectInspector folds its Add Component list closed
     // on its own when it notices the selection changed, so nothing else is needed here.
     const auto& io = ImGui::GetIO();
-    if (m_editable && !io.KeyCtrl && !io.KeyShift && targetsFor(object).size() > 1)
+    if (objectTreeOrder::selectsOnRelease(m_editable, io.KeyCtrl, io.KeyShift))
     {
       m_heldRow = object->getUUID();
     }
@@ -1022,20 +1022,23 @@ void ObjectGUIManager::applyPendingClick()
   m_rangeAnchor = uuid;
 }
 
-void ObjectGUIManager::applyHeldClick()
+void ObjectGUIManager::applyHeldClick(const ObjectManager* objectManager)
 {
   if (!m_heldRow.has_value())
   {
     return;
   }
 
-  const bool dragging = ImGui::GetDragDropPayload() != nullptr;
-  if (!dragging && ImGui::IsMouseDown(ImGuiMouseButton_Left))
+  const auto press = objectTreeOrder::heldPress(ImGui::GetDragDropPayload() != nullptr,
+                                                ImGui::IsMouseDown(ImGuiMouseButton_Left),
+                                                ImGui::IsMouseReleased(ImGuiMouseButton_Left));
+  if (press == objectTreeOrder::HeldPress::wait)
   {
     return;
   }
 
-  if (!dragging && ImGui::IsMouseReleased(ImGuiMouseButton_Left))
+  // The row may have been removed while the button was held.
+  if (press == objectTreeOrder::HeldPress::select && objectManager->getObjectByUUID(m_heldRow.value()))
   {
     m_selection->selectObject(m_heldRow.value());
     m_rangeAnchor = m_heldRow;

@@ -123,6 +123,37 @@ TEST(ObjectClipboard, CopiesTakeNewIdsAndReferencesInsideTheGroupFollowThem)
   EXPECT_EQ(script->getFields().at(0).at("value"), uuids::to_string(childCopy->getUUID()));
 }
 
+TEST(ObjectClipboard, MarkedReferenceFieldsFollowTheCopiedObjects)
+{
+  const auto scene = makeScene();
+  const auto outside = addObject(scene, "Outside");
+  const auto root = addObject(scene, "Root");
+  const auto child = addChildObject(scene, "Child", root);
+  addReferenceScript(scene, root, child->getUUID());
+  addReferenceScript(scene, child, outside->getUUID());
+  for (const auto& object : { root, child })
+  {
+    const auto script = std::dynamic_pointer_cast<Script>(object->getScripts().at(0));
+    auto fields = script->getFields();
+    fields[0]["object"] = true;
+    fields[0]["value"] = "{" + fields[0]["value"].get<std::string>() + "}";
+    script->setFields(fields);
+  }
+
+  const auto edit = pasted(scene, copied(scene, { root->getUUID() }));
+  ASSERT_NO_FATAL_FAILURE(applyEdit(scene, edit));
+
+  const auto& copy = scene.objectManager->getObjects().back();
+  const auto& childCopy = copy->getChildren().at(0);
+  const auto valueOf = [](const std::shared_ptr<Object>& object) {
+    const auto script = std::dynamic_pointer_cast<Script>(object->getScripts().at(0));
+
+    return script->getFields().at(0).at("value").get<std::string>();
+  };
+  EXPECT_EQ(valueOf(copy), uuids::to_string(childCopy->getUUID()));
+  EXPECT_EQ(valueOf(childCopy), "{" + uuids::to_string(outside->getUUID()) + "}");
+}
+
 TEST(ObjectClipboard, PastesIntoAnotherScene)
 {
   const auto source = makeScene();

@@ -1,18 +1,22 @@
-#ifndef HINGEJOINTCHOICES_H
-#define HINGEJOINTCHOICES_H
+#ifndef OBJECTCHOICES_H
+#define OBJECTCHOICES_H
 
 #include <objects/Object.h>
 #include <objects/ObjectManager.h>
 #include <algorithm>
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 #include <uuid.h>
 
-namespace hingeJointChoices {
+// The objects a field that names one can be set to, and how its value reads.
+namespace objectChoices {
   inline constexpr const char* worldLabel = "(World)";
+  inline constexpr const char* noneLabel = "(None)";
   inline constexpr const char* missingLabel = "(missing)";
   inline constexpr const char* selfLabel = "(self)";
 
@@ -47,14 +51,14 @@ namespace hingeJointChoices {
     }
   }
 
-  // "(World)" (the nil uuid) first, then every object but those in `excluded` (the selected objects, so a
-  // joint cannot be pointed at its own body) in the object tree's authored order. Object labels that still
-  // collide after the path get a short uuid suffix.
+  // `firstLabel` (the nil uuid) first, then every object but those in `excluded` in the object tree's authored
+  // order. Object labels that still collide after the path get a short uuid suffix.
   [[nodiscard]] inline std::vector<Choice> buildChoices(const ObjectManager* manager,
-                                                        const std::vector<uuids::uuid>& excluded)
+                                                        const std::vector<uuids::uuid>& excluded,
+                                                        const char* firstLabel)
   {
     std::vector<Choice> choices;
-    choices.push_back({ uuids::uuid{}, worldLabel });
+    choices.push_back({ uuids::uuid{}, firstLabel });
 
     if (manager)
     {
@@ -81,14 +85,14 @@ namespace hingeJointChoices {
     return choices;
   }
 
-  // The closed combo's text, resolved without building the list: the joint's own uuid reads "(self)" and a
-  // uuid that names no object reads "(missing)".
+  // The closed combo's text, resolved without building the list: the nil uuid reads `firstLabel`, `owner` reads
+  // "(self)" and a uuid that names no object reads "(missing)".
   [[nodiscard]] inline std::string labelFor(const ObjectManager* manager, const uuids::uuid& owner,
-                                            const uuids::uuid& connected)
+                                            const uuids::uuid& connected, const char* firstLabel)
   {
     if (connected.is_nil())
     {
-      return worldLabel;
+      return firstLabel;
     }
 
     if (connected == owner)
@@ -100,6 +104,37 @@ namespace hingeJointChoices {
 
     return object ? pathLabel(*object) : std::string(missingLabel);
   }
+
+  // A script's field holds the uuid as text, "" for none. Unlike a joint it may name its own object.
+  [[nodiscard]] inline std::string referenceLabel(const ObjectManager* manager, const std::string& value)
+  {
+    if (value.empty())
+    {
+      return noneLabel;
+    }
+
+    const auto uuid = uuids::uuid::from_string(value);
+
+    return uuid ? labelFor(manager, uuids::uuid{}, *uuid, noneLabel) : std::string(missingLabel);
+  }
+
+  [[nodiscard]] inline std::string referenceValue(const uuids::uuid& uuid)
+  {
+    return uuid.is_nil() ? std::string() : uuids::to_string(uuid);
+  }
+
+  // The value that dropping an Objects row sets; empty for a row that is no object of `manager`.
+  [[nodiscard]] inline std::optional<std::string> droppedReference(const ObjectManager* manager,
+                                                                   const std::string_view payload)
+  {
+    const auto uuid = uuids::uuid::from_string(payload);
+    if (!manager || !uuid || !manager->getObjectByUUID(*uuid))
+    {
+      return std::nullopt;
+    }
+
+    return uuids::to_string(*uuid);
+  }
 }
 
-#endif //HINGEJOINTCHOICES_H
+#endif //OBJECTCHOICES_H

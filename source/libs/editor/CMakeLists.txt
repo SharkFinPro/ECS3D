@@ -16,6 +16,7 @@ add_library(ECS3DEditorCore
   GizmoEditSending.h
   MeshCheck.cpp
   MeshCheck.h
+  ObjectChoices.h
   ObjectClipboard.cpp
   ObjectClipboard.h
   ProfilerCapture.cpp
@@ -72,7 +73,6 @@ add_library(${PROJECT_NAME}
   NameInput.h
   AddComponentOffer.h
   AudioSourceEdits.h
-  HingeJointChoices.h
   AssetInspector.cpp
   AssetInspector.h
   ParticleEffectInspector.cpp

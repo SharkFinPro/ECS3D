@@ -50,6 +50,7 @@ add_library(${PROJECT_NAME}
   ProjectPaths.h
   ProjectReferenceChecker.cpp
   ProjectReferenceChecker.h
+  ScriptObjectReferences.h
   ProjectSchema.cpp
   ProjectSchema.h
   ProjectSerializer.cpp

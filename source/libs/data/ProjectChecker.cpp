@@ -471,7 +471,8 @@ void ProjectChecker::checkScript(const json& script, const std::string& path, st
 void ProjectChecker::checkScriptField(const json& field, const std::string& path)
 {
   if (!checkMembers(field, { "name", "type", "value" },
-                    { "displayName", "asset", "color", "options", "min", "max", "tooltip", "header", "hidden" }, path)
+                    { "displayName", "asset", "object", "color", "options", "min", "max", "tooltip", "header", "hidden" },
+                    path)
       || !field.contains("type") || !field.contains("value"))
   {
     return;

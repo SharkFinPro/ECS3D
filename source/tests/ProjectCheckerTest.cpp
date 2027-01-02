@@ -270,6 +270,34 @@ TEST(ProjectChecker, AcceptsVectorTwoAndEnumScriptFields)
   EXPECT_TRUE(reports(problems, "fields[1].value", "")) << describe(problems);
 }
 
+TEST(ProjectChecker, HoldsAnObjectReferenceFieldToTheObjectsOfItsScene)
+{
+  json document = projectWith(json::array());
+  const std::string inScene = document["assets"]["scenes"][0]["objects"][0]["uuid"];
+  const std::string asset = document["assets"]["scenes"][0]["uuid"];
+  json field = { { "name", "m_button" }, { "type", "string" }, { "object", true }, { "value", inScene } };
+  const auto withValue = [&document, &field](const std::string& value) {
+    field["value"] = value;
+    document["assets"]["scenes"][0]["scripts"] = json::array(
+      { { { "className", "A" }, { "fields", json::array({ field }) } } });
+
+    return check(document);
+  };
+
+  for (const auto& value : { inScene, std::string(), uuids::to_string(uuids::uuid{}) })
+  {
+    const auto accepted = withValue(value);
+    EXPECT_FALSE(reports(accepted, "fields[0].value", "", true)) << describe(accepted);
+  }
+
+  for (const auto& value : { asset, std::string("door"), inScene.substr(0, 20) })
+  {
+    const auto refused = withValue(value);
+    EXPECT_TRUE(reports(refused, "fields[0].value", "no object here has this uuid", true)) << value << "\n"
+                                                                                          << describe(refused);
+  }
+}
+
 TEST(ProjectChecker, ReportsTextThatIsNoUuidInEveryUuidField)
 {
   json model = component("ModelRenderer");

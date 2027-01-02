@@ -1,7 +1,7 @@
 #include "HingeJointEditor.h"
 #include "../ComponentEditor.h"
 #include "../GuiComponents.h"
-#include "../HingeJointChoices.h"
+#include "../ObjectChoices.h"
 #include "../MixedFields.h"
 #include <objects/Object.h>
 #include <objects/ObjectManager.h>
@@ -45,11 +45,13 @@ void registerHingeJointEditor(ComponentEditor& componentEditor)
       ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
       ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, connectedMixed);
       const bool open = ImGui::BeginCombo("##ConnectedObject",
-                                          hingeJointChoices::labelFor(manager, ownerUUID, connected).c_str());
+                                          objectChoices::labelFor(manager, ownerUUID, connected,
+                                                                  objectChoices::worldLabel).c_str());
       ImGui::PopItemFlag();
       if (open)
       {
-        const auto choices = hingeJointChoices::buildChoices(manager, selectedUUIDs);
+        const auto choices = objectChoices::buildChoices(manager, selectedUUIDs,
+                                                          objectChoices::worldLabel);
 
         for (const auto& choice : choices)
         {
