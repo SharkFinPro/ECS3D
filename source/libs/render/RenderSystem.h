@@ -1,6 +1,7 @@
 #ifndef RENDERSYSTEM_H
 #define RENDERSYSTEM_H
 
+#include "AnimationPose.h"
 #include "CameraCut.h"
 #include "EntryChanges.h"
 #include "LiveObjectTracker.h"
@@ -33,6 +34,7 @@ namespace vke {
   class PointLight;
   class Renderer3D;
   class RenderObject;
+  class RiggedObject;
   class SpotLight;
   class View;
   class VolumeSurface;
@@ -66,6 +68,9 @@ public:
 
   // What the particle emitters need besides the objects themselves; the app sets it before each variableUpdate.
   void setParticleFrame(const ParticleFrameContext& context);
+
+  // The time rigged models are posed at; the app sets it before each variableUpdate.
+  void setAnimationFrame(const AnimationFrame& frame);
 
   // Caps what the scene asks for, from the next variableUpdate. The isolated particle preview is not capped.
   void setLimits(const RenderLimits& limits);
@@ -225,6 +230,8 @@ private:
     // A reset released the render objects.
     uint64_t resetCount = 0;
     uint64_t previewRevision = 0;
+    // A model became or stopped being a rig.
+    uint64_t rigRevision = 0;
     std::optional<PlayerViewer<vke::ViewMask>> viewer;
     vke::ViewMask sceneViewMask;
 
@@ -261,8 +268,9 @@ private:
   void prepareEntries(GpuAssetCache& assetCache, std::span<const uuids::uuid> highlightUUIDs);
 
   // Runs on the renderer's workers, one call per uuid at a time. Writes m_preparedEntries[index] and what the entry's
-  // uuid owns: the cached render object, its TransformPushGate, and the owner of its preview components (applyPreview
-  // calls setOwner). Entries repeating a uuid are called after the workers.
+  // uuid owns: the cached render object, its TransformPushGate, for a rig its RigPlayback and the arrived states of its
+  // Animator, which the pose takes, and the owner of its preview components (applyPreview calls setOwner). Entries
+  // repeating a uuid are called after the workers.
   void prepareEntry(std::size_t index, GpuAssetCache& assetCache, RenderComponents& previewStorage,
                     std::span<const uuids::uuid> highlightUUIDs);
 
@@ -275,6 +283,35 @@ private:
   // The entry's render object, resolved where needed, or null; a highlighted one is also noted for its outline.
   [[nodiscard]] vke::RenderObject* resolveModel(std::size_t index, const RenderComponents& components,
                                                 GpuAssetCache& assetCache);
+
+  // A rig to submit this frame.
+  struct RigDraw {
+    std::shared_ptr<vke::RiggedObject> rig;
+    vke::ViewMask views;
+    uuids::uuid owner;
+    bool highlighted = false;
+  };
+
+  void addRigDraw(std::size_t index, const std::shared_ptr<vke::RiggedObject>& rig);
+
+  // Pushes the entry's state to its rig and poses it with rigModel, which the rig was made from. May run for
+  // different rigs at once.
+  void pushRigState(vke::RiggedObject& rig, RigPlayback* playback, const uuids::uuid& rigModel, bool pushesTransform,
+                    const RenderComponents& components, GpuAssetCache& assetCache) const;
+
+  // Resolves the entry's model through the asset cache and gives it the entry's state. A rig is added to the draws;
+  // otherwise returns the render object, or null.
+  [[nodiscard]] std::shared_ptr<vke::RenderObject> resolveDrawn(std::size_t index, const RenderComponents& components,
+                                                                GpuAssetCache& assetCache);
+
+  void submitRigs(vke::Renderer3D& renderer3D);
+
+  // The outlines of the selected objects and rigs.
+  void outlineSelected(vke::Renderer3D& renderer3D);
+
+  std::vector<RigDraw> m_rigDraws;
+  bool m_drewRigs = false;
+  AnimationFrame m_animationFrame;
 
   // Releases the per-uuid resources of objects that left the scene.
   void pruneRemovedObjects(GpuAssetCache& assetCache);

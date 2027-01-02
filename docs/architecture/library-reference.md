@@ -157,7 +157,7 @@ A `ParticleEmitter` puts a particle effect on its owner and is data only (client
 
 An `AudioSource` puts a sound on its owner and an `AudioListener` marks where the scene is heard from. Both are data only (the client and the editor play them, see [audio.md](audio.md)): the editor authors them (see [editor.md](editor.md)), and scripts reach their fields through `World.tryGetAudioSource` and `World.tryGetAudioListener`. A source holds the `clip` uuid (nil for none, saved as an empty string), `group` (an `AudioGroup` of `music`, `effects` (default), `voice` or `ambience`; packed as a byte and saved by name, so the list is append only), `loop` (false), `volume` (default 1, clamped to 0..1), `pitch` (default 1, clamped to 0.1..4), `spatial` (true), `minDistance` and `maxDistance` in world units (defaults 1 m and 50 m, clamped to 1 cm..10 km), and `playOnStart`, `playing`, `restartSequence` and `restart()` with `ParticleEmitter`'s rules. Each distance is stored as set and the max reads and saves as at least the min, so set order does not matter; the wire carries the max as stored, so a raised min does not overwrite it on a peer. A listener holds only `active` (true). Both validate like `ParticleEmitter`: a malformed field or unknown group is refused with `RefusedPayload` before anything is assigned, as is a non-finite float on the wire, while `loadFromJSON` keeps the held value for a float that is not a number.
 
-An `Animator` says which animation clip its owner plays and is data only: nothing plays it yet. Its fields and runtime state are in [animation.md](animation.md#animator).
+An `Animator` says which animation clip its owner plays and is data only. Its fields and runtime state are in [animation.md](animation.md#animator).
 
 An `Environment` holds the scene's sky as one `SkySettings` struct: `zenithColor`, `horizonColor` and `groundColor` with
 `horizonFalloff`, one disc for a sun or a moon (`discDirection` from the eye toward it, `discColor`, `discRadius` in
@@ -221,7 +221,7 @@ remembers it, since the engine's loaders throw rather than return null; `getMode
 return null, which every caller tolerates. `SharedAssetLoads::failures()` keeps each failed
 load's key, label and reason (`drain` drops them), and `GpuAssetCache::failedAssets()` lists the project's failed
 models and textures whose record is still registered, through the headless `FailedAssetList.h`; the editor's Project
-Errors panel shows them. `getRenderObject` alone fills a slot it cannot resolve
+Errors panel shows them. `getDrawnObject` alone fills a slot it cannot resolve
 with a placeholder from the headless `MissingAssetFallback.h`: the magenta and black `missing_texture.png`, and for a
 missing model the `missing_model.glb` cube wearing that texture. Both are built-in files loaded once and kept across
 project resets, and are never registered in a project. A missing asset is logged once per uuid, and an entry showing
@@ -276,8 +276,8 @@ pool read the files of new models (`ModelPreload.h` picks them, `BackgroundReads
 the cache or the renderer) and uploads those already read. Half the pool's workers at most read at once, at priority
 0: ahead of a terrain's first build, behind the frame's own parallel loops. Uploads, texture loads, render object
 creation and terrain palettes charge `FrameBudget.h`, whose time per frame is what the last one left of 30 ms (more
-under a lower frame limit) without its loading (4 to 25 ms, at least 15 while a loading screen covers the scene); once a frame has spent it, or while a model is still being read, `getRenderObject`
-returns the owner's previous render object or none and a terrain keeps its palette. `loadStatus` reports this
+under a lower frame limit) without its loading (4 to 25 ms, at least 15 while a loading screen covers the scene); once a frame has spent it, or while a model is still being read, `getDrawnObject`
+returns the owner's previous object or nothing and a terrain keeps its palette. `loadStatus` reports this
 (`AssetLoadStatus.h`) to the client's loading screen. `getModel` and `getTexture` still load at once for their other
 callers, particle textures included.
 

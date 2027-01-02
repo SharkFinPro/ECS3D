@@ -14,6 +14,10 @@
 #include <utility>
 #include <vector>
 
+namespace vke {
+  class RiggedObject;
+}
+
 // What the pass that runs on the renderer's workers found for one scene entry, for the pass that gathers the
 // submissions in entry order.
 template <typename RenderObject, typename ViewMask>
@@ -24,6 +28,8 @@ struct PreparedEntry {
   // What is submitted: what renderObject points to, so gathering does not load the cache's entry, or what the last
   // visit returned.
   RenderObject* object = nullptr;
+  // Set instead of renderObject where the cached object is a rig, which is posed and submitted apart every frame.
+  const std::shared_ptr<vke::RiggedObject>* rig = nullptr;
   std::optional<ViewMask> views;
   bool resolvesModel = false;
   bool rendersCollider = false;
@@ -42,7 +48,7 @@ template <typename RenderObject, typename ViewMask>
                                    const bool holdsColliderGizmo)
 {
   return sceneRepeatsUuids || holdsColliderGizmo || prepared.resolvesModel || prepared.highlighted ||
-         prepared.rendersCollider || components.lightRenderer || components.terrain;
+         prepared.rendersCollider || prepared.rig || components.lightRenderer || components.terrain;
 }
 
 // What a gather did to the submissions since the changes were last taken.

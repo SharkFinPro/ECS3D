@@ -7,9 +7,9 @@ rigged test models, and update it in the same change when that behavior moves.
 
 Skeletal animation is so far data and math in `source/libs/data/animation/`, headless, the
 [asset records](#asset-records) that hold skeletons and clips, and the [`Animator`](#animator) component.
-[Importing a model](#importing-a-model) makes those records. **Nothing in the engine plays a clip yet**, and a model
-is still drawn as one mesh with its node transforms baked into the vertices. The headless pieces for
-[playing a state in a view](#playing-a-state-in-a-view) exist, and nothing draws through them yet.
+[Importing a model](#importing-a-model) makes those records. A view [draws](#drawing) a model that has a skeleton as a
+rig, posed by what its `Animator` says ([playing a state in a view](#playing-a-state-in-a-view)); any other model is
+one mesh with its node transforms baked into the vertices. The [server](#server) starts the clips.
 
 | Piece | Home | What it is |
 |-------|------|------------|
@@ -107,8 +107,8 @@ authored fields, at the server's tick.
 - In an unstarted `ObjectManager` (a stopped scene, a scene script preview) nothing starts or changes, so Play uses
   the authored values: getters read, setters do nothing, `play` and `playClip` return false.
 - `play(name)` takes a clip of the skeleton of the object's `ModelRenderer` model by the name it was imported with,
-  not one given to the asset in the editor (`clipNamed`; a skeleton has one clip of a name). `playClip(uuid)` takes any clip record, without asking about the skeleton. Both return false and
-  change nothing when there is none.
+  not one given to the asset in the editor (`clipNamed`; a skeleton has one clip of a name). `playClip(uuid)` takes
+  any clip record, without asking about the skeleton. Both return false and change nothing when there is none.
 - Without a start phase a clip begins at 0, or at 1 under a negative speed. So a clip that does not loop, played and
   then turned backward, is at its beginning and finishes at once: set the speed first.
 - A script may call these every tick. `setSpeed` leaves out a change under 2% of the speed playing, which can rest
@@ -117,6 +117,22 @@ authored fields, at the server's tick.
   unchanged phase. `stop` does nothing without a clip.
 - `getPhase` and `isFinished` answer for the server's tick: only views fade and glide. A handler's `play` while the
   scene is paused counts from the resume.
+
+## Drawing
+
+`ECS3DRender` draws through `GpuAssetCache`, whose `RigAssetCache` is the rig half, and `RenderSystem`.
+
+- **A model is a rig when it has a skeleton record** (`RiggedModelKinds`). Records come and go at run time, so each
+  model is asked again when the registry changes. A cached object of a model that changed kind keeps drawing, in its
+  last pose, until its replacement is ready, and a file read as the other kind is dropped and read again.
+- **The rig's file is read again** as `vke::readRiggedModelFile` reads it for import, skins cut into rigid parts, and
+  loaded as a `vke::RiggedModel`. The flattened model of `getModel` is still what the inspector, previews and collider
+  builds use. A rig that fails to load draws the placeholder, and is listed as a failed asset while the model is a rig.
+- **One `vke::RiggedObject` and `RigPlayback` per owner.** A swap between models keeps the playback, and the old rig
+  plays on until the new one replaces it.
+- **The time is the app's `AnimationFrame`** (`setAnimationFrame`): stopped, or the tick transforms are shown at.
+- Rigs cannot go into an `ObjectBatch`: each is posed on the renderer's workers and submitted on its own every frame
+  with `renderRiggedObject`, which also serves picking and, with `renderRiggedOutline`, the selection outline.
 
 ## Transforms
 
