@@ -274,6 +274,44 @@ TEST(RagdollStarterTest, AMannequinGetsABodyOnEveryBone)
   EXPECT_NEAR(massOf(definition), 70.0f, 1e-3f);
 }
 
+TEST(RagdollStarterTest, NoBodyFarOutweighsTheOneItIsJointedTo)
+{
+  const auto skeleton = skeletonOf(mannequin());
+  const auto definition = starterRagdoll(skeleton);
+  const auto binding = bindRagdoll(definition, skeleton);
+
+  int joints = 0;
+  for (std::size_t i = 0; i < definition.bodies.size(); ++i)
+  {
+    const int parent = binding.links[i].parentBody;
+    if (parent < 0)
+    {
+      continue;
+    }
+
+    ++joints;
+    const float mass = definition.bodies[i].mass;
+    const float above = definition.bodies[static_cast<std::size_t>(parent)].mass;
+    EXPECT_LE(std::max(mass, above) / std::min(mass, above), 10.0f) << definition.bodies[i].bone;
+  }
+
+  EXPECT_EQ(joints, 18);
+  EXPECT_NEAR(massOf(definition), 70.0f, 1e-3f);
+}
+
+TEST(RagdollStarterTest, EqualBonesGetEqualMasses)
+{
+  const auto definition = starterRagdoll(skeletonOf(chain(6, 0.3f)));
+
+  // The last body is the sphere on the end of the chain.
+  ASSERT_EQ(definition.bodies.size(), 6u);
+  for (std::size_t i = 1; i + 1 < definition.bodies.size(); ++i)
+  {
+    EXPECT_NEAR(definition.bodies[i].mass, definition.bodies.front().mass, 1e-3f) << i;
+  }
+  EXPECT_NEAR(massOf(definition), 70.0f, 1e-3f);
+}
+
 TEST(RagdollStarterTest, ABallJointStartsWithTheSameLimitsEverywhere)
 {
   const auto definition = starterRagdoll(skeletonOf(mannequin()));

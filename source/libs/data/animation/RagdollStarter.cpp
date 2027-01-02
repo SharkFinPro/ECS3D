@@ -21,6 +21,8 @@ namespace {
   constexpr double thickestCapsule = 0.06;
   constexpr double boxPadding = 0.04;
   constexpr double halfTurnTolerance = 1e-6;
+  // Of the average share: a solver handles a light body jointed between heavy ones badly.
+  constexpr double lightestShare = 0.5;
   constexpr float twistLimit = 20.0f;
   constexpr float swingLimit = 45.0f;
 
@@ -323,10 +325,19 @@ namespace {
   void shareMass(std::vector<RagdollBody>& bodies, const std::vector<double>& volumes, const double totalMass)
   {
     const double total = std::accumulate(volumes.begin(), volumes.end(), 0.0);
+    const double average = 1.0 / static_cast<double>(bodies.size());
+
+    std::vector<double> shares;
+    shares.reserve(volumes.size());
+    for (const double volume : volumes)
+    {
+      shares.push_back(std::max(total > 0.0 ? volume / total : average, lightestShare * average));
+    }
+
+    const double raised = std::accumulate(shares.begin(), shares.end(), 0.0);
     for (std::size_t i = 0; i < bodies.size(); ++i)
     {
-      const double share = total > 0.0 ? volumes[i] / total : 1.0 / static_cast<double>(bodies.size());
-      bodies[i].mass = std::max(static_cast<float>(totalMass * share), RigidBody::minMass);
+      bodies[i].mass = std::max(static_cast<float>(totalMass * shares[i] / raised), RigidBody::minMass);
     }
   }
 }
