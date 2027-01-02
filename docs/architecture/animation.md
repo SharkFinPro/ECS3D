@@ -157,17 +157,20 @@ import without a rig.
   only its model record. A file of clips without a mesh gets the record and a warning.
 - **Sharing is asked** about when a model without a skeleton brings a rig whose bones match skeletons of the project
   (`bonesMatch`): the model names the one picked and adds only the clips it lacks, or keeps its own. Questions queue,
-  and one whose skeletons are all deleted meanwhile falls away.
+  and one whose skeletons are all deleted meanwhile falls away. A model that has been removed is not asked about.
 - **"Import as rig"** on a `.glb` or `.gltf` model without a skeleton reads the project's file as a rig, static parts
   included, then adds or shares as above. A file without a mesh, or one that cannot be read, changes nothing.
 - **"Import clips..."** on a skeleton reads a file that is not copied into the project and adds its clips
   (`planClipImport`). A file without clips is refused, and so is one whose clips move bones the skeleton lacks.
 - **The model record waits** for the read. A read that fails, or a rig that cannot be converted or planned, still adds
-  the model and says why. A change of project folder or a reopened project drops pending reads, and so does a server
-  that stops being editable.
+  the model and says why. Opening or creating another project drops pending reads, and so does a server that stops
+  being editable. Save As keeps them. A model that had a record and is removed meanwhile is not added again.
+- **A pending import counts as unsaved**, so closing or replacing the project asks first. An import that finishes after
+  Play was pressed is recorded in the play history, so its undo step is discarded at Stop.
 - **Importing again** finds the record by its path and keeps its uuid. A model that has a skeleton is read as a rig
   whatever the file holds, so it stays one. A shared skeleton is kept while the file's bones still match it, and
-  otherwise the model gets its own, with a warning. Of two imports of one path, only the newer is published.
+  otherwise the model gets its own, with a warning. Importing a model that shares a skeleton again adds only the clips
+  the skeleton lacks, and changes and removes none. Of two imports of one path, only the newer is published.
 - **Not kept:** the mesh is still flattened, so the file's rigid parts and skin weights are not stored.
 
 ## Rigged test models

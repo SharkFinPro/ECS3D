@@ -74,19 +74,20 @@ public:
   {
     const auto* held = registry.getByPath(path);
     // A model that was rigged stays rigged, whatever its file holds now.
-    start({ Kind::model, path, {} }, file, held && isRigged(registry, *held));
+    const bool hadRecord = held && held->type == AssetType::Model;
+    start({ Kind::model, path, {}, hadRecord }, file, held && isRigged(registry, *held));
   }
 
   // Gives a model the project holds the rig of its file.
   void requestAsRig(const std::string& path, const std::filesystem::path& file)
   {
-    start({ Kind::rig, path, {} }, file, true);
+    start({ Kind::rig, path, {}, true }, file, true);
   }
 
   // Adds the clips of a file outside the project to a skeleton.
   void requestClips(const uuids::uuid& skeleton, const std::filesystem::path& file)
   {
-    start({ Kind::clips, pathToUtf8(file), skeleton }, file, true);
+    start({ Kind::clips, pathToUtf8(file), skeleton, false }, file, true);
   }
 
   // What to ask the user now; poll() settles a question that no skeleton is left for.
@@ -104,7 +105,7 @@ public:
       return std::nullopt;
     }
 
-    auto skeletons = matchingSkeletons(registry, request->second.path, held.outcome.read);
+    auto skeletons = matchingSkeletons(registry, request->second, held.outcome.read);
     if (skeletons.empty())
     {
       return std::nullopt;
@@ -146,7 +147,7 @@ public:
 
         auto outcome = outcomeOf(load);
         if (editable && request->second.kind != Kind::clips &&
-            !matchingSkeletons(registry, request->second.path, outcome.read).empty())
+            !matchingSkeletons(registry, request->second, outcome.read).empty())
         {
           m_questions.push_back({ ticket, std::move(outcome) });
           return;
@@ -158,12 +159,18 @@ public:
     return result;
   }
 
+  // Whether an import has yet to change the project, or to turn out to change nothing.
+  [[nodiscard]] bool hasPending() const
+  {
+    return !m_requests.empty();
+  }
+
   // For a project that is gone: nothing pending is added to the next one.
   void cancel()
   {
     if (!m_requests.empty())
     {
-      Log::warn(LogCategory::editor, "The project changed while " + std::to_string(m_requests.size()) +
+      Log::warn(LogCategory::editor, "Another project was opened while " + std::to_string(m_requests.size()) +
                 " file(s) were being imported, so they were not.");
     }
 
@@ -179,6 +186,7 @@ private:
     Kind kind;
     std::string path;      // the model record's, or the clip file
     uuids::uuid skeleton;  // what clips go to, nil otherwise
+    bool hadRecord;        // whether the path had a model when the read was asked for
   };
 
   struct Outcome {
@@ -218,12 +226,13 @@ private:
     return !record.skeleton.is_nil() || skeletonForModel(registry, record.uuid).has_value();
   }
 
-  // Empty for a file without a rig to share, and for a model that has a skeleton already.
+  // Empty for a file without a rig to share, and for a model that has a skeleton already or has been removed.
   [[nodiscard]] static std::vector<SkeletonChoice> matchingSkeletons(const AssetRegistry& registry,
-                                                                     const std::string& path, const RigRead& read)
+                                                                     const Request& request, const RigRead& read)
   {
-    const auto* held = registry.getByPath(path);
-    if (!read.rig || !read.hasMeshes || (held && (held->type != AssetType::Model || isRigged(registry, *held))))
+    const auto* held = registry.getByPath(request.path);
+    if (!read.rig || !read.hasMeshes || (!held && request.hadRecord) ||
+        (held && (held->type != AssetType::Model || isRigged(registry, *held))))
     {
       return {};
     }
@@ -255,7 +264,7 @@ private:
     }
 
     auto& front = m_questions.front();
-    const auto found = matchingSkeletons(registry, m_requests.at(front.ticket).path, front.outcome.read);
+    const auto found = matchingSkeletons(registry, m_requests.at(front.ticket), front.outcome.read);
     const bool offered = front.shared.is_nil() ||
                          std::ranges::find(found, front.shared, &SkeletonChoice::skeleton) != found.end();
     if (editable && !found.empty() && !(front.answered && offered))
@@ -330,7 +339,7 @@ private:
     }
 
     edits::RigPlan plan;
-    if (!held && request.kind == Kind::rig)
+    if (!held && request.hadRecord)
     {
       plan.warnings.emplace_back("It was removed while its file was read, so nothing was imported.");
       return plan;

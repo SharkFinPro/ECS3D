@@ -411,9 +411,10 @@ void EditorApp::setupSaveUI()
   m_saveUI->setProjectRootCallback([this](const std::filesystem::path& root, const bool reopened) {
     m_projectRoot = root;
     m_assetCache->setProjectRoot(root);
-    m_assetBrowser->cancelImports();
     if (reopened)
     {
+      // A Save As keeps them: the project is the same, and its files were copied along.
+      m_assetBrowser->cancelImports();
       m_assetCache->requestAssetReset();
     }
     else if (m_options.launchLocalServer && m_netClient)
@@ -423,6 +424,7 @@ void EditorApp::setupSaveUI()
     }
   });
   m_saveUI->setCanSaveProvider([this] { return m_joined; });
+  m_saveUI->setPendingImportProvider([this] { return m_assetBrowser->hasPendingImports(); });
   m_saveUI->setContentWriter([this](const std::filesystem::path& root) {
     // Until the server answers this editor's own project load, the store still holds the previous project's terrain.
     if (m_projectLoads.awaitingOwnLoad())

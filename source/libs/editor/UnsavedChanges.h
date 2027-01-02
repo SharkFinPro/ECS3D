@@ -102,7 +102,8 @@ template<typename Window>
 // The project is clean exactly when it matches what was last saved, loaded or created. The undo history's
 // position (EditHistory::position) stands for the edits that can be undone, so undoing back to the save
 // point reads clean. Two things have no reverse and keep the project dirty until the next save: an edit
-// outside the history, and a value edit still in progress (its commit is what records it).
+// outside the history, and a value edit still in progress (its commit is what records it). An import still being read
+// counts too, for as long as it is pending.
 class UnsavedChanges {
 public:
   using HistoryPosition = std::uint64_t;
@@ -130,9 +131,11 @@ public:
     m_uncommittedEdit = false;
   }
 
-  [[nodiscard]] bool isDirty(const HistoryPosition position) const
+  // importPending is asked for rather than latched: an import may end without changing anything, and the end of a
+  // value edit must not clear it.
+  [[nodiscard]] bool isDirty(const HistoryPosition position, const bool importPending = false) const
   {
-    return m_editedOutsideHistory || m_uncommittedEdit || position != m_savedPosition;
+    return m_editedOutsideHistory || m_uncommittedEdit || importPending || position != m_savedPosition;
   }
 
 private:

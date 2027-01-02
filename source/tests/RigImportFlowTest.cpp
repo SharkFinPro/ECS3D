@@ -598,3 +598,135 @@ TEST_F(RigImportFlowTest, AClipImportWithoutClipsOrASkeletonSaysWhy)
   EXPECT_TRUE(empty.ops.empty());
   EXPECT_EQ(empty.warnings, std::vector<std::string>{ "Clips from 'dance.glb': It has no animation clips." });
 }
+
+TEST_F(RigImportFlowTest, AModelRemovedWhileItsReimportIsReadIsNotAddedAgain)
+{
+  for (const auto& read : { rigged(), RigRead{} })
+  {
+    assets().clear();
+    m_read = read;
+    const auto uuid = addModel(assets());
+    request();
+    assets().removeAsset(uuid);
+    runJobs();
+    const auto result = poll();
+
+    ASSERT_TRUE(result.has_value());
+    EXPECT_TRUE(result->plan.ops.empty());
+    EXPECT_EQ(result->plan.warnings, std::vector<std::string>{
+      "Model 'knight.glb': It was removed while its file was read, so nothing was imported." });
+  }
+}
+
+TEST_F(RigImportFlowTest, AModelImportedAgainAfterItsRemovalIsAdded)
+{
+  const auto uuid = addModel(assets());
+  request();
+  assets().removeAsset(uuid);
+  request();
+  runJobs();
+  const auto result = poll();
+
+  ASSERT_TRUE(result.has_value());
+  EXPECT_EQ(countOf(result->plan, edits::AssetOp::Kind::add), 3u);   // model, skeleton and clip
+}
+
+TEST_F(RigImportFlowTest, ANewModelImportedTwiceBeforeItsReadIsAdded)
+{
+  request();
+  import();
+
+  EXPECT_NE(assets().getByPath(knightPath), nullptr);
+}
+
+TEST_F(RigImportFlowTest, AnImportIsPendingUntilItEndsOneWayOrAnother)
+{
+  EXPECT_FALSE(m_flow->hasPending());
+  const auto endsAfterPoll = [this](const bool editable) {
+    EXPECT_TRUE(m_flow->hasPending());
+    runJobs();
+    EXPECT_TRUE(m_flow->hasPending());
+    static_cast<void>(poll(editable));
+    EXPECT_FALSE(m_flow->hasPending());
+  };
+
+  m_read = RigRead{};
+  request();
+  endsAfterPoll(true);
+
+  addModel(assets());
+  request();   // nothing to change
+  endsAfterPoll(true);
+
+  m_read.reset();
+  request();   // fails
+  endsAfterPoll(true);
+
+  m_read = rigged();
+  request();
+  request();   // replaces the first
+  endsAfterPoll(true);
+
+  request();
+  endsAfterPoll(false);
+
+  request();
+  assets().clear();   // removed meanwhile
+  endsAfterPoll(true);
+
+  request();
+  m_flow->cancel();
+  EXPECT_FALSE(m_flow->hasPending());
+}
+
+TEST_F(RigImportFlowTest, AModelThatIsGoneIsNotAskedAbout)
+{
+  addSkeleton(assets(), "hip");
+  const auto expectRemoved = [this] {
+    const auto result = poll();
+    ASSERT_TRUE(result.has_value());
+    EXPECT_TRUE(result->plan.ops.empty());
+    EXPECT_EQ(result->plan.warnings, std::vector<std::string>{
+      "Model 'knight.glb': It was removed while its file was read, so nothing was imported." });
+    EXPECT_FALSE(m_flow->hasPending());
+  };
+
+  auto uuid = addModel(assets());
+  request();
+  assets().removeAsset(uuid);
+  runJobs();
+  expectRemoved();
+
+  // Removed while its question is up, and then after its answer.
+  for (const bool answered : { false, true })
+  {
+    uuid = addModel(assets());
+    request();
+    runJobs();
+    static_cast<void>(poll());
+    const auto asked = question();
+    ASSERT_TRUE(asked.has_value());
+    if (answered)
+    {
+      m_flow->answer(asked->id, asked->skeletons.front().skeleton);
+    }
+
+    assets().removeAsset(uuid);
+    EXPECT_FALSE(question().has_value());
+    expectRemoved();
+  }
+}
+
+TEST_F(RigImportFlowTest, AQuestionIsPendingUntilItIsSettled)
+{
+  addSkeleton(assets(), "hip");
+  request();
+  runJobs();
+  static_cast<void>(poll());
+  EXPECT_TRUE(m_flow->hasPending());
+
+  m_flow->answer(question()->id, std::nullopt);
+  EXPECT_TRUE(m_flow->hasPending());
+  applyReady();
+  EXPECT_FALSE(m_flow->hasPending());
+}

@@ -929,6 +929,11 @@ void AssetBrowserPanel::cancelImports()
   m_rigImports->cancel();
 }
 
+bool AssetBrowserPanel::hasPendingImports() const
+{
+  return m_rigImports->hasPending();
+}
+
 void AssetBrowserPanel::activateCreatedScene()
 {
   const auto scene = m_flow->takeSceneToActivate();

@@ -259,7 +259,8 @@ shows its shape; a .glb or .gltf model over 64 MiB
   removes them all. The model appears once the file has been read. Importing it again updates them. Nothing plays a
   clip yet.
 - If its bones match a skeleton the project already has, the editor asks whether to share it. Models that share a
-  skeleton share its clips.
+  skeleton share its clips. Importing such a model again adds only the clips the skeleton lacks; it changes and
+  removes none.
 - Right-click a `.glb` or `.gltf` model without a skeleton and choose Import as rig to give it one, even if the file
   has no animations. Right-click a skeleton and choose Import clips... to add the clips of another file to it; the
   file must only move bones the skeleton has.

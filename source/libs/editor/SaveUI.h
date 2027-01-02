@@ -58,6 +58,9 @@ public:
 
   [[nodiscard]] bool canSave() const;
 
+  // While it returns true, an import has yet to change the project, which counts as unsaved.
+  void setPendingImportProvider(std::function<bool()> provider);
+
   // The project the editor was started on (--project), so Save writes it in place and Save As copies its
   // folder's content. No callback fires; the app has already pointed its asset cache at the root.
   void setStartupProject(const std::filesystem::path& argument);
@@ -156,6 +159,8 @@ private:
   ContentWriter m_contentWriter;
 
   std::function<bool()> m_canSave;
+
+  std::function<bool()> m_importPending;
 
   std::filesystem::path m_saveFile;
 
