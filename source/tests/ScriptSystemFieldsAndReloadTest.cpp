@@ -826,6 +826,27 @@ namespace {
     EXPECT_EQ(state.strings["button"], uuids::to_string(copy->getChildren().at(0)->getUUID()));
   }
 
+  TEST_F(ScriptSystemTest, ABatchDuplicateDuringPlayWritesTheOtherCopyToItsInstance)
+  {
+    state.exposedByClass["Door"] = R"([{"name":"button","type":"string","object":true}])";
+    const auto door = fixtures::addObject(scene, "Door");
+    const auto button = fixtures::addObject(scene, "Button");
+    addScript(door, "Door", { { { "name", "button" }, { "type", "string" }, { "object", true },
+                                { "value", uuids::to_string(button->getUUID()) } } });
+    manager().start();
+    scriptSystem.start(manager());
+
+    ASSERT_EQ(replication::applySceneEdit(manager(), replication::buildBatch({
+                replication::buildDuplicateObject(door->getUUID()),
+                replication::buildDuplicateObject(button->getUUID()) })),
+              replication::SceneEditResult::applied);
+    scriptSystem.attachAll(manager());
+
+    const auto& buttonCopy = manager().getObjects().back();
+    ASSERT_NE(buttonCopy, button);
+    EXPECT_EQ(state.strings["button"], uuids::to_string(buttonCopy->getUUID()));
+  }
+
   TEST_F(ScriptSystemHotReloadTest, AFieldRenamedByAReloadKeepsItsValue)
   {
     state.exposedByClass["Mover"] = R"([{"name":"speed","type":"float"}])";

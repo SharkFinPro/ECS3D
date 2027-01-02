@@ -54,6 +54,11 @@ void FixedJoint::setConnectedObject(const uuids::uuid& connectedObject)
   m_connectedObject.set(connectedObject);
 }
 
+void FixedJoint::retargetConnectedObject(const std::unordered_map<uuids::uuid, uuids::uuid>& replacements)
+{
+  m_connectedObject.replace(replacements);
+}
+
 bool FixedJoint::getCollideConnected() const
 {
   return m_collideConnected.get();

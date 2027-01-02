@@ -355,6 +355,10 @@ of the scene (`ObjectManager::makeScratchCopy`, an independent copy sharing uuid
 no `SceneManager`/replication/scripts) and only applies them for real, in order, if every one of them
 would have; one message, one `applySceneEdit` call, one broadcast or snapshot. It is how the editor's multi-object
 delete/duplicate ([undo-redo.md](undo-redo.md)) becomes one atomic edit instead of N separate round trips.
+After a batch's last op, the joints and `[ObjectReference]` script fields (struct members and list elements
+included) of its duplicates that name an object duplicated by another op are moved to that object's copy (`data/objects/DuplicateReferences.h`). It needs nothing
+on the wire: only the authority replays `duplicateObject`, and views receive the finished bodies. Undo removes the
+copies, and redo sends the same batch, so it makes the same references.
 `sceneEdit` also carries four scene script ops (`addSceneScript`, `removeSceneScript`, `reorderSceneScript`,
 `setSceneScriptFields`), keyed by class name. `ServerApp::handleSceneEdit` routes them to
 `replication::applySceneScriptEdit` (`data/scenes/SceneScriptEdits`), which changes the current scene's script

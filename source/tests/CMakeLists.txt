@@ -353,6 +353,7 @@ add_executable(${PROJECT_NAME}
   EditorTitleBarLayoutTest.cpp
   DockLayoutFitTest.cpp
   DropFlowTest.cpp
+  DuplicateReferencesTest.cpp
   DefaultDockLayoutTest.cpp
   GlmConventionsTest.cpp
   GridVisibilityTest.cpp

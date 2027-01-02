@@ -184,6 +184,19 @@ public:
     }
   }
 
+  // Swaps the authored and the live value for what replacements maps each to, where it has an entry.
+  template <typename Map>
+  void replace(const Map& replacements)
+  {
+    for (T* value : { &m_initialValue, &m_liveValue })
+    {
+      if (const auto it = replacements.find(*value); it != replacements.end())
+      {
+        *value = it->second;
+      }
+    }
+  }
+
 private:
   T m_initialValue;
   T m_liveValue;

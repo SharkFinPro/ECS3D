@@ -62,6 +62,34 @@ TEST(EditBroadcastCreatedTest, ADuplicatedSubtreeKeepsTheServersUuidsAndItsOwnJo
   session.replayed(replication::buildDuplicateObject(session.other->getUUID()));
 }
 
+TEST(EditBroadcastCreatedTest, ViewsGetDuplicatesThatNameEachOther)
+{
+  for (const bool running : { false, true })
+  {
+    SCOPED_TRACE(running);
+    Session session;
+    const auto joint = std::make_shared<HingeJoint>();
+    session.other->addComponent(joint);
+    joint->setConnectedObject(session.child->getUUID());
+    session.viewA = joinView(session.server);
+    session.viewB = joinView(session.server);
+    if (running)
+    {
+      session.server.objectManager->start();
+    }
+
+    session.replayed(replication::buildBatch({
+      replication::buildDuplicateObject(session.other->getUUID(), &copyUUID),
+      replication::buildDuplicateObject(session.parent->getUUID(), &secondUUID) }));
+
+    const auto childCopy = session.viewA->getObjectByUUID(secondUUID)->getChildren().at(0);
+    const auto viewJoint = session.viewA->getObjectByUUID(copyUUID)
+                             ->getComponent<HingeJoint>(ComponentType::hingeJoint);
+    ASSERT_TRUE(viewJoint);
+    EXPECT_EQ(viewJoint->getConnectedObject(), childCopy->getUUID());
+  }
+}
+
 TEST(EditBroadcastCreatedTest, AnInstantiatedPrefabReachesViewsAndCanBeRemoved)
 {
   Session session;

@@ -4,6 +4,7 @@
 #include "Component.h"
 #include <glm/vec3.hpp>
 #include <uuid.h>
+#include <unordered_map>
 
 // A hinge between the owner's rigid body and the connected object's: the two keep the anchor point together and
 // may turn relative to each other only about the axis. This is data only; the solver lives in ECS3DSim.
@@ -14,6 +15,8 @@ public:
   // Nil: the joint holds the owner to a fixed point in the world.
   [[nodiscard]] uuids::uuid getConnectedObject() const;
   void setConnectedObject(const uuids::uuid& connectedObject);
+  // Moves the authored and the live connection, unlike the setter.
+  void retargetConnectedObject(const std::unordered_map<uuids::uuid, uuids::uuid>& replacements);
 
   // In the owner's local space, as a child object's position is: through the owner's world position, rotation and scale.
   [[nodiscard]] glm::vec3 getAnchor() const;

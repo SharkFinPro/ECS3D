@@ -221,6 +221,8 @@ boxes. X, Y and Z are red, green and blue, where 1 is full strength. The boxes s
 Put `[ObjectReference]` on a `string` field to pick an object of the scene. The Inspector draws a list of the
 objects, and you can also drag one from the Objects panel onto it. The field holds the object's uuid as text, or
 `""` for none. When you duplicate or spawn a group of objects, a reference inside the group points at the copy.
+This includes objects you select and duplicate together, and references held in a struct or a list. A joint's
+connected object follows the same rule.
 A prefab saved before you added `[ObjectReference]` to the field does not do this until you save the prefab again.
 For example, a door that sinks out of the way while a button is pressed:
 
