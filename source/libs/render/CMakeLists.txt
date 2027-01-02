@@ -1,7 +1,9 @@
 project(ECS3DRender)
 
-# The sources that need neither Vulkan nor the engine library (only some of its headers), so the test suite links
+# The sources that link neither Vulkan nor the engine library (only some of their headers), so the test suite links
 # them without a window or GPU.
+find_package(Vulkan REQUIRED)
+
 add_library(ECS3DRenderCore
   AtlasPageWriter.cpp
   AtlasPageWriter.h
@@ -26,6 +28,8 @@ add_library(ECS3DRenderCore
   RenderComponents.h
   RenderSceneCache.cpp
   RenderSceneCache.h
+  RigImport.cpp
+  RigImport.h
   SceneLoading.cpp
   SceneLoading.h
   ScenePreviewOverlay.h
@@ -54,7 +58,13 @@ add_library(ECS3DRenderCore
 target_include_directories(ECS3DRenderCore PUBLIC
   ${CMAKE_CURRENT_SOURCE_DIR}
   ${ECS3D_VULKANENGINE_INCLUDE}
+  # RigImport.h: the reader's header includes others rooted here, and Vulkan's types.
+  ${ECS3D_VULKANENGINE_INCLUDE}/VulkanEngine
+  ${Vulkan_INCLUDE_DIRS}
 )
+
+# Those types are built with designated initializers, as the engine compiles them.
+target_compile_definitions(ECS3DRenderCore PUBLIC VULKAN_HPP_NO_STRUCT_CONSTRUCTORS)
 
 target_include_directories(ECS3DRenderCore PRIVATE
   ${VKE_STB_INCLUDE_DIR}
