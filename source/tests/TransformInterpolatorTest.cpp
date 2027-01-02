@@ -586,3 +586,52 @@ TEST(TransformInterpolator, ASecondDeltaForATickKeepsWhatOnlyTheFirstCarried)
     EXPECT_EQ(rig.transform->getLocalScale(), glm::vec3(2.0f)) << delay;
   }
 }
+
+TEST(TransformInterpolator, ShownTickIsAbsentWhileStoppedPausedOrBeforeADelta)
+{
+  Rig rig;
+  rig.interpolator.update();
+  EXPECT_FALSE(rig.interpolator.shownTick().has_value());
+
+  for (const auto status : { SceneStatus::paused, SceneStatus::stopped })
+  {
+    rig.status(SceneStatus::running);
+    rig.send(10, { 1.0f, 0.0f, 0.0f });
+    rig.interpolator.update();
+    EXPECT_TRUE(rig.interpolator.shownTick().has_value());
+
+    rig.status(status);
+    rig.send(11, { 2.0f, 0.0f, 0.0f });
+    rig.interpolator.update();
+    EXPECT_FALSE(rig.interpolator.shownTick().has_value());
+  }
+}
+
+TEST(TransformInterpolator, ShownTickTrailsTheServerByTheDelayAndIsCappedPastTheNewestDelta)
+{
+  Rig rig;
+  rig.send(60, { 1.0f, 0.0f, 0.0f });
+  rig.interpolator.update();
+
+  const auto delayed = rig.interpolator.shownTick();
+  ASSERT_TRUE(delayed.has_value());
+  EXPECT_EQ(delayed->tickSeconds, tickSeconds);
+  EXPECT_NEAR(delayed->tick, 60.0 - TransformInterpolator::defaultDelay / tickSeconds, 1e-3);
+
+  rig.advanceAndUpdate(1.0);
+  const auto capped = rig.interpolator.shownTick();
+  ASSERT_TRUE(capped.has_value());
+  EXPECT_NEAR(capped->tick, 60.0 + TransformInterpolator::maxMotionLead / tickSeconds, 1e-3);
+}
+
+TEST(TransformInterpolator, ShownTickIsTheNewestTickWithNoDelay)
+{
+  Rig rig;
+  rig.interpolator.setDelay(0.0);
+  rig.send(42, { 1.0f, 0.0f, 0.0f });
+  rig.advanceAndUpdate(1.0);
+
+  const auto shown = rig.interpolator.shownTick();
+  ASSERT_TRUE(shown.has_value());
+  EXPECT_NEAR(shown->tick, 42.0, 1e-3);
+}
