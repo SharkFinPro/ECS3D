@@ -101,7 +101,7 @@ void Animator::noteArrived(const AnimationState& state)
   m_arrivedStates.push_back(state);
 }
 
-void Animator::resetForStart(const std::uint64_t tick)
+AnimationState Animator::startState(const std::uint64_t tick) const
 {
   AnimationState state;
   state.clip = getPlayOnStart() ? getClip() : uuids::uuid{};
@@ -110,10 +110,16 @@ void Animator::resetForStart(const std::uint64_t tick)
   state.loop = getLoop();
   state.startPhase = state.speed < 0.0f ? 1.0f : 0.0f;
 
-  m_state.set(state);
+  return state;
+}
+
+void Animator::resetForStart(const std::uint64_t tick)
+{
+  m_state.set(startState(tick));
   m_sequenceRaised = false;
   m_started = true;
   m_finishedTaken = false;
+  m_requestedSpeed.reset();
 }
 
 bool Animator::startIfNeeded(const std::uint64_t tick)
@@ -162,6 +168,7 @@ void Animator::continueFrom(const Animator& source)
   m_sequenceRaised = source.m_sequenceRaised;
   m_started = source.m_started;
   m_finishedTaken = source.m_finishedTaken;
+  m_requestedSpeed = source.m_requestedSpeed;
 }
 
 void Animator::play(const uuids::uuid& clip, const float blendSeconds, const float startPhase, const std::uint64_t tick)
@@ -187,8 +194,19 @@ void Animator::setSpeed(const float speed, const std::uint64_t tick, const float
   auto state = m_state.get();
   const float phase = phaseAt(state, static_cast<double>(tick), tickSeconds, duration);
   state.speed = std::clamp(speed, minSpeed, maxSpeed);
+  m_requestedSpeed.reset();
 
   adjust(state, phase, 0.0f, tick);
+}
+
+void Animator::requestSpeed(const float speed)
+{
+  m_requestedSpeed = speed;
+}
+
+std::optional<float> Animator::getRequestedSpeed() const
+{
+  return m_requestedSpeed;
 }
 
 void Animator::setPhase(const float phase, const float seconds, const std::uint64_t tick)
@@ -287,6 +305,7 @@ void Animator::pack(net::Message& message) const
 void Animator::unpack(net::MessageReader& messageReader)
 {
   const auto state = unpackAuthored(messageReader);
+  m_requestedSpeed.reset();
 
   noteArrived(state);
   m_state.set(state);

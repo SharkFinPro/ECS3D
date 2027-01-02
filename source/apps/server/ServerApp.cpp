@@ -500,7 +500,7 @@ void ServerApp::run()
     }
 
     // What runs outside a step, until the next iteration's steps, is at the latest tick.
-    BindingContext::setTick(m_simulationTick);
+    setScriptTick(m_simulationTick);
 
     // Only stream a delta when the sim actually advanced. The server is headless (no vsync), so without
     // this guard the unbounded loop would flood every client with deltas and stall their drain loops.
@@ -792,6 +792,8 @@ void ServerApp::pollScriptChangesWhileStopped(const float dt)
 void ServerApp::startSceneScripts(SceneAsset& scene) const
 {
   m_terrainBinder->bind(*m_terrainStore, *m_sceneManager);
+  // The scene may have been paused until now.
+  setScriptTick(m_simulationTick);
 
   // Ahead of the scripts, so what start() plays is not overwritten.
   recordAnimators(AnimationSystem::start(*scene.getObjectManager(), m_simulationTick));
@@ -866,7 +868,7 @@ void ServerApp::fixedUpdate(const float dt, const uint64_t tick) const
   m_terrainBinder->bind(*m_terrainStore, *m_sceneManager);
 
   BindingContext::beginSoundTick();
-  BindingContext::setTick(tick);
+  setScriptTick(tick);
 
   if (!sceneRunning())
   {
@@ -937,6 +939,11 @@ void ServerApp::stepParticleLifetimes(ObjectManager& objectManager, const float 
   }
 }
 
+void ServerApp::setScriptTick(const uint64_t tick) const
+{
+  BindingContext::setTick(scriptTickFor(m_sceneManager->getSceneStatus(), m_animationSystem.pausedAt(), tick));
+}
+
 void ServerApp::recordAnimators(const AnimationSystem::Changed& changed)
 {
   for (const auto& [uuid, animator] : changed)
@@ -948,9 +955,13 @@ void ServerApp::recordAnimators(const AnimationSystem::Changed& changed)
 void ServerApp::dispatchAnimationEvents(ObjectManager& objectManager) const
 {
   // No handler can reach the system, so the list holds still while they run.
-  for (const auto& [object, clipName] : m_animationSystem.finished())
+  for (const auto& finished : m_animationSystem.finished())
   {
-    m_scriptSystem->dispatchAnimationFinished(objectManager, object, clipName);
+    // Asked at dispatch, after the scripts and the handlers before this one have had their say.
+    if (AnimationSystem::stillFinished(objectManager, finished))
+    {
+      m_scriptSystem->dispatchAnimationFinished(objectManager, finished.object, finished.clipName);
+    }
   }
 }
 

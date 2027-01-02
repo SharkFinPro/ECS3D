@@ -225,7 +225,8 @@ public:
   static void setStepSeconds(float stepSeconds);
   [[nodiscard]] static float getStepSeconds();
 
-  // The server's tick: the one being simulated, and outside a fixed step the latest.
+  // The server's tick: the one being simulated, outside a fixed step the latest, and while paused the one the pause
+  // began.
   static void setTick(std::uint64_t tick);
   [[nodiscard]] static std::uint64_t getTick();
 

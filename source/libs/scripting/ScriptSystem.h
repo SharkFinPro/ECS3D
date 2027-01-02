@@ -7,7 +7,7 @@
 #include "ScriptTimes.h"
 #include "UnresolvedScripts.h"
 #include <ScriptFaultWire.h>
-#include <nlohmann/json_fwd.hpp>
+#include <nlohmann/json.hpp>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -192,9 +192,9 @@ private:
   struct ExposedField {
     std::string name;
     std::string type;
-    std::string displayName;
-    std::string asset;
-    bool color = false;
+    std::vector<std::string> formerNames;
+    // The runtime's entry, which each saved field starts from; see parseExposedFields.
+    nlohmann::json description;
   };
 
   // The (uuid, class) pair behind a cache key, kept alongside it so an entry whose Script component is
@@ -335,6 +335,8 @@ private:
                            const uuids::uuid& other,
                            CollisionEvent event,
                            const CollisionContact* contact) const;
+
+  [[nodiscard]] static std::vector<ExposedField> parseExposedFields(const std::string& json);
 
   void writeFieldsToInstance(const uuids::uuid& uuid,
                              const std::string& className,
