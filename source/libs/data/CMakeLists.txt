@@ -223,6 +223,8 @@ add_library(${PROJECT_NAME}
   objects/ConstantMotionPose.h
   objects/ConstantMotionRunner.cpp
   objects/ConstantMotionRunner.h
+  objects/LiveComponentFields.cpp
+  objects/LiveComponentFields.h
   objects/WorldPlacement.cpp
   objects/WorldPlacement.h
   objects/components/Component.cpp

@@ -259,6 +259,7 @@ add_executable(${PROJECT_NAME}
   RigidBodyDampingTest.cpp
   ObjectHandlesTest.cpp
   LightRendererTest.cpp
+  LiveComponentFieldsTest.cpp
   ParticleEmitterTest.cpp
   ParticleEmitterInspectorTest.cpp
   LightRendererBindingsTest.cpp
