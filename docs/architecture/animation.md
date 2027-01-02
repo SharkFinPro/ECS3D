@@ -6,7 +6,8 @@ rigged test models, and update it in the same change when that behavior moves.
 ## What exists
 
 Skeletal animation is so far data and math in `source/libs/data/animation/`, headless, the
-[asset records](#asset-records) that hold skeletons and clips, and the [`Animator`](#animator) component.
+[asset records](#asset-records) that hold skeletons and clips, the [`Animator`](#animator) component and
+[ragdoll definitions](#ragdolls).
 [Importing a model](#importing-a-model) makes those records. A view [draws](#drawing) a model that has a skeleton as a
 rig, posed by what its `Animator` says ([playing a state in a view](#playing-a-state-in-a-view)); any other model is
 one mesh with its node transforms baked into the vertices. The [server](#server) starts the clips.
@@ -21,6 +22,8 @@ one mesh with its node transforms baked into the vertices. The [server](#server)
 | `AnimationClip`, `BoneTrack`, `clipProblem` | `AnimationClip.{h,cpp}` | the samples over time, and the test of whether they can be used |
 | `ClipBinding`, `samplePose`, `blendPoses`, `resolveModelPose` | `PoseMath.{h,cpp}` | sampling, blending and placing bones in model space |
 | `bonesMatch`, `bonesMissing` | `SkeletonMatch.{h,cpp}` | whether two skeletons are the same rig, and what a clip moves that one lacks |
+| `RagdollDefinition`, `ragdollProblem`, `bindRagdoll` | `Ragdoll.{h,cpp}` | a character's [ragdoll](#ragdolls), whether it can be used, and where it sits on a skeleton |
+| `ragdollToJSON`, `ragdollFromJSON` | `RagdollCodec.{h,cpp}` | the JSON body of a ragdoll |
 | `AnimationSystem` | `../../sim/AnimationSystem.{h,cpp}` | the server's [running](#server) of the Animators |
 | `convertRig`, `rigBoneNames` | `../../render/RigImport.{h,cpp}` | a model file's rig as a skeleton and clips |
 | `AnimationTimeline` | `../../render/AnimationTimeline.h` | which state of an object shows at a tick |
@@ -170,6 +173,20 @@ interpolated as it is. `inverse` needs a non-zero scale.
 - **No allocation per sample:** `samplePose`, `blendPoses` and `resolveModelPose` write into a vector the caller keeps,
   which allocates only when it has to grow.
 
+## Ragdolls
+
+A `RagdollDefinition` describes a character's ragdoll as data: which bones become bodies, the shape and mass of each,
+and the joint that holds it to the body above, with that joint's limits. **Nothing simulates one yet**, and of the
+joint kinds only a hinge has a solver (`HingeJoint`'s).
+
+- A body names its bone, and the skeleton says which body is above it: the one on the nearest ancestor bone that has
+  one. Bodies may be listed in any order.
+- A body whose bone the skeleton lacks is ignored and is no body's parent, since re-importing a skeleton must not
+  invalidate authored work.
+- **A joint's angle 0 is the skeleton's rest pose**, whereas a `HingeJoint`'s is the pose it is first solved in.
+- `ragdollProblem` checks every shape size whatever the kind, so that switching the kind never makes a definition
+  unusable.
+
 ## Reading a model's rig
 
 `convertRig` turns the bones, clips and warnings that the renderer's `vke::readRiggedModelFile` read into a `Skeleton`
@@ -271,14 +288,18 @@ regenerate them. `source/tests/RiggedModelAssetsTest.cpp` checks the committed f
 
 ## File format
 
-Both bodies carry `"version": 1`:
+The skeleton, clip and ragdoll bodies carry `"version": 1`:
 
 ```
 {"version": 1, "bones": [{"name", "parent", "rotation": [x, y, z, w], "translation": [x, y, z], "scale"}]}
 {"version": 1, "name", "duration", "sampleRate", "tracks": [{"bone", "rotations", "translations", "scales"}]}
+{"version": 1, "bodies": [{"bone", "mass",
+  "shape": {"kind", "center": [x, y, z], "rotation": [x, y, z, w], "halfExtents": [x, y, z], "radius", "height"},
+  "joint": {"kind", "axis": [x, y, z], "lowerLimit", "upperLimit", "swingLimit", "damping"}}]}
 ```
 
-- Every key of a bone is required. A channel without samples is left out of its track.
+- Every key of a bone and of a ragdoll is required. A channel without samples is left out of its track.
+- A shape's kind is `capsule`, `box` or `sphere`, and a joint's is `ball`, `hinge` or `fixed`.
 - A channel is one base64 string of a little-endian array, per sample: a rotation is four int16 (x, y, z, w; each
   component clamped to -1..1 and times 32767), a translation three float32 and a scale one float32.
 - A rotation that would be read more than 1e-3 off unit length is written normalized, so that the reader takes it.
@@ -286,4 +307,5 @@ Both bodies carry `"version": 1`:
   normalizes them anyway.
 - The readers return nothing, and say why, for a malformed body rather than throwing: another version, a missing key,
   a wrong type, a number outside the float range, bad base64, a part of a sample, the int16 value -32768 (never
-  written), and whatever `Skeleton::create` or `clipProblem` refuses. Unknown keys are ignored.
+  written), an unknown kind, and whatever `Skeleton::create`, `clipProblem` or `ragdollProblem` refuses. Unknown keys
+  are ignored.
