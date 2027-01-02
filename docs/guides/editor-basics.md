@@ -54,7 +54,7 @@ The "Inspector" shows the selected object: a Name field, its components, and its
   With several objects selected, one change to all of them is also one undo step.
 - Rename an object in the Name field. The rename applies when you press Enter or click away, as one undo step,
   and selecting another object first applies a name you were still typing.
-- Add Component lists Rigid Body, Hinge Joint, Model Renderer, Animator (which has no effect yet), Light Renderer,
+- Add Component lists Rigid Body, Hinge Joint, Model Renderer, Animator, Light Renderer,
   Environment, Post Processing, Particle Emitter, Audio Source, Audio Listener, Box Collider, Sphere Collider, Capsule Collider, Cylinder Collider, Convex Mesh Collider, Static Mesh
   Collider, Player Controller, Camera and Constant Motion. A type the object already has is hidden.
   An object has at most one collider, so once it has one, the other collider kinds are hidden too.
@@ -256,8 +256,8 @@ shows its shape; a .glb or .gltf model over 64 MiB
   passes this check but still fails to parse is logged by name when the renderer first loads it. New Terrain is
   covered in [Terrain](terrain.md).
 - Importing a `.glb` or `.gltf` with animations or a skin also adds its skeleton and animation clips, and one undo
-  removes them all. The model appears once the file has been read. Importing it again updates them. Nothing plays a
-  clip yet.
+  removes them all. The model appears once the file has been read. Importing it again updates them. Give the
+  object an Animator with a clip to play it while the scene runs.
 - If its bones match a skeleton the project already has, the editor asks whether to share it. Models that share a
   skeleton share its clips. Importing such a model again adds only the clips the skeleton lacks; it changes and
   removes none.

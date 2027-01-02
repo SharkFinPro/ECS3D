@@ -7,6 +7,8 @@
 #include "FailedAssetList.h"
 #include "FrameBudget.h"
 #include "MissingAssetFallback.h"
+#include "ModelPreload.h"
+#include "RigAssetCache.h"
 #include <array>
 #include "SharedAssetLoads.h"
 #include "TerrainPaletteBinding.h"
@@ -17,6 +19,7 @@
 #include <glm/vec3.hpp>
 #include <cstddef>
 #include <cstdint>
+#include <exception>
 #include <filesystem>
 #include <objects/components/collisions/ConvexHull.h>
 #include <memory>
@@ -25,6 +28,7 @@
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 #include <uuid.h>
 
@@ -33,8 +37,11 @@ namespace vke {
   class Model;
   class Texture2D;
   class RenderObject;
+  class RiggedModel;
+  class RiggedObject;
   class VolumeSurface;
   struct ModelFile;
+  struct RiggedModelFile;
 }
 
 class AssetRegistry;
@@ -88,33 +95,57 @@ public:
   // path. Engine assets (gizmos, placeholders) are not listed. Cleared by an asset reset, which retries the loads.
   [[nodiscard]] std::vector<FailedAsset> failedAssets() const;
 
+  // What one owner draws: a render object, or for a rigged model a rigged object.
+  struct DrawnObject {
+    std::shared_ptr<vke::RenderObject> renderObject;
+    std::shared_ptr<vke::RiggedObject> rig;
+    // The owner's, to pose the rig with; null for a rig of an outdated kind, which keeps its last pose.
+    RigPlayback* playback = nullptr;
+    // The model the rig was made from, which it is posed with: another than asked for while a swap is loading.
+    uuids::uuid rigModel;
+  };
+
   // Keyed by owning object, not asset triple: two objects sharing a model get distinct render
-  // objects. Rebuilds when the owner's model/texture/specular UUIDs change. A model or texture that cannot be
-  // resolved is replaced by a magenta and black placeholder (logged once per asset), and the object rebuilds
-  // once the real asset resolves. While the model is still being read, or the frame's load time is used up, it
-  // returns the owner's previous render object, or nullptr for an owner without one. Otherwise returns nullptr only
-  // if a needed placeholder failed to load.
-  std::shared_ptr<vke::RenderObject> getRenderObject(const uuids::uuid& ownerUUID,
-                                                     const uuids::uuid& modelUUID,
-                                                     const uuids::uuid& textureUUID,
-                                                     const uuids::uuid& specularMapUUID);
+  // objects. Rebuilds when the owner's model/texture/specular UUIDs change, or its model becomes or stops being a
+  // rig. A model or texture that cannot be resolved is replaced by a magenta and black placeholder (logged once per
+  // asset), and the object rebuilds once the real asset resolves. While the model is still being read, or the frame's
+  // load time is used up, it returns the owner's previous object, or nothing for an owner without one. Otherwise
+  // returns nothing only if a needed placeholder failed to load.
+  [[nodiscard]] DrawnObject getDrawnObject(const uuids::uuid& ownerUUID,
+                                           const uuids::uuid& modelUUID,
+                                           const uuids::uuid& textureUUID,
+                                           const uuids::uuid& specularMapUUID);
+
+  // Once per frame, before anything asks for an object: follows which models are rigs. A cached object of a model
+  // that changed kind stays as it is until getDrawnObject replaces it.
+  void followRigKinds();
+
+  // Rises whenever followRigKinds outdated a cached object or took that back.
+  [[nodiscard]] std::uint64_t getRigRevision() const;
+
+  // Poses a rig getDrawnObject or findReusableRenderObject gave, with the model it was made from. Different rigs may be
+  // posed at once, while nothing else uses the cache.
+  void poseRig(const uuids::uuid& modelUUID, vke::RiggedObject& rig, RigPlayback& playback,
+               const AnimationFrame& frame, Animator* animator);
 
   // Whether a loading screen covers the scene, which raises the floor of the frame's load time from the next
   // advanceLoads.
   void setSceneCovered(bool covered);
 
-  // Once per frame, before any getRenderObject, with the models it has yet to resolve: starts the frame's load time,
+  // Once per frame, before any getDrawnObject, with the models it has yet to resolve: starts the frame's load time,
   // has the renderer's workers read the files of the new ones and uploads those already read.
   void advanceLoads(std::span<const uuids::uuid> modelUUIDs);
 
   // As of the last frame's advanceLoads and the loads asked for since.
   [[nodiscard]] AssetLoadStatus loadStatus() const;
 
-  // What getRenderObject returns where it has nothing to resolve, with the memory claimTransformPush reads: the
-  // owner's cached render object for these uuids. Both null where getRenderObject has work to do. Changes nothing
-  // of the cache, so it runs for different owners at once while nothing else uses the cache.
+  // What getDrawnObject returns where it has nothing to resolve, with the memory claimTransformPush reads: the
+  // owner's cached object for these uuids, renderObject or rig set. All null where getDrawnObject has work to do.
+  // Changes nothing of the cache, so it runs for different owners at once while nothing else uses the cache.
   struct ReusableRenderObject {
     const std::shared_ptr<vke::RenderObject>* renderObject = nullptr;
+    const std::shared_ptr<vke::RiggedObject>* rig = nullptr;
+    RigPlayback* playback = nullptr;
     TransformPushGate* transformPush = nullptr;
   };
 
@@ -234,46 +265,86 @@ private:
   void createTerrainSurface(const uuids::uuid& terrainUUID, CachedTerrainSurface& cached,
                             const terrain::SampleBox& bounds, bool asReplacement);
 
+  using GpuRenderAssets = RenderAssets<vke::Model, vke::Texture2D>;
+
+  // A rig takes the model's place: the model slot stays null.
+  struct Resolution {
+    GpuRenderAssets assets;
+    std::shared_ptr<vke::RiggedModel> rig;
+
+    [[nodiscard]] bool hasModel() const { return assets.model || rig; }
+    [[nodiscard]] bool complete() const { return hasModel() && assets.texture && assets.specularMap; }
+  };
+
   struct CachedRenderObject {
+    // One of the two is set.
     std::shared_ptr<vke::RenderObject> renderObject;
+    std::shared_ptr<vke::RiggedObject> rig;
+    // Made with the first rig and kept across rebuilds, so that a swap of models does not restart what plays.
+    std::unique_ptr<RigPlayback> playback;
     uuids::uuid modelUUID;
     uuids::uuid textureUUID;
     uuids::uuid specularMapUUID;
     bool usedPlaceholder = false;
     // What the uuids resolved to, before placeholders, so a placeholder entry notices a real asset arriving.
-    RenderAssets<vke::Model, vke::Texture2D> resolved;
+    Resolution resolved;
     TransformPushGate transformPush;
+    // Its model changed between rig and not, so it only draws until its replacement is ready.
+    bool outdated = false;
   };
-
-  using GpuRenderAssets = RenderAssets<vke::Model, vke::Texture2D>;
 
   [[nodiscard]] std::shared_ptr<vke::Texture2D> whiteTexture();
 
   // Empty when the model is still being read, or the frame's load time is used up before or between the loads.
-  [[nodiscard]] std::optional<GpuRenderAssets> resolveRenderAssets(const uuids::uuid& modelUUID,
-                                                                   const uuids::uuid& textureUUID,
-                                                                   const uuids::uuid& specularMapUUID);
+  [[nodiscard]] std::optional<Resolution> resolveRenderAssets(const uuids::uuid& modelUUID,
+                                                              const uuids::uuid& textureUUID,
+                                                              const uuids::uuid& specularMapUUID);
+
+  [[nodiscard]] std::shared_ptr<vke::RiggedModel> getRiggedModel(const uuids::uuid& uuid);
+
+  // A file read for one of the two kinds of model, or what reading it threw.
+  struct ModelRead {
+    bool asRig = false;
+    std::shared_ptr<vke::ModelFile> model;
+    std::shared_ptr<vke::RiggedModelFile> rig;
+    std::exception_ptr failure;
+  };
+
+  [[nodiscard]] static ModelRead readModel(const std::filesystem::path& projectRoot, const std::string& recordPath,
+                                           bool rig);
 
   void requestModelReads(std::span<const uuids::uuid> modelUUIDs);
+
+  // Reads the model's file as its kind, unless that is loaded or pending.
+  void requestModelRead(const ModelToRead& model);
+
+  void takeModelRead(const uuids::uuid& uuid, const std::string& label, ModelRead read);
 
   // False when the frame's load time ran out before every texture of the palette was asked for.
   [[nodiscard]] bool loadPaletteTextures(std::span<const terrain::TerrainMaterial> palette);
 
   [[nodiscard]] std::string describeAsset(const uuids::uuid& uuid, AssetType type) const;
 
-  void reportMissingAssets(const GpuRenderAssets& resolved, const uuids::uuid& modelUUID,
+  void reportMissingAssets(const Resolution& resolved, const uuids::uuid& modelUUID,
                            const uuids::uuid& textureUUID, const uuids::uuid& specularMapUUID);
 
   [[nodiscard]] static bool hasUUIDs(const CachedRenderObject& cached, const uuids::uuid& modelUUID,
                                      const uuids::uuid& textureUUID, const uuids::uuid& specularMapUUID);
 
-  // uuids is {model, texture, specular map}. Replaces and releases any previous entry for the owner.
-  [[nodiscard]] std::shared_ptr<vke::RenderObject> storeRenderObject(const uuids::uuid& ownerUUID,
-                                                                     const std::array<uuids::uuid, 3>& uuids,
-                                                                     const GpuRenderAssets& drawn,
-                                                                     const GpuRenderAssets& resolved);
+  [[nodiscard]] static bool resolvesAsBefore(const CachedRenderObject& cached, const Resolution& resolution);
 
-  [[nodiscard]] GpuRenderAssets withMissingPlaceholders(const GpuRenderAssets& resolved);
+  // Empty for no entry.
+  [[nodiscard]] static DrawnObject keptObject(const std::pair<const uuids::uuid, CachedRenderObject>* found);
+
+  [[nodiscard]] static DrawnObject drawnOf(const CachedRenderObject& cached);
+
+  // uuids is {model, texture, specular map}. Replaces and releases any previous entry for the owner.
+  [[nodiscard]] DrawnObject storeRenderObject(const uuids::uuid& ownerUUID, const std::array<uuids::uuid, 3>& uuids,
+                                              const Resolution& drawn, const Resolution& resolved);
+
+  void releaseObject(CachedRenderObject& cached);
+
+  [[nodiscard]] Resolution withMissingPlaceholders(const Resolution& resolved);
 
   // The path to load for a registry record: the project folder's copy, else the built-in one. Throws for a
   // path that leaves the project folder, which the caller's shared load logs once and turns into null.
@@ -311,9 +382,11 @@ private:
   std::uint64_t m_resetCount = 0;
 
   FrameBudget m_budget;
+  RigAssetCache m_rigs;
+  std::uint64_t m_rigRevision = 0;
   // When advanceLoads was last called; the time since is the frame the budget follows.
   std::optional<double> m_lastAdvance;
-  BackgroundReads<vke::ModelFile> m_modelReads;
+  BackgroundReads<ModelRead> m_modelReads;
   // Every model a read was considered for since the last reset.
   std::unordered_set<uuids::uuid> m_requestedModels;
   bool m_loadsDeferred = false;
@@ -323,7 +396,7 @@ private:
   SharedAssetLoads<vke::Model> m_models;
   SharedAssetLoads<vke::Texture2D> m_textures;
   std::unordered_map<uuids::uuid, CachedRenderObject> m_renderObjects;
-  // The entry getRenderObject found last, for the claimTransformPush that follows it; null once the map changes.
+  // The entry getDrawnObject found last, for the claimTransformPush that follows it; null once the map changes.
   std::pair<const uuids::uuid, CachedRenderObject>* m_lastFound = nullptr;
   std::unordered_map<uuids::uuid, std::vector<CachedGizmo>> m_colliderGizmos;
   std::unordered_map<uuids::uuid, CachedHullGizmo> m_hullGizmos;

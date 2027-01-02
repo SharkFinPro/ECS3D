@@ -122,6 +122,8 @@ add_library(${PROJECT_NAME}
   ProfilerCharts.h
   RendererTimings.h
   RetainedSubmissions.h
+  RigAssetCache.cpp
+  RigAssetCache.h
   SharedAssetLoads.h
   StatsOverlay.h
   SubmissionBatch.h
