@@ -325,6 +325,7 @@ public class BridgeFieldMarshallingTests
   public void BuildExposedFieldsJson_LeavesOutWhatDoesNotApply()
   {
     var byName = Described(new DescribedFields());
+    Assert.True(byName["speed"].TryGetProperty("min", out _));
 
     foreach (var name in new[] { "label", "inverted", "endless", "narrow", "wide" })
     {
