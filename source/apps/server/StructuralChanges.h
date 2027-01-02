@@ -9,8 +9,9 @@
 #include <objects/Object.h>
 #include <objects/ObjectManager.h>
 #include <objects/Reparent.h>
-#include <objects/components/Transform.h>
+#include <objects/components/Animator.h>
 #include <objects/components/Component.h>
+#include <objects/components/Transform.h>
 #include <cstdint>
 #include <algorithm>
 #include <memory>
@@ -49,6 +50,11 @@ void broadcastComponentEdits(TakeComponentEdits&& takeComponentEdits, Broadcast&
   for (const auto& [objectUUID, component] : takeComponentEdits())
   {
     broadcast(replication::buildComponentEdit(objectUUID, component));
+
+    if (const auto animator = std::dynamic_pointer_cast<Animator>(component))
+    {
+      animator->markStateSent();
+    }
   }
 }
 

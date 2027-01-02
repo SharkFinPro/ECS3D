@@ -12,6 +12,7 @@
 #include <NewUuid.h>
 #include <glm/vec3.hpp>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <string>
@@ -290,7 +291,8 @@ TEST_F(AnimationSystemTest, AFadeToRestAndAGlideAtSpeedZeroNeedTheClock)
 
   m_system.reset();
   step(101 + clipTicks);
-  EXPECT_FALSE(m_system.needsClock(101 + clipTicks));
+  step(102 + clipTicks);
+  EXPECT_FALSE(m_system.needsClock(102 + clipTicks + tailTicks));
 
   animator->play(m_clip, 0.0f, 0.0f, 300);
   animator->setPhase(0.5f, 1.0f, 301);
@@ -311,6 +313,81 @@ TEST_F(AnimationSystemTest, AStateThatDoesNotAnimateNeedsTheClockUntilViewsReach
 
   step(206);
   EXPECT_FALSE(m_system.needsClock(206 + tailTicks));
+}
+
+TEST_F(AnimationSystemTest, AReplacedFadeOrGlideKeepsTheClockUntilItEnds)
+{
+  for (const bool glides : { false, true })
+  {
+    m_scene = fixtures::makeScene();
+    m_system.reset();
+    const auto animator = addAnimator(true, 0.0f);
+    step(10);
+    glides ? animator->setPhase(0.5f, 1.0f, 100) : animator->play(m_clip, 1.0f, 0.0f, 100);
+    step(101);
+
+    animator->markStateSent();
+    animator->setSpeed(0.0f, 101, tickSeconds, 1.0f);
+    ASSERT_EQ(animator->getState().blendSeconds, 0.0f) << glides;
+    step(102);
+
+    EXPECT_TRUE(m_system.needsClock(100 + clipTicks + tailTicks - 1)) << glides;
+    EXPECT_FALSE(m_system.needsClock(100 + clipTicks + tailTicks + 1)) << glides;
+
+    m_system.reset();
+    EXPECT_FALSE(m_system.needsClock(103)) << glides;
+  }
+}
+
+TEST_F(AnimationSystemTest, APauseMovesTheEndOfAReplacedFade)
+{
+  const auto animator = addAnimator(true, 0.0f);
+  step(10);
+  animator->play(m_clip, 1.0f, 0.0f, 100);
+  step(101);
+  animator->markStateSent();
+  animator->setSpeed(0.0f, 101, tickSeconds, 1.0f);
+  step(102);
+
+  m_system.pause(110);
+  static_cast<void>(m_system.resume(*m_scene.objectManager, 1110));
+  step(1111);
+
+  EXPECT_TRUE(m_system.needsClock(1100 + clipTicks + tailTicks - 1));
+  EXPECT_FALSE(m_system.needsClock(1100 + clipTicks + tailTicks + 1));
+}
+
+TEST_F(AnimationSystemTest, TheLongestFadeATimeCanHoldKeepsTheClock)
+{
+  const auto animator = addAnimator(true, 0.0f);
+  step(10);
+  animator->stop(std::numeric_limits<float>::max(), 100);
+  step(101);
+  animator->markStateSent();
+  animator->stop(0.0f, 101);
+  step(102);
+
+  EXPECT_TRUE(m_system.needsClock(uint64_t{ 1 } << 60));
+}
+
+TEST_F(AnimationSystemTest, TheFirstStepTakesEveryStateAsNew)
+{
+  // As a script's start leaves them: stamped before the first step, by more than a tick after a slow start.
+  for (const uint64_t firstStep : { 6, 40 })
+  {
+    m_scene = fixtures::makeScene();
+    m_system.reset();
+    const auto animator = addAnimator(true, 0.0f);
+    static_cast<void>(AnimationSystem::start(*m_scene.objectManager, 5));
+    animator->setSpeed(0.0f, 5, tickSeconds, 1.0f);
+    animator->setPhase(0.5f, 0.0f, 5);
+
+    step(firstStep);
+    EXPECT_TRUE(m_system.needsClock(firstStep + tailTicks)) << firstStep;
+
+    step(firstStep + 1);
+    EXPECT_FALSE(m_system.needsClock(firstStep + 1 + tailTicks)) << firstStep;
+  }
 }
 
 TEST_F(AnimationSystemTest, AClipThatIsNotRegisteredNeitherPlaysNorFinishes)

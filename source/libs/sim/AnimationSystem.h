@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+struct AnimationState;
 class Animator;
 class AssetRegistry;
 class ObjectManager;
@@ -59,12 +60,17 @@ public:
   void reset();
 
 private:
+  // Remembers a running fade or glide, which the next state may replace while views still run it.
+  void noteBlend(const AnimationState& state, uint64_t tick, float tickSeconds);
+
   std::vector<FinishedAnimation> m_finished;
   std::optional<uint64_t> m_pausedAt;
   // The last tick fixedUpdate ran.
   std::optional<uint64_t> m_steppedAt;
-  // The last tick on which something animated or a state was new.
+  // The last tick on which a clip played or a state was new.
   std::optional<uint64_t> m_animatedAt;
+  // The tick, with its fraction, at which the longest fade or glide seen ends.
+  std::optional<double> m_blendingUntil;
   uint64_t m_clockTailTicks = 0;
 };
 

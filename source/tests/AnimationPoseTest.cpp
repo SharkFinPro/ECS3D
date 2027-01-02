@@ -116,6 +116,7 @@ namespace {
     {
       net::Message message(net::MessageType::undefined);
       server.pack(message);
+      server.markStateSent();
       net::MessageReader reader(message);
       static_cast<void>(reader.read<ComponentType>());
       view.unpack(reader);

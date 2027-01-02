@@ -64,8 +64,11 @@ method below rewrites the state from the server's current tick and sets `startTi
 - `play` and `stop` keep the state's speed and loop. `sequence` wraps.
 - When `setLoop` turns looping off on a lap boundary, a new lap begins in the direction of play: at 0 forward and at 1
   backward.
-- **In the tick `play` or `stop` raised `sequence`, `setSpeed`, `setPhase` and `setLoop` keep `blendSeconds`.** Only
-  a component's last state of a tick is sent, so writing it would lose the fade time.
+- **A fade or glide time that is not sent yet is kept.** Only the last state before a send goes out, and several
+  ticks may pass first. Until then `setSpeed`, `setPhase` and `setLoop` keep the fade time of `play` or `stop`.
+  `setSpeed` and `setLoop` keep the glide time of `setPhase` too, and a later `setPhase` replaces that. The server
+  marks a state sent when it packs its recorded component edit (`markStateSent`). `pack` alone does not, and a
+  received, reset, resumed, duplicated or carried state counts as sent.
 - **An editor's edit changes only the authored fields on the server**, since the editor's copy of the state can be
   old and an undo carries none. The server broadcasts its own component (`applyEditorComponentEdit`).
 - Bad input never makes a state the wire refuses. Speeds and phases are clamped, and a negative or non-finite time
@@ -121,7 +124,9 @@ reads only the state and the clip's duration and name, and evaluates no pose.
   There is one event per play: a finished clip resumed with `setLoop(true)` and then `setLoop(false)` raises no second
   one.
 - **Clock:** views read the server's tick from state deltas. A running scene's delta is sent even when empty
-  while a clip plays or a fade or glide runs, when a state is new, and for half a second after.
+  while a clip plays or a fade or glide runs, when a state is new (every one is on a run's first step), and for half
+  a second after. A fade or glide is counted to its end even when a later state replaces it, except one that a
+  handler outside a step (a player joining, an object spawned) replaces before the next step.
 
 ## Scripts
 

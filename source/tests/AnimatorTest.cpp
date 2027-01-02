@@ -15,7 +15,6 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <functional>
 #include <limits>
 #include <memory>
 #include <string>
@@ -286,6 +285,7 @@ TEST(Animator, SetSpeedKeepsTheSequenceAndThePhase)
     animator.setLoop(c.loop);
     animator.resetForStart(0);
     animator.play(walk, 0.5f, c.startPhase, 100);
+    animator.markStateSent();
 
     const std::uint64_t tick = 100 + c.ticks;
     const auto before = animator.getState();
@@ -318,6 +318,7 @@ TEST(Animator, SetPhaseKeepsTheSequenceAndCarriesTheGlideTime)
 {
   Animator animator;
   animator.play(walk, 0.5f, 0.0f, 10);
+  animator.markStateSent();
 
   animator.setPhase(0.75f, 0.2f, 20);
 
@@ -325,40 +326,108 @@ TEST(Animator, SetPhaseKeepsTheSequenceAndCarriesTheGlideTime)
                                                   .blendSeconds = 0.2f, .sequence = 1 }));
 }
 
-TEST(Animator, AFadeRaisedThisTickSurvivesLaterChangesInTheTick)
-{
-  const auto speed = [](Animator& animator, const std::uint64_t tick) { animator.setSpeed(2.0f, tick, 0.25f, 1.0f); };
-  const auto phase = [](Animator& animator, const std::uint64_t tick) { animator.setPhase(0.5f, 0.1f, tick); };
-  const auto both = [&speed, &phase](Animator& animator, const std::uint64_t tick)
+namespace blendChanges {
+  void speed(Animator& animator) { animator.setSpeed(2.0f, 10, 0.25f, 1.0f); }
+  void nextSpeed(Animator& animator) { animator.setSpeed(2.0f, 11, 0.25f, 1.0f); }
+  void glide(Animator& animator) { animator.setPhase(0.5f, 0.2f, 10); }
+  void shorterGlide(Animator& animator) { animator.setPhase(0.5f, 0.1f, 10); }
+  void jump(Animator& animator) { animator.setPhase(0.5f, 0.0f, 10); }
+  void loop(Animator& animator) { animator.setLoop(false, 11, 0.25f, 1.0f); }
+  void play(Animator& animator) { animator.play(run, 0.5f, 0.0f, 10); }
+  void stop(Animator& animator) { animator.stop(0.5f, 10); }
+  void pack(Animator& animator) { static_cast<void>(packed(animator)); }
+  void send(Animator& animator) { animator.markStateSent(); }
+  void resume(Animator& animator) { static_cast<void>(animator.resume(10, 10)); }
+
+  void receive(Animator& animator)
   {
-    speed(animator, tick);
-    phase(animator, tick);
-  };
+    unpackInto(animator, payload(1.0f, AnimationState{ .startTick = 10, .blendSeconds = 0.4f }));
+  }
 
   struct Case {
     const char* what;
-    bool stops;
-    std::function<void(Animator&, std::uint64_t)> change;
-    float laterBlend;
+    std::vector<void (*)(Animator&)> changes;
+    float blend;
   };
 
-  const Case cases[] = {
-    { "play, speed", false, speed, 0.0f }, { "play, phase", false, phase, 0.1f },
-    { "play, both", false, both, 0.1f }, { "stop, speed", true, speed, 0.0f }
-  };
-
-  for (const auto& c : cases)
+  void expectBlends(const std::vector<Case>& cases)
   {
-    for (const std::uint64_t tick : { std::uint64_t{ 10 }, std::uint64_t{ 11 } })
+    for (const auto& c : cases)
     {
       Animator animator;
-      animator.play(walk, 0.0f, 0.0f, 1);
-      c.stops ? animator.stop(0.5f, 10) : animator.play(run, 0.5f, 0.0f, 10);
+      animator.resetForStart(1);
 
-      c.change(animator, tick);
+      for (const auto& change : c.changes)
+      {
+        change(animator);
+      }
 
-      EXPECT_EQ(animator.getState().blendSeconds, tick == 10 ? 0.5f : c.laterBlend) << c.what << " " << tick;
+      EXPECT_EQ(animator.getState().blendSeconds, c.blend) << c.what;
     }
+  }
+}
+
+TEST(Animator, AFadeOrGlideTimeNotSentYetSurvivesLaterChanges)
+{
+  using namespace blendChanges;
+
+  expectBlends({
+    { "speed", { speed }, 0.0f },
+    { "glide, speed", { glide, speed }, 0.2f },
+    { "speed, glide", { speed, glide }, 0.2f },
+    { "glide, speed, speed", { glide, speed, speed }, 0.2f },
+    { "glide, shorter glide, speed", { glide, shorterGlide, speed }, 0.1f },
+    { "glide, jump, speed", { glide, jump, speed }, 0.0f },
+    { "play, speed", { play, speed }, 0.5f },
+    { "stop, speed", { stop, speed }, 0.5f },
+    { "play, glide, speed", { play, glide, speed }, 0.5f },
+    { "play, speed, glide", { play, speed, glide }, 0.5f },
+    { "glide, play, speed", { glide, play, speed }, 0.5f },
+    { "glide, next tick's speed", { glide, nextSpeed }, 0.2f },
+    { "play, next tick's speed", { play, nextSpeed }, 0.5f },
+    { "glide, loop", { glide, loop }, 0.2f },
+    { "play, loop", { play, loop }, 0.5f },
+    { "glide, packed, speed", { glide, pack, speed }, 0.2f }
+  });
+}
+
+TEST(Animator, AFadeOrGlideTimeOfAStateThatCountsAsSentIsReplaced)
+{
+  using namespace blendChanges;
+
+  expectBlends({
+    { "play, sent, loop", { play, send, loop }, 0.0f },
+    { "glide, sent, speed", { glide, send, speed }, 0.0f },
+    { "play, sent, speed", { play, send, speed }, 0.0f },
+    { "play, sent, glide, speed", { play, send, glide, speed }, 0.2f },
+    { "glide, received, speed", { glide, receive, speed }, 0.0f },
+    { "play, received, speed", { play, receive, speed }, 0.0f },
+    { "glide, resumed, speed", { glide, resume, speed }, 0.0f },
+    { "play, resumed, speed", { play, resume, speed }, 0.0f }
+  });
+}
+
+TEST(Animator, ADuplicateHasNoTimeLeftToSend)
+{
+  for (const bool glides : { true, false })
+  {
+    const auto scene = fixtures::makeScene();
+    const auto object = fixtures::addObject(scene, "Hero");
+    const auto source = std::make_shared<Animator>();
+    object->addComponent(source);
+    scene.objectManager->start();
+    source->resetForStart(1);
+    glides ? source->setPhase(0.5f, 0.2f, 10) : source->play(run, 0.2f, 0.0f, 10);
+
+    scene.objectManager->duplicateObject(object);
+    const auto copy = animatorOf(scene.objectManager->getObjects().back());
+    ASSERT_NE(copy, source);
+    ASSERT_EQ(copy->getState(), source->getState());
+
+    // A later setPhase replaces a glide anyway, so only setSpeed shows one that was kept.
+    glides ? copy->setSpeed(2.0f, 50, 0.25f, 1.0f) : copy->setPhase(0.8f, 0.0f, 50);
+
+    EXPECT_EQ(copy->getState().blendSeconds, 0.0f) << glides;
   }
 }
 
@@ -394,6 +463,7 @@ TEST(Animator, SetLoopOnTheStateKeepsTheSequenceAndThePhase)
 {
   Animator animator;
   animator.play(walk, 0.5f, 0.0f, 0);
+  animator.markStateSent();
 
   // Two ticks of a quarter second are half of the clip.
   animator.setLoop(false, 2, 0.25f, 1.0f);
@@ -641,7 +711,7 @@ TEST(Animator, ResumeMovesTheStartByThePauseAndKeepsTheRest)
   EXPECT_TRUE(animator.resume(60, 90));
   EXPECT_EQ(animator.getState().startTick, 90u);
 
-  // Its sequence was not raised on this tick, so a change writes its own time.
+  // The resume counts as sent, so a change writes its own time.
   animator.setPhase(0.5f, 0.125f, 90);
   EXPECT_EQ(animator.getState().blendSeconds, 0.125f);
 }

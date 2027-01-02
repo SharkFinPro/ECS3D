@@ -262,7 +262,10 @@ namespace {
 
       if (key == ComponentType::animator)
       {
-        static_cast<Animator&>(*copyIt->second).continueFrom(static_cast<const Animator&>(*component));
+        auto& animator = static_cast<Animator&>(*copyIt->second);
+        animator.continueFrom(static_cast<const Animator&>(*component));
+        // The copy goes out as a new object, whose first state a view shows at once.
+        animator.markStateSent();
       }
     }
 

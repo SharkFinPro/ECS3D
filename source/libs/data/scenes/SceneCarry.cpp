@@ -1,6 +1,7 @@
 #include "SceneCarry.h"
 #include "../objects/Object.h"
 #include "../objects/ObjectManager.h"
+#include "../objects/components/Animator.h"
 #include <algorithm>
 #include <iterator>
 
@@ -61,6 +62,20 @@ namespace {
       removeHeld(to, *child);
     }
   }
+
+  // The snapshot that follows a scene change carries the states whose recorded edits it dropped.
+  void markAnimatorsSent(const Object& object)
+  {
+    if (const auto animator = object.getComponent<Animator>(ComponentType::animator))
+    {
+      animator->markStateSent();
+    }
+
+    for (const auto& child : object.getChildren())
+    {
+      markAnimatorsSent(*child);
+    }
+  }
 }
 
 std::unordered_set<uuids::uuid> subtreeUUIDs(const ObjectManager& objects, const std::vector<uuids::uuid>& roots)
@@ -112,5 +127,6 @@ void placeCarriedObjects(ObjectManager& to, const std::vector<std::shared_ptr<Ob
   for (const auto& object : carried)
   {
     to.adoptSubtree(object);
+    markAnimatorsSent(*object);
   }
 }

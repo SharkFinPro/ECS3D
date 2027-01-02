@@ -52,6 +52,8 @@ public:
   void setSpeed(float speed, std::uint64_t tick, float tickSeconds, float duration);
   void setPhase(float phase, float seconds, std::uint64_t tick);
   void setLoop(bool loop, std::uint64_t tick, float tickSeconds, float duration);
+  // The server has packed the state for every view, so later changes may replace its fade or glide time.
+  void markStateSent();
 
   // The last speed a script asked for and was too small a change to apply, so that its small steps add up. An
   // applied change, a start or an unpack drops it. Server bookkeeping, neither saved nor sent.
@@ -94,8 +96,9 @@ private:
   ComponentVariable<bool> m_loop{true};
   ComponentVariable<AnimationState> m_state{AnimationState{}};
 
-  // Whether the state's startTick is the tick play or stop raised its sequence.
+  // Whether blendSeconds is a fade (of play or stop) or a glide (of setPhase) that is not sent yet.
   bool m_sequenceRaised = false;
+  bool m_glideUnsent = false;
 
   std::vector<AnimationState> m_arrivedStates;
 
