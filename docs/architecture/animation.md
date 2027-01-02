@@ -54,10 +54,11 @@ method below rewrites the state from the server's current tick and sets `startTi
 | `stop` | raised | 0 | as given | a nil `clip` |
 | `setSpeed` | kept | the phase at this tick before the change | 0 | `speed` |
 | `setPhase` | kept | as given | the glide time | |
+| `setLoop` | kept | the phase at this tick before the change | 0 | the state's `loop` |
 
 - `play` and `stop` keep the state's speed and loop. `sequence` wraps.
-- **In the tick `play` or `stop` raised `sequence`, `setSpeed` and `setPhase` keep `blendSeconds`.** Only a
-  component's last state of a tick is sent, so writing it would lose the fade time.
+- **In the tick `play` or `stop` raised `sequence`, `setSpeed`, `setPhase` and `setLoop` keep `blendSeconds`.** Only
+  a component's last state of a tick is sent, so writing it would lose the fade time.
 - **An editor's edit changes only the authored fields on the server**, since the editor's copy of the state can be
   old and an undo carries none. The server broadcasts its own component (`applyEditorComponentEdit`).
 - Bad input never makes a state the wire refuses. Speeds and phases are clamped, and a negative or non-finite time

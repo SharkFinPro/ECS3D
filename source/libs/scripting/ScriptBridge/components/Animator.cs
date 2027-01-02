@@ -16,6 +16,8 @@ public unsafe struct AnimatorBindings
     public delegate* unmanaged<IntPtr, IntPtr> getClipName;
     public delegate* unmanaged<IntPtr, bool> isFinished;
     public delegate* unmanaged<IntPtr, bool> has;
+    public delegate* unmanaged<IntPtr, bool, void> setLoop;
+    public delegate* unmanaged<IntPtr, bool> getLoop;
 }
 
 // What an object's Animator plays. Reached via World.tryGetAnimator.
@@ -66,6 +68,10 @@ public unsafe class Animator
 
     // 0 when no clip plays.
     public float getPhase() => NativeBindings.Animator.getPhase(_uuid);
+
+    public void setLoop(bool loop) => NativeBindings.Animator.setLoop(_uuid, loop);
+
+    public bool getLoop() => NativeBindings.Animator.getLoop(_uuid);
 
     // "" when no clip plays.
     public string getClipName() =>

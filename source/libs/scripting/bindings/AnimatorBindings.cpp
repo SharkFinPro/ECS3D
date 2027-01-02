@@ -237,6 +237,25 @@ namespace {
     return clipOf(state) ? phaseNow(state) : 0.0f;
   }
 
+  void setLoop(const char* uuid, const bool loop)
+  {
+    changeState(objectOf(uuid), [loop](Animator& animator)
+    {
+      const auto state = animator.getState();
+      if (state.loop != loop)
+      {
+        animator.setLoop(loop, BindingContext::getTick(), BindingContext::getStepSeconds(), durationOf(state));
+      }
+    });
+  }
+
+  bool getLoop(const char* uuid)
+  {
+    const auto animator = started(objectOf(uuid));
+
+    return animator && stateOf(*animator).loop;
+  }
+
   const char* getClipName(const char* uuid)
   {
     const auto animator = started(objectOf(uuid));
@@ -279,6 +298,8 @@ AnimatorBindings AnimatorBindingsProvider::getBindings()
     .getPhase = &getPhase,
     .getClipName = &getClipName,
     .isFinished = &isFinished,
-    .has = &has
+    .has = &has,
+    .setLoop = &setLoop,
+    .getLoop = &getLoop
   };
 }

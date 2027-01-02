@@ -390,6 +390,31 @@ TEST(Animator, ACopyKeepsTheFadeOfAClipRaisedThisTick)
   EXPECT_EQ(copy.getState().speed, 2.0f);
 }
 
+TEST(Animator, SetLoopOnTheStateKeepsTheSequenceAndThePhase)
+{
+  Animator animator;
+  animator.play(walk, 0.5f, 0.0f, 0);
+
+  // Two ticks of a quarter second are half of the clip.
+  animator.setLoop(false, 2, 0.25f, 1.0f);
+
+  auto state = animator.getState();
+  EXPECT_FALSE(state.loop);
+  EXPECT_EQ(state.sequence, 1);
+  EXPECT_EQ(state.startTick, 2u);
+  EXPECT_FLOAT_EQ(state.startPhase, 0.5f);
+  EXPECT_EQ(state.blendSeconds, 0.0f);
+  // The authored field is another thing.
+  EXPECT_TRUE(animator.getLoop());
+
+  animator.play(run, 0.5f, 0.0f, 10);
+  animator.setLoop(true, 10, 0.25f, 1.0f);
+
+  state = animator.getState();
+  EXPECT_TRUE(state.loop);
+  EXPECT_EQ(state.blendSeconds, 0.5f);
+}
+
 TEST(Animator, ResetForStartBuildsAFreshStateFromTheAuthoredFields)
 {
   for (const bool playOnStart : { true, false })

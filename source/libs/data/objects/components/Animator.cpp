@@ -219,6 +219,15 @@ void Animator::setPhase(const float phase, const float seconds, const std::uint6
   adjust(m_state.get(), phase, seconds, tick);
 }
 
+void Animator::setLoop(const bool loop, const std::uint64_t tick, const float tickSeconds, const float duration)
+{
+  auto state = m_state.get();
+  const float phase = phaseAt(state, static_cast<double>(tick), tickSeconds, duration);
+  state.loop = loop;
+
+  adjust(state, phase, 0.0f, tick);
+}
+
 void Animator::raise(AnimationState state, const float startPhase, const float blendSeconds, const std::uint64_t tick)
 {
   state.startTick = tick;

@@ -215,8 +215,10 @@ TEST_F(AnimatorBindingsTest, AWrongUuidOrAMissingComponentDoesNothing)
     m_bindings.stop(id, 0.0f);
     m_bindings.setSpeed(id, 2.0f);
     m_bindings.setPhase(id, 0.5f, 0.0f);
+    m_bindings.setLoop(id, false);
     EXPECT_EQ(m_bindings.getSpeed(id), 0.0f);
     EXPECT_EQ(m_bindings.getPhase(id), 0.0f);
+    EXPECT_FALSE(m_bindings.getLoop(id));
     EXPECT_STREQ(m_bindings.getClipName(id), "");
     EXPECT_FALSE(m_bindings.isFinished(id));
   }
@@ -235,7 +237,7 @@ TEST_F(AnimatorBindingsTest, AReadBeforeTheFirstTickStartsTheComponentAndRecords
 
   EXPECT_STREQ(m_bindings.getClipName(m_id.c_str()), "walk");
   EXPECT_EQ(state().speed, 2.0f);
-  EXPECT_FALSE(state().loop);
+  EXPECT_FALSE(m_bindings.getLoop(m_id.c_str()));
   EXPECT_EQ(edits(), 1u);
 
   EXPECT_EQ(m_bindings.getSpeed(m_id.c_str()), 2.0f);
@@ -393,6 +395,24 @@ TEST_F(AnimatorBindingsTest, TheGettersAnswerForTheServersTick)
 
   m_bindings.setPhase(id, 0.25f, 1.0f);
   EXPECT_EQ(m_bindings.getPhase(id), 0.25f);
+  EXPECT_EQ(state().sequence, 1);
+}
+
+TEST_F(AnimatorBindingsTest, SetLoopKeepsThePhaseAndRecordsOnlyAChange)
+{
+  const char* id = m_id.c_str();
+  EXPECT_TRUE(play("walk", 0.25f));
+  static_cast<void>(BindingContext::takeComponentEdits());
+
+  BindingContext::setTick(clipTicks / 2);
+  m_bindings.setLoop(id, true);
+  EXPECT_EQ(edits(), 0u);
+  EXPECT_EQ(state().startTick, 0u);
+
+  m_bindings.setLoop(id, false);
+  EXPECT_EQ(edits(), 1u);
+  EXPECT_FALSE(m_bindings.getLoop(id));
+  EXPECT_FLOAT_EQ(m_bindings.getPhase(id), 0.5f);
   EXPECT_EQ(state().sequence, 1);
 }
 
@@ -561,6 +581,10 @@ TEST_F(AnimatorBindingsTest, AStoppedSceneIsReadButNeitherStartedNorChanged)
   EXPECT_STREQ(m_bindings.getClipName(uuid), "walk");
   EXPECT_EQ(m_bindings.getPhase(uuid), 1.0f);
   EXPECT_FALSE(m_bindings.isFinished(uuid));
+  EXPECT_FALSE(m_bindings.getLoop(uuid));
+  animator->setLoop(true);
+  EXPECT_TRUE(m_bindings.getLoop(uuid));
+  animator->setLoop(false);
   animator->setPlayOnStart(false);
   EXPECT_STREQ(m_bindings.getClipName(uuid), "");
   EXPECT_EQ(m_bindings.getPhase(uuid), 0.0f);
