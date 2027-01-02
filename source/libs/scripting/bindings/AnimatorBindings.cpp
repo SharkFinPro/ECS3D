@@ -40,11 +40,19 @@ namespace {
     return object ? object->getComponent<Animator>(ComponentType::animator) : nullptr;
   }
 
+  // False in a stopped scene and its preview, where a call must leave the authored scene alone for Play.
+  bool sceneStarted()
+  {
+    const auto objectManager = BindingContext::getObjectManager();
+
+    return objectManager && objectManager->isStarted();
+  }
+
   // The object's Animator, started so that a call ahead of its first tick neither loses a change nor reads blanks.
   std::shared_ptr<Animator> started(const std::shared_ptr<Object>& object)
   {
     const auto animator = componentOf(object);
-    if (animator && animator->startIfNeeded(BindingContext::getTick()))
+    if (animator && sceneStarted() && animator->startIfNeeded(BindingContext::getTick()))
     {
       BindingContext::recordComponentEdit(object->getUUID(), animator);
     }
@@ -55,7 +63,7 @@ namespace {
   template <typename Change>
   void changeState(const std::shared_ptr<Object>& object, const Change& change)
   {
-    const auto animator = started(object);
+    const auto animator = sceneStarted() ? started(object) : nullptr;
     if (!animator)
     {
       return;
@@ -104,7 +112,7 @@ namespace {
   {
     const auto object = objectOf(uuid);
     const auto registry = BindingContext::getAssetRegistry();
-    if (!componentOf(object) || !registry || !clipName)
+    if (!sceneStarted() || !componentOf(object) || !registry || !clipName)
     {
       return false;
     }
@@ -126,7 +134,7 @@ namespace {
   {
     const auto object = objectOf(uuid);
     const auto registry = BindingContext::getAssetRegistry();
-    if (!componentOf(object) || !registry || !clipUuid)
+    if (!sceneStarted() || !componentOf(object) || !registry || !clipUuid)
     {
       return false;
     }
@@ -168,6 +176,7 @@ namespace {
       // Crossing, reaching or leaving zero is always more than this share of the current speed.
       if (target == state.speed || std::abs(target - state.speed) < minSpeedChange * std::abs(state.speed))
       {
+        animator.requestSpeed(target);
         return;
       }
 
@@ -179,7 +188,7 @@ namespace {
   {
     const auto animator = started(objectOf(uuid));
 
-    return animator ? animator->getState().speed : 0.0f;
+    return animator ? animator->getRequestedSpeed().value_or(animator->getState().speed) : 0.0f;
   }
 
   void setPhase(const char* uuid, const float phase, const float seconds)
@@ -192,13 +201,15 @@ namespace {
     changeState(objectOf(uuid), [phase, seconds](Animator& animator)
     {
       const auto state = animator.getState();
-      float distance = std::abs(std::clamp(phase, 0.0f, 1.0f) - phaseNow(state));
+      // A clip at speed 0 rests at its start phase, even while views still glide there, and any other phase counts.
+      const bool resting = state.speed == 0.0f;
+      float distance = std::abs(std::clamp(phase, 0.0f, 1.0f) - (resting ? state.startPhase : phaseNow(state)));
       if (state.loop)
       {
         distance = std::min(distance, 1.0f - distance);
       }
 
-      if (distance >= minPhaseChange)
+      if (resting ? distance > 0.0f : distance >= minPhaseChange)
       {
         animator.setPhase(phase, seconds, BindingContext::getTick());
       }

@@ -48,6 +48,7 @@ namespace {
       BindingContext::setStepSeconds(stepSeconds);
       BindingContext::setTick(0);
       m_bindings = AnimatorBindingsProvider::getBindings();
+      m_scene.objectManager->start();
     }
 
     void TearDown() override
@@ -355,6 +356,7 @@ TEST_F(AnimatorBindingsTest, APhaseWithinAFiveHundredthOfTheCurrentOneIsIgnored)
   };
 
   const char* id = m_id.c_str();
+  m_animator->setClip(m_walk);
   startQuietly();
   std::uint64_t tick = 0;
 
@@ -363,8 +365,7 @@ TEST_F(AnimatorBindingsTest, APhaseWithinAFiveHundredthOfTheCurrentOneIsIgnored)
     BindingContext::setTick(++tick);
     m_animator->setLoop(c.loop);
     m_animator->resetForStart(tick);
-    // Held still, so that the current phase is the start phase.
-    m_animator->setSpeed(0.0f, tick, stepSeconds, 0.0f);
+    // Set at this tick, so that the current phase is the start phase.
     m_animator->setPhase(c.from, 0.0f, tick);
     static_cast<void>(BindingContext::takeComponentEdits());
 
@@ -446,4 +447,138 @@ TEST_F(AnimatorBindingsTest, WhatIsPlayedOnASpawnedObjectSurvivesTheSpawnAndItsF
   EXPECT_EQ(animator->getState(), played);
   EXPECT_EQ(played.clip, m_run);
   EXPECT_EQ(played.startTick, 7u);
+}
+
+TEST_F(AnimatorBindingsTest, SpeedRampsInSmallStepsAddUpWithoutAMessageEveryTick)
+{
+  struct Ramp {
+    float (*next)(float);
+    float target;
+  };
+  const Ramp ramps[] = {
+    { [](const float speed) { return speed + 0.5f * stepSeconds; }, 2.0f },
+    { [](const float speed) { return speed * 0.99f; }, 0.366f },
+    { [](const float speed) { return speed + (2.0f - speed) * 0.05f; }, 2.0f }
+  };
+  constexpr std::uint64_t ticks = 100;
+  ASSERT_TRUE(play("walk"));
+
+  for (const auto& ramp : ramps)
+  {
+    // A large change, so that each ramp sets out from 1.
+    m_bindings.setSpeed(m_id.c_str(), 5.0f);
+    m_bindings.setSpeed(m_id.c_str(), 1.0f);
+    static_cast<void>(BindingContext::takeComponentEdits());
+
+    std::size_t sent = 0;
+    for (std::uint64_t tick = 1; tick <= ticks; ++tick)
+    {
+      BindingContext::setTick(tick);
+      m_bindings.setSpeed(m_id.c_str(), ramp.next(m_bindings.getSpeed(m_id.c_str())));
+      sent += edits();
+    }
+
+    const float asked = m_bindings.getSpeed(m_id.c_str());
+    EXPECT_NEAR(asked, ramp.target, 0.02f * ramp.target) << ramp.target;
+    EXPECT_NEAR(state().speed, asked, 0.02f * asked) << ramp.target;
+    EXPECT_GT(sent, 0u) << ramp.target;
+    EXPECT_LT(sent, ticks / 2) << ramp.target;
+  }
+}
+
+TEST_F(AnimatorBindingsTest, TheAskedSpeedIsDroppedByAnAppliedChangeAStartOrAnUnpackAndCopied)
+{
+  const auto ask = [this] {
+    m_bindings.setSpeed(m_id.c_str(), 1.01f);
+    return m_animator->getRequestedSpeed().has_value();
+  };
+  ASSERT_TRUE(ask());
+  EXPECT_EQ(m_bindings.getSpeed(m_id.c_str()), 1.01f);
+
+  Animator copy;
+  copy.continueFrom(*m_animator);
+  EXPECT_EQ(copy.getRequestedSpeed(), m_animator->getRequestedSpeed());
+
+  m_bindings.setSpeed(m_id.c_str(), 2.0f);
+  EXPECT_FALSE(m_animator->getRequestedSpeed());
+  EXPECT_EQ(m_bindings.getSpeed(m_id.c_str()), 2.0f);
+
+  m_animator->requestSpeed(2.01f);
+  m_animator->resetForStart(0);
+  EXPECT_FALSE(m_animator->getRequestedSpeed());
+
+  ASSERT_TRUE(ask());
+  net::Message message(net::MessageType::stateDelta);
+  m_animator->pack(message);
+  net::MessageReader reader(message);
+  static_cast<void>(reader.read<ComponentType>());
+  m_animator->unpack(reader);
+  EXPECT_FALSE(m_animator->getRequestedSpeed());
+}
+
+TEST_F(AnimatorBindingsTest, AClipAtSpeedZeroScrubsInStepsAsSmallAsAsked)
+{
+  ASSERT_TRUE(play("walk"));
+  m_bindings.setSpeed(m_id.c_str(), 0.0f);
+  static_cast<void>(BindingContext::takeComponentEdits());
+
+  for (std::uint64_t tick = 1; tick <= 10; ++tick)
+  {
+    BindingContext::setTick(tick);
+    const float phase = 0.0005f * static_cast<float>(tick);
+    m_bindings.setPhase(m_id.c_str(), phase, 0.0f);
+    EXPECT_EQ(edits(), 1u) << tick;
+    EXPECT_EQ(state().startPhase, phase) << tick;
+    m_bindings.setPhase(m_id.c_str(), phase, 0.0f);
+    EXPECT_EQ(edits(), 0u) << tick;
+  }
+
+  // The same destination again does not restart a glide on its way there.
+  m_bindings.setPhase(m_id.c_str(), 0.5f, 1.0f);
+  EXPECT_EQ(edits(), 1u);
+  BindingContext::setTick(20);
+  m_bindings.setPhase(m_id.c_str(), 0.5f, 1.0f);
+  EXPECT_EQ(edits(), 0u);
+}
+
+TEST_F(AnimatorBindingsTest, AStoppedSceneIsReadButNeitherStartedNorChanged)
+{
+  const auto animator = std::make_shared<Animator>();
+  animator->setClip(m_walk);
+  m_scene.objectManager->stop();
+  const auto object = addAnimated("Squire", m_model, animator);
+  const auto id = uuids::to_string(object->getUUID());
+  const char* uuid = id.c_str();
+
+  EXPECT_FALSE(m_bindings.play(uuid, "run", 0.0f, notANumber));
+  EXPECT_FALSE(m_bindings.playClip(uuid, uuids::to_string(m_run).c_str(), 0.0f, notANumber));
+  m_bindings.stop(uuid, 0.0f);
+  m_bindings.setSpeed(uuid, 3.0f);
+  m_bindings.setPhase(uuid, 0.5f, 0.0f);
+  static_cast<void>(m_bindings.getSpeed(uuid));
+  static_cast<void>(m_bindings.getPhase(uuid));
+  static_cast<void>(m_bindings.getClipName(uuid));
+  static_cast<void>(m_bindings.isFinished(uuid));
+  EXPECT_TRUE(m_bindings.has(uuid));
+  EXPECT_EQ(edits(), 0u);
+
+  // As the author edits it before pressing Play.
+  animator->setSpeed(2.0f);
+  animator->setClip(m_run);
+  m_scene.objectManager->start();
+  static_cast<void>(AnimationSystem::start(*m_scene.objectManager, 0));
+
+  EXPECT_EQ(animator->getState().clip, m_run);
+  EXPECT_EQ(animator->getState().speed, 2.0f);
+}
+
+TEST_F(AnimatorBindingsTest, AnObjectSpawnedThisTickCanBeDriven)
+{
+  const ObjectManager::ScriptPassGuard pass(*m_scene.objectManager);
+  const auto animator = std::make_shared<Animator>();
+  const auto object = addAnimated("Ghost", m_model, animator);
+  const auto id = uuids::to_string(object->getUUID());
+
+  EXPECT_TRUE(m_bindings.play(id.c_str(), "run", 0.0f, notANumber));
+  EXPECT_EQ(animator->getState().clip, m_run);
 }

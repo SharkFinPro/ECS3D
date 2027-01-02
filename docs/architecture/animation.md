@@ -104,12 +104,17 @@ reads only the state and the clip's duration and name, and evaluates no pose.
 authored fields, at the server's tick.
 
 - Every call but `tryGetAnimator` starts a component that has not started, and records it for the views.
-- `play(name)` takes a clip of the skeleton of the object's `ModelRenderer` model (`clipNamed`; a skeleton has one
-  clip of a name). `playClip(uuid)` takes any clip record, without asking about the skeleton. Both return false and
+- In an unstarted `ObjectManager` (a stopped scene, a scene script preview) nothing starts or changes, so Play uses
+  the authored values: getters read, setters do nothing, `play` and `playClip` return false.
+- `play(name)` takes a clip of the skeleton of the object's `ModelRenderer` model by the name it was imported with,
+  not one given to the asset in the editor (`clipNamed`; a skeleton has one clip of a name). `playClip(uuid)` takes any clip record, without asking about the skeleton. Both return false and
   change nothing when there is none.
-- Without a start phase a clip begins at 0, or at 1 under a negative speed.
-- A script may call these every tick, so `setSpeed` ignores a change under 2% of the speed and `setPhase` one under
-  1/500 of the clip (the shorter way round a loop). `stop` does nothing without a clip.
+- Without a start phase a clip begins at 0, or at 1 under a negative speed. So a clip that does not loop, played and
+  then turned backward, is at its beginning and finishes at once: set the speed first.
+- A script may call these every tick. `setSpeed` leaves out a change under 2% of the speed playing, which can rest
+  that far from what was asked; the Animator keeps the asked speed (`requestSpeed`) for `getSpeed`, so a ramp adds
+  up. `setPhase` ignores a change under 1/500 of the clip (the shorter way round a loop), or at speed 0 only an
+  unchanged phase. `stop` does nothing without a clip.
 - `getPhase` and `isFinished` answer for the server's tick: only views fade and glide. A handler's `play` while the
   scene is paused counts from the resume.
 

@@ -1,9 +1,11 @@
 #include "ScriptSystemTestFixtures.h"
 #include "ComponentRegistry.h"
 
+#include "bindings/AnimatorBindings.h"
 #include "bindings/LightRendererBindings.h"
 #include "bindings/TransformBindings.h"
 #include "bindings/WorldBindings.h"
+#include "objects/components/Animator.h"
 #include "objects/components/LightRenderer.h"
 #include "objects/components/Transform.h"
 #include "scenes/SceneAsset.h"
@@ -111,6 +113,25 @@ namespace {
       return nullptr;
     }
   };
+
+  TEST_F(ScenePreviewTest, LeavesAnAnimatorAloneAsTheSceneIsNotRunning)
+  {
+    const auto animator = std::make_shared<Animator>();
+    sun->addComponent(animator);
+    state.previewHook = [this](const std::string&, const std::string&, float&)
+    {
+      const auto bindings = AnimatorBindingsProvider::getBindings();
+      bindings.setSpeed(id(sun).c_str(), 3.0f);
+      EXPECT_EQ(bindings.getSpeed(id(sun).c_str()), 1.0f);
+
+      return true;
+    };
+
+    const auto result = preview();
+
+    ASSERT_TRUE(result.has_value());
+    EXPECT_TRUE(result->changes.empty());
+  }
 
   TEST_F(ScenePreviewTest, ReportsWhatTheScriptChangedAndLeavesTheSceneAsAuthored)
   {

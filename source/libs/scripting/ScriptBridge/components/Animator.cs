@@ -20,13 +20,20 @@ public unsafe struct AnimatorBindings
 
 // What an object's Animator plays. Reached via World.tryGetAnimator.
 //
-// play() takes the name of a clip of the skeleton of the object's model, playClip() a clip's uuid. Both return
-// false, changing nothing, when there is no such clip, and start the clip again when it is the one playing. Without a startPhase (0..1 of the clip) it starts at the beginning, or at the
-// end with a negative speed. play("run", 0.2f, animator.getPhase()) keeps the feet in step, in one message.
+// play() takes the name of a clip of the skeleton of the object's model, as the model file names it and not a name
+// given to the asset in the editor, and playClip() a clip's uuid. Both return false, changing nothing, when there is
+// no such clip, and start the clip again when it is the one playing. Without a startPhase (0..1 of the clip) it starts
+// at the beginning, or at the end with a negative speed. A clip that does not loop, played and then turned backward,
+// is at its beginning and so finishes at once: set the speed first. play("run", 0.2f, animator.getPhase()) keeps the
+// feet in step, in one message.
 //
-// setSpeed() clamps to [-10, 10] and ignores a change under 2% of the speed; setPhase() ignores one under 1/500 of
-// the clip. Non-finite numbers are ignored. A change replicates to clients. Only views fade between clips and glide
-// to a phase: getPhase() is the server's, which is the new one at once.
+// setSpeed() clamps to [-10, 10] and sends a change of 2% of the speed or more, so the speed playing can rest up to
+// 2% from what was asked; getSpeed() returns what was asked, so small steps add up. setPhase() ignores a change under
+// 1/500 of the clip, or at speed 0 only an unchanged phase. Non-finite numbers are ignored. A change replicates to
+// clients. Only views fade between clips and glide to a phase: getPhase() is the server's, which is the new one at
+// once.
+//
+// In a stopped scene or its preview nothing changes: play() returns false and the setters do nothing.
 public unsafe class Animator
 {
     private readonly IntPtr _uuid;
