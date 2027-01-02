@@ -11,6 +11,7 @@
 #include "ScriptFieldColor.h"
 #include "ScriptFieldDescription.h"
 #include "ScriptFieldLabel.h"
+#include "ScriptFieldList.h"
 #include "ScriptFieldRows.h"
 #include "ScriptFieldSlider.h"
 #include "ScriptFieldString.h"
@@ -29,9 +30,9 @@
 #include <utility>
 
 namespace {
-  // One value to draw: a field entry's, or one inside a struct.
+  // One value to draw: a field entry's, or one inside a list or struct.
   struct FieldRow {
-    // What the value is: a field entry, or a struct's member.
+    // What the value is: a field entry, or a list's element or a struct's member.
     const nlohmann::json& descriptor;
     nlohmann::json& value;
     const MixedFields& mixed;
@@ -107,7 +108,8 @@ namespace {
   bool drawAssetField(const FieldRow& row, const AssetType assetType, const AssetRegistry* registry,
                       const std::shared_ptr<GpuAssetCache>& cache)
   {
-    const std::string kind = scriptFieldLabel(row.descriptor);
+    // A list element has no name of its own, so this is the label it is drawn with.
+    const std::string kind = row.label.substr(0, row.label.find("##"));
     const AssetSlotStyle slot{ "assetSlot", kind.c_str(), assetDragDrop::payloadId(assetType),
                                assetDisplay::hasThumbnail(assetType), assetDisplay::icon(assetType),
                                assetDisplay::color(assetType) };
@@ -403,6 +405,73 @@ namespace {
     return edited;
   }
 
+  bool drawElement(const FieldRow& row, const FieldSources& sources, const std::size_t index,
+                   std::optional<ScriptListAction>& action)
+  {
+    const auto& element = row.descriptor.at("element");
+    const std::string name = "[" + std::to_string(index) + "]";
+    const FieldRow inner{ element, row.value[index], row.mixed, row.name, name, row.key };
+    bool edited = false;
+
+    ImGui::PushID(static_cast<int>(index));
+
+    if (scriptFieldText(element, "type") == "struct")
+    {
+      const bool open = ImGui::TreeNode(name.c_str());
+      drawScriptElementButtons(index, row.value.size(), action);
+      if (open)
+      {
+        edited = inner.value.is_object() && drawMembers(inner, sources);
+        ImGui::TreePop();
+      }
+    }
+    else
+    {
+      edited = drawFieldValue(inner, sources);
+      drawScriptElementButtons(index, row.value.size(), action);
+    }
+
+    ImGui::PopID();
+
+    return edited;
+  }
+
+  bool drawList(const FieldRow& row, const FieldSources& sources)
+  {
+    const std::size_t count = row.value.is_array() ? row.value.size() : 0;
+    // The id stays put while the count in the label changes.
+    const std::string label = scriptFieldLabel(row.descriptor) + " (" + std::to_string(count) + ")###" + row.name;
+    const bool open = ImGui::TreeNode(label.c_str());
+    drawFieldTooltip(row.descriptor);
+    if (!open)
+    {
+      return false;
+    }
+
+    bool edited = false;
+    std::optional<ScriptListAction> action;
+    for (std::size_t i = 0; i < count; ++i)
+    {
+      edited = drawElement(row, sources, i, action) || edited;
+    }
+
+    ImGui::BeginDisabled(count >= maxScriptListElements);
+    if (ImGui::SmallButton("Add"))
+    {
+      action = ScriptListAction{ ScriptListAction::Kind::add };
+    }
+    ImGui::EndDisabled();
+
+    if (action && applyScriptListAction(row.value, row.descriptor.at("element"), *action))
+    {
+      edited = row.edited();
+    }
+
+    ImGui::TreePop();
+
+    return edited;
+  }
+
   bool drawEntry(const FieldRow& row, const FieldSources& sources)
   {
     if (const auto header = scriptFieldText(row.descriptor, "header"); !header.empty())
@@ -410,7 +479,8 @@ namespace {
       ImGui::SeparatorText(header.c_str());
     }
 
-    const bool composite = scriptFieldText(row.descriptor, "type") == "struct";
+    const auto type = scriptFieldText(row.descriptor, "type");
+    const bool composite = type == "list" || type == "struct";
 
     if (composite && row.isMixed())
     {
@@ -421,15 +491,7 @@ namespace {
 
     if (composite)
     {
-      return drawStruct(row, sources);
-    }
-
-    if (scriptFieldText(row.descriptor, "type") == "list")
-    {
-      ImGui::BeginDisabled();
-      ImGui::LabelText(row.label.c_str(), "(not editable)");
-      ImGui::EndDisabled();
-      return false;
+      return type == "list" ? drawList(row, sources) : drawStruct(row, sources);
     }
 
     const bool edited = drawFieldValue(row, sources);

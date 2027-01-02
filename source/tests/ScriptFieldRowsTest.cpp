@@ -37,6 +37,35 @@ namespace {
     ImGuiContext* m_context = nullptr;
   };
 
+  TEST_F(ScriptFieldRowsTest, ElementButtonsStayInsideANarrowInspectorAfterAFullWidthRow)
+  {
+    std::optional<ScriptListAction> action;
+    ImGui::Button("slot", ImVec2(ImGui::GetContentRegionAvail().x, 0.0f));
+
+    drawScriptElementButtons(0, 2, action);
+
+    const float edge = ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x;
+    EXPECT_LE(ImGui::GetItemRectMax().x, edge);
+    EXPECT_FALSE(action);
+  }
+
+  TEST_F(ScriptFieldRowsTest, ElementButtonsAreSpacedByTheInnerSpacing)
+  {
+    std::optional<ScriptListAction> action;
+    const ImGuiStyle& style = ImGui::GetStyle();
+    float width = 2.0f * style.ItemInnerSpacing.x;
+    for (const auto* text : { "Up", "Down", "Remove" })
+    {
+      width += ImGui::CalcTextSize(text).x + 2.0f * style.FramePadding.x;
+    }
+    const float left = ImGui::GetCursorScreenPos().x;
+
+    drawScriptElementButtons(0, 2, action);
+
+    ASSERT_LT(style.ItemInnerSpacing.x, style.ItemSpacing.x);
+    EXPECT_FLOAT_EQ(ImGui::GetItemRectMax().x - left, width);
+  }
+
   TEST_F(ScriptFieldRowsTest, EachShownMemberHasItsOwnIds)
   {
     const json members = { { { "name", "first" } }, { { "name", "gone" }, { "hidden", true } },

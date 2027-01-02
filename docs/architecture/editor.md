@@ -281,11 +281,11 @@ same combo from `ObjectChoices.h`, with "(None)" first and no object left out. I
 Objects panel, which must be an object of the script's own tree (a prefab's, in the prefab editor); with a
 multi-selection the dragged row is the one set. Right-click > Clear empties it.
 
-A `struct` script field draws as a tree node whose members use the same widgets as plain fields, each given the
-description and value it draws, so an edit of a member is one undo entry of the whole field. One that differs across a
-multi-selection shows "(multiple values)" and is not editable. A number that is not finite shows as text with a Reset button
-([scripting.md](scripting.md)). A `list` script field is
-one read-only line: the Inspector does not show or edit its elements.
+A `list` or `struct` script field draws as a tree node whose elements and members use the same widgets as plain
+fields, each given the description and value it draws. A list's Up, Down, Remove and Add buttons are applied after
+its elements are drawn (`components/ScriptFieldList.h`). Each change edits the whole field, so it is one undo entry.
+One that differs across a multi-selection shows "(multiple values)" and is not editable. A number that is not finite shows as text with a
+Reset button ([scripting.md](scripting.md)).
 
 The Particle Emitter section (`components/ParticleEmitterEditor.cpp`) has an Effect asset slot (drop a particle effect; a
 Clear button resets it to none), Play On Start, Speed and Destroy When Finished. Playing is shown read-only: it is live

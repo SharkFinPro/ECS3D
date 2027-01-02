@@ -97,7 +97,7 @@ template <typename T>
   }
 }
 
-// The value a member with no saved one starts as.
+// The value a new element or a member with no saved one starts as.
 [[nodiscard]] inline nlohmann::json scriptFieldDefault(const nlohmann::json& descriptor)
 {
   const auto type = scriptFieldText(descriptor, "type");
@@ -124,7 +124,7 @@ template <typename T>
 
   static const nlohmann::json defaults = {
     { "float", 0.0 }, { "int", 0 }, { "bool", false }, { "string", "" },
-    { "vector2", { 0.0, 0.0 } }, { "vector3", { 0.0, 0.0, 0.0 } }
+    { "vector2", { 0.0, 0.0 } }, { "vector3", { 0.0, 0.0, 0.0 } }, { "list", nlohmann::json::array() }
   };
 
   return defaults.value(type, nlohmann::json());

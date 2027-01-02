@@ -255,11 +255,14 @@ public class Door : ScriptBase
 }
 ```
 
-### Structs
+### Lists and structs
 
-A struct or class marked `[System.Serializable]` draws its public fields as a group:
+A `List<T>` or array of the types above draws as a list with Up, Down, Remove and Add buttons. Add copies the last
+element. A struct or class marked `[System.Serializable]` draws its public fields as a group, so a list of them can
+describe, say, the waves of a spawner:
 
 ```csharp
+using System.Collections.Generic;
 using ScriptBridge;
 
 public class Spawner : ScriptBase
@@ -272,21 +275,16 @@ public class Spawner : ScriptBase
         [PrefabReference] public string enemy;
     }
 
-    [ExposeToEditor("First wave")]
-    private Wave m_wave;
+    [ExposeToEditor("Waves")]
+    private List<Wave> m_waves = new();
 }
 ```
 
 Only public fields of a supported type appear; others are left as they are. A class also needs a parameterless
-constructor. A struct cannot hold a list or another struct. An edit gives the field a new object, so read `m_wave`
-when you need it rather than keeping a reference to it. A struct that differs between selected objects shows
-"(multiple values)" and cannot be edited.
-
-### Lists
-
-A `List<T>` or array of the types above, structs included, can be exposed too. It is saved with the scene and
-restored, and a script changes it in code. The Inspector shows it as one line that cannot be edited. Lists cannot
-hold lists, and a list holds at most 1024 elements.
+constructor. Lists cannot hold lists, and a struct cannot hold a list or another struct. A list holds at most 1024
+elements. `[Range]`, `[Color]`, the asset attributes and `[ObjectReference]` on a list field apply to its elements.
+An edit gives the field a new list, so read `m_waves` when you need it rather than keeping a reference to it.
+A list or struct that differs between selected objects shows "(multiple values)" and cannot be edited.
 
 A number, vector or color that has become infinite or NaN shows as text with a Reset button, which sets the bad parts
 to 0, or to the nearest end of a `[Range]`.

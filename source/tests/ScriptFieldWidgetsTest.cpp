@@ -72,7 +72,7 @@ namespace {
     return descriptor;
   }
 
-  // The kind as a field of its own and as a struct's member.
+  // The kind as a field of its own, as a struct's member, as a list's element and as a member of an element.
   std::vector<json> everyPlace(const Kind& kind)
   {
     const json members = json::array({ named(kind.descriptor, label) });
@@ -81,6 +81,9 @@ namespace {
     return {
       entry(kind.descriptor, label, kind.value),
       entry({ { "type", "struct" }, { "fields", members } }, "spawn", object),
+      entry({ { "type", "list" }, { "element", kind.descriptor } }, "waves", json::array({ kind.value })),
+      entry({ { "type", "list" }, { "element", { { "type", "struct" }, { "fields", members } } } }, "waves",
+            json::array({ object })),
     };
   }
 
@@ -215,30 +218,22 @@ namespace {
       for (std::size_t place = 0; place < places.size(); ++place)
       {
         SCOPED_TRACE(std::string(kind.name) + " in place " + std::to_string(place));
+        const std::string expected = place == 2 ? "[0]" : label;
         drawnSlots.clear();
 
         const auto drawn = draw(places[place]);
 
         if (std::string(kind.name) == "asset")
         {
-          EXPECT_EQ(drawnSlots, std::vector<std::string>{ label });
+          EXPECT_EQ(drawnSlots, std::vector<std::string>{ expected });
         }
         else
         {
-          EXPECT_NE(drawn.text.find(label), std::string::npos) << drawn.text;
+          EXPECT_NE(drawn.text.find(expected), std::string::npos) << drawn.text;
         }
         EXPECT_LE(drawn.overflow, 0.0f);
       }
     }
-  }
-
-  TEST_F(ScriptFieldWidgetsTest, AListIsOneLineThatIsNotEditable)
-  {
-    const auto drawn = draw(entry({ { "type", "list" }, { "element", { { "type", "int" } } } }, "waves",
-                                  json::array({ 1, 2 })));
-
-    EXPECT_NE(drawn.text.find("(not editable)"), std::string::npos) << drawn.text;
-    EXPECT_EQ(drawn.text.find("[0]"), std::string::npos) << drawn.text;
   }
 
   TEST_F(ScriptFieldWidgetsTest, ShowsANumberThatIsNotFiniteAsSuch)

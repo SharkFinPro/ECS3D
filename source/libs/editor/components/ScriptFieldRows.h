@@ -2,11 +2,13 @@
 #define SCRIPTFIELDROWS_H
 
 #include "ScriptFieldDescription.h"
+#include "ScriptFieldList.h"
 #include <imgui.h>
 #include <nlohmann/json.hpp>
 #include <algorithm>
 #include <cstddef>
 #include <cstdio>
+#include <optional>
 #include <string>
 
 // How the Inspector lays out the values inside a script field, free of the widgets so the suite can test it.
@@ -103,6 +105,29 @@ inline bool drawScriptNotFinite(const std::string& label, const nlohmann::json& 
   }
 
   return reset;
+}
+
+// A list element's buttons, on a line of their own: an element's widget can take the whole width.
+inline void drawScriptElementButtons(const std::size_t index, const std::size_t count,
+                                     std::optional<ScriptListAction>& action)
+{
+  using Kind = ScriptListAction::Kind;
+  const auto button = [&action, index](const char* label, const Kind kind, const bool enabled) {
+    ImGui::BeginDisabled(!enabled);
+    if (ImGui::SmallButton(label))
+    {
+      action = ScriptListAction{ kind, index };
+    }
+    ImGui::EndDisabled();
+  };
+
+  // Spaced closer than items usually are, so that the row fits a narrow Inspector.
+  const float gap = ImGui::GetStyle().ItemInnerSpacing.x;
+  button("Up", Kind::moveUp, index > 0);
+  ImGui::SameLine(0.0f, gap);
+  button("Down", Kind::moveDown, index + 1 < count);
+  ImGui::SameLine(0.0f, gap);
+  button("Remove", Kind::remove, true);
 }
 
 #endif //SCRIPTFIELDROWS_H

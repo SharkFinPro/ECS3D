@@ -283,6 +283,7 @@ add_executable(${PROJECT_NAME}
   ScriptFieldEditTest.cpp
   ScriptDirectoriesTest.cpp
   ScriptFieldLabelTest.cpp
+  ScriptFieldListTest.cpp
   ScriptFieldRowsTest.cpp
   ScriptFieldWidgetsTest.cpp
   ScriptHierarchyTest.cpp
