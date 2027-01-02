@@ -416,6 +416,43 @@ TEST_F(AnimatorBindingsTest, SetLoopKeepsThePhaseAndRecordsOnlyAChange)
   EXPECT_EQ(state().sequence, 1);
 }
 
+TEST_F(AnimatorBindingsTest, AClipStartedBackwardAndStoppedLoopingInTheSameTickPlaysThrough)
+{
+  const char* id = m_id.c_str();
+
+  // Played by the script, then authored and started by the script's first call.
+  for (const bool authored : { false, true })
+  {
+    SCOPED_TRACE(authored);
+    BindingContext::setTick(0);
+
+    if (authored)
+    {
+      m_animator->setClip(m_walk);
+      m_animator->setSpeed(-1.0f);
+      m_animator->resetForStart(0);
+    }
+    else
+    {
+      m_bindings.setSpeed(id, -1.0f);
+      EXPECT_TRUE(play("walk"));
+    }
+
+    m_bindings.setLoop(id, false);
+    EXPECT_EQ(state().startPhase, 1.0f);
+    EXPECT_FALSE(m_bindings.isFinished(id));
+
+    BindingContext::setTick(clipTicks / 2);
+    EXPECT_NEAR(m_bindings.getPhase(id), 0.5f, 1e-6f);
+    EXPECT_FALSE(m_animator->takeFinished(clipTicks / 2, stepSeconds, 1.0f));
+
+    BindingContext::setTick(clipTicks);
+    EXPECT_EQ(m_bindings.getPhase(id), 0.0f);
+    EXPECT_TRUE(m_animator->takeFinished(clipTicks, stepSeconds, 1.0f));
+    EXPECT_FALSE(m_animator->takeFinished(clipTicks + 1, stepSeconds, 1.0f));
+  }
+}
+
 TEST_F(AnimatorBindingsTest, WithoutARegisteredClipNothingFinishesAndThePhaseIsZero)
 {
   const char* id = m_id.c_str();

@@ -69,6 +69,7 @@ public unsafe class Animator
     // 0 when no clip plays.
     public float getPhase() => NativeBindings.Animator.getPhase(_uuid);
 
+    // A finished clip resumed with setLoop(true) raises no second finished event: there is one per play.
     public void setLoop(bool loop) => NativeBindings.Animator.setLoop(_uuid, loop);
 
     public bool getLoop() => NativeBindings.Animator.getLoop(_uuid);

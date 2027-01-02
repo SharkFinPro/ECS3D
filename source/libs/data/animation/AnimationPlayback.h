@@ -22,6 +22,9 @@ struct AnimationState {
   bool operator==(const AnimationState&) const = default;
 };
 
+// A phase this close to an end of the clip is at that end.
+inline constexpr double phaseEndTolerance = 1e-6;
+
 // How far through the clip the state is at a tick, 0..1. A looping state never returns 1.
 [[nodiscard]] float phaseAt(const AnimationState& state, double tick, float tickSeconds, float duration);
 

@@ -415,6 +415,71 @@ TEST(Animator, SetLoopOnTheStateKeepsTheSequenceAndThePhase)
   EXPECT_EQ(state.blendSeconds, 0.5f);
 }
 
+TEST(Animator, TurningLoopingOffOnALapBoundaryBeginsALapTheWayTheClipPlays)
+{
+  constexpr float duration = 1.0f;
+
+  for (const std::uint64_t rate : { 50, 60 })
+  {
+    const float tickSeconds = 1.0f / static_cast<float>(rate);
+
+    for (const float speed : { 1.0f, -1.0f })
+    {
+      for (std::uint64_t laps = 1; laps <= 5; ++laps)
+      {
+        SCOPED_TRACE(testing::Message() << rate << " ticks, speed " << speed << ", lap " << laps);
+
+        const float begin = speed > 0.0f ? 0.0f : 1.0f;
+        const std::uint64_t tick = laps * rate;
+
+        Animator animator;
+        animator.setSpeed(speed, 0, tickSeconds, duration);
+        animator.play(walk, 0.0f, begin, 0);
+        animator.setLoop(false, tick, tickSeconds, duration);
+
+        EXPECT_EQ(animator.getState().startPhase, begin);
+        EXPECT_FALSE(animator.takeFinished(tick, tickSeconds, duration));
+        EXPECT_FALSE(animator.takeFinished(tick + rate - 1, tickSeconds, duration));
+        EXPECT_TRUE(animator.takeFinished(tick + rate, tickSeconds, duration));
+      }
+    }
+  }
+}
+
+TEST(Animator, TurningLoopingOffBetweenBoundariesOrAtSpeedZeroKeepsTheLoopedPhase)
+{
+  Animator animator;
+  animator.play(walk, 0.0f, 0.0f, 0);
+  animator.setLoop(false, 125, 0.02f, 1.0f);
+  EXPECT_NEAR(animator.getState().startPhase, 0.5f, 1e-6f);
+
+  Animator still;
+  still.setSpeed(0.0f, 0, 0.02f, 1.0f);
+  still.play(walk, 0.0f, 1.0f, 0);
+  still.setLoop(false, 0, 0.02f, 1.0f);
+  EXPECT_EQ(still.getState().startPhase, 0.0f);
+}
+
+TEST(Animator, AFinishedClipResumedByLoopingRaisesNoSecondEvent)
+{
+  constexpr float tickSeconds = 0.25f;
+
+  Animator animator;
+  animator.play(walk, 0.0f, 0.0f, 0);
+  animator.setLoop(false, 0, tickSeconds, 1.0f);
+  EXPECT_TRUE(animator.takeFinished(4, tickSeconds, 1.0f));
+
+  animator.setLoop(true, 5, tickSeconds, 1.0f);
+  EXPECT_NEAR(phaseAt(animator.getState(), 7.0, tickSeconds, 1.0f), 0.5f, 1e-6f);
+
+  animator.setLoop(false, 7, tickSeconds, 1.0f);
+  EXPECT_TRUE(finishedAt(animator.getState(), 9.0, tickSeconds, 1.0f));
+  EXPECT_FALSE(animator.takeFinished(9, tickSeconds, 1.0f));
+
+  animator.play(walk, 0.0f, 0.0f, 10);
+  EXPECT_TRUE(animator.takeFinished(14, tickSeconds, 1.0f));
+}
+
 TEST(Animator, ResetForStartBuildsAFreshStateFromTheAuthoredFields)
 {
   for (const bool playOnStart : { true, false })
