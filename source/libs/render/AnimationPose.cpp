@@ -84,7 +84,7 @@ void RigPlayback::update(const AnimationFrame& frame, Animator* animator, const 
                          ClipBindings& bindings, const RigSkeleton& skeleton,
                          const std::span<const vke::RigBone> bones)
 {
-  Source source{ .skeleton = skeleton.asset, .clip = nullptr };
+  Source source{ .skeleton = skeleton.asset };
 
   if (frame.stopped || !animator)
   {
@@ -95,6 +95,7 @@ void RigPlayback::update(const AnimationFrame& frame, Animator* animator, const 
     }
 
     m_timeline.clear();
+    m_transition.clear();
     m_held.reset();
 
     if (frame.stopped && frame.preview)
@@ -104,8 +105,10 @@ void RigPlayback::update(const AnimationFrame& frame, Animator* animator, const 
   }
   else
   {
-    follow(frame, *animator);
-    source = playingSource(assets, bindings, skeleton.asset);
+    follow(frame, *animator, assets, bindings, skeleton.asset);
+
+    const auto start = static_cast<double>(m_transition.current()->state.startTick);
+    source = playingSource(m_held.value_or(ShownTick{ .tick = start }), assets, bindings, skeleton.asset);
   }
 
   const bool otherBones = takeModelBones(skeleton, bones);
@@ -118,6 +121,7 @@ void RigPlayback::update(const AnimationFrame& frame, Animator* animator, const 
 
   // In order: sample, fade and glide, solve, resolve.
   sample(*m_source);
+  fade(*m_source);
   resolve(*m_source);
   accept(otherBones);
 }
@@ -127,9 +131,16 @@ std::span<const vke::BoneTransform> RigPlayback::pose() const
   return m_pose;
 }
 
-void RigPlayback::follow(const AnimationFrame& frame, Animator& animator)
+void RigPlayback::follow(const AnimationFrame& frame, Animator& animator, const AssetRegistry& assets,
+                         ClipBindings& bindings, const std::shared_ptr<const SkeletonAsset>& skeleton)
 {
   const auto arrived = animator.takeArrivedStates();
+
+  // Before the states are received, so that one arriving with the pause counts as after it.
+  if (!frame.shown)
+  {
+    m_timeline.notePause();
+  }
 
   // With nothing shown only the newest counts, so a joiner or a new object uses it at once.
   if (m_timeline.newest())
@@ -143,40 +154,98 @@ void RigPlayback::follow(const AnimationFrame& frame, Animator& animator)
   // Also covers a state that did not come through unpack.
   m_timeline.receive(animator.getState());
 
+  if (!m_transition.current())
+  {
+    m_transition.start(*m_timeline.shown());
+  }
+
   if (frame.shown)
   {
-    m_timeline.advance(frame.shown->tick);
+    m_timeline.advance(frame.shown->tick, [&](const AnimationState& state, const bool resumed) {
+      takeOver(state, resumed, frame.shown->tickSeconds, assets, bindings, skeleton);
+    });
+    m_transition.settle(frame.shown->tick, frame.shown->tickSeconds);
     m_held = frame.shown;
   }
 }
 
-RigPlayback::Source RigPlayback::playingSource(const AssetRegistry& assets, ClipBindings& bindings,
+void RigPlayback::takeOver(const AnimationState& state, const bool resumed, const float tickSeconds,
+                           const AssetRegistry& assets, ClipBindings& bindings,
+                           const std::shared_ptr<const SkeletonAsset>& skeleton)
+{
+  // The pose at the new state's start rather than the last one drawn, which depends on the frame rate.
+  if (m_transition.keepsPose(state, resumed, tickSeconds))
+  {
+    const ShownTick start{ .tick = static_cast<double>(state.startTick), .tickSeconds = tickSeconds };
+    const auto source = playingSource(start, assets, bindings, skeleton);
+
+    sample(source);
+    fade(source);
+    m_from = m_local;
+    m_fromSkeleton = skeleton;
+    ++m_kept;
+  }
+
+  const auto clip = state.clip.is_nil() ? nullptr : assets.animationClip(state.clip);
+  m_transition.takeOver(state, resumed, tickSeconds, clip ? clip->clip.duration : 0.0f);
+}
+
+RigPlayback::Source RigPlayback::playingSource(const ShownTick& tick, const AssetRegistry& assets,
+                                               ClipBindings& bindings,
                                                const std::shared_ptr<const SkeletonAsset>& skeleton) const
 {
-  Source source{ .skeleton = skeleton, .clip = nullptr };
-  const auto& state = *m_timeline.shown();
-  source.clip = boundClip(state.clip, assets, bindings, skeleton);
+  Source source{ .skeleton = skeleton };
+  source.to = playing(*m_transition.current(), tick, assets, bindings, skeleton);
 
-  if (!source.clip)
+  const float weight = m_transition.weight(tick.tick, tick.tickSeconds);
+  const auto* from = m_transition.from();
+
+  // A kept pose is of one skeleton; on another the current state shows at once.
+  if (weight >= 1.0f || (!from && m_fromSkeleton != skeleton))
   {
     return source;
   }
 
-  const auto held = m_held.value_or(ShownTick{ .tick = static_cast<double>(state.startTick) });
-  source.phase = phaseAt(state, held.tick, held.tickSeconds, source.clip->clip->clip.duration);
-  source.loop = state.loop;
+  if (from)
+  {
+    source.from = playing(*from, tick, assets, bindings, skeleton);
+  }
+  else
+  {
+    source.kept = m_kept;
+  }
+
+  source.weight = weight;
 
   return source;
+}
+
+RigPlayback::Playing RigPlayback::playing(const PlayedState& played, const ShownTick& tick,
+                                          const AssetRegistry& assets, ClipBindings& bindings,
+                                          const std::shared_ptr<const SkeletonAsset>& skeleton) const
+{
+  const auto clip = boundClip(played.state.clip, assets, bindings, skeleton);
+
+  if (!clip)
+  {
+    return {};
+  }
+
+  return { .clip = clip,
+           .phase = played.phaseAtTick(tick.tick, tick.tickSeconds, clip->clip->clip.duration),
+           .loop = played.state.loop };
 }
 
 RigPlayback::Source RigPlayback::previewSource(const ClipPreview& preview, const AssetRegistry& assets,
                                                ClipBindings& bindings,
                                                const std::shared_ptr<const SkeletonAsset>& skeleton) const
 {
-  return { .skeleton = skeleton,
-           .clip = boundClip(preview.clip, assets, bindings, skeleton),
-           .phase = std::isfinite(preview.phase) ? std::clamp(preview.phase, 0.0f, 1.0f) : 0.0f,
-           .loop = false };
+  Source source{ .skeleton = skeleton };
+  source.to = { .clip = boundClip(preview.clip, assets, bindings, skeleton),
+                .phase = std::isfinite(preview.phase) ? std::clamp(preview.phase, 0.0f, 1.0f) : 0.0f,
+                .loop = false };
+
+  return source;
 }
 
 std::shared_ptr<const BoundClip> RigPlayback::boundClip(const uuids::uuid& clip, const AssetRegistry& assets,
@@ -185,15 +254,22 @@ std::shared_ptr<const BoundClip> RigPlayback::boundClip(const uuids::uuid& clip,
 {
   const auto asset = clip.is_nil() ? nullptr : assets.animationClip(clip);
 
-  if (!asset || !skeleton)
+  const auto isBound = [&](const Playing& last) {
+    return last.clip && last.clip->clip == asset && last.clip->skeleton == skeleton;
+  };
+
+  // Reused, so that an ordinary frame does not lock the bindings.
+  if (m_source && isBound(m_source->to))
   {
-    return nullptr;
+    return m_source->to.clip;
   }
 
-  const bool bound = m_source && m_source->clip && m_source->clip->clip == asset &&
-                     m_source->clip->skeleton == skeleton;
+  if (m_source && m_source->from && isBound(*m_source->from))
+  {
+    return m_source->from->clip;
+  }
 
-  return bound ? m_source->clip : bindings.get(asset, skeleton);
+  return bindings.get(asset, skeleton);
 }
 
 bool RigPlayback::takeModelBones(const RigSkeleton& skeleton, const std::span<const vke::RigBone> bones)
@@ -217,24 +293,44 @@ bool RigPlayback::takeModelBones(const RigSkeleton& skeleton, const std::span<co
   return changed;
 }
 
-void RigPlayback::sample(const Source& source)
+void RigPlayback::samplePlaying(const Playing& playing, const SkeletonAsset* skeleton, Pose& out)
 {
-  if (source.clip)
+  if (playing.clip)
   {
-    const auto& clip = source.clip->clip->clip;
-    samplePose(clip, source.clip->binding, source.phase * clip.duration, source.loop, m_local);
+    const auto& clip = playing.clip->clip->clip;
+    samplePose(clip, playing.clip->binding, playing.phase * clip.duration, playing.loop, out);
     return;
   }
 
-  m_local.clear();
+  out.clear();
 
-  if (source.skeleton)
+  if (skeleton)
   {
-    for (const auto& bone : source.skeleton->skeleton.getBones())
+    for (const auto& bone : skeleton->skeleton.getBones())
     {
-      m_local.push_back(bone.rest);
+      out.push_back(bone.rest);
     }
   }
+}
+
+void RigPlayback::sample(const Source& source)
+{
+  samplePlaying(source.to, source.skeleton.get(), m_local);
+}
+
+void RigPlayback::fade(const Source& source)
+{
+  if (source.weight >= 1.0f)
+  {
+    return;
+  }
+
+  if (source.from)
+  {
+    samplePlaying(*source.from, source.skeleton.get(), m_from);
+  }
+
+  blendPoses(m_from, m_local, source.weight, m_local);
 }
 
 void RigPlayback::resolve(const Source& source)

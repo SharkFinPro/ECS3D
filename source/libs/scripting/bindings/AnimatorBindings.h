@@ -17,6 +17,8 @@ struct AnimatorBindings
   const char*(*getClipName)(const char* uuid);
   bool(*isFinished)(const char* uuid);
   bool(*has)(const char* uuid);
+  void(*setLoop)(const char* uuid, bool loop);
+  bool(*getLoop)(const char* uuid);
 };
 
 class AnimatorBindingsProvider {

@@ -659,6 +659,31 @@ std::shared_ptr<vke::RenderObject> GpuAssetCache::createPreviewObject(const uuid
   return renderObject;
 }
 
+std::shared_ptr<vke::RiggedObject> GpuAssetCache::createPreviewRig(const uuids::uuid& modelUUID)
+{
+  // No scene may be drawn to have followed the registry.
+  followRigKinds();
+
+  if (!m_rigs.isRig(modelUUID))
+  {
+    return nullptr;
+  }
+
+  const auto model = getRiggedModel(modelUUID);
+  const auto white = whiteTexture();
+
+  if (!model || !white)
+  {
+    return nullptr;
+  }
+
+  auto rig = m_renderer->getAssetManager()->loadRiggedObject(white, white, model);
+  rig->setTwoSided(model->isDoubleSided());
+  rig->setAlphaCutoff(model->getAlphaCutoff());
+
+  return rig;
+}
+
 void GpuAssetCache::trimColliderGizmo(const uuids::uuid& ownerUUID, const std::size_t partCount)
 {
   const auto it = m_colliderGizmos.find(ownerUUID);

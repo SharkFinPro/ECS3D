@@ -22,14 +22,20 @@ struct AnimationState {
   bool operator==(const AnimationState&) const = default;
 };
 
+// A phase this close to an end of the clip is at that end.
+inline constexpr double phaseEndTolerance = 1e-6;
+
 // How far through the clip the state is at a tick, 0..1. A looping state never returns 1.
 [[nodiscard]] float phaseAt(const AnimationState& state, double tick, float tickSeconds, float duration);
 
 // Whether a clip that does not loop has reached the end it plays toward.
 [[nodiscard]] bool finishedAt(const AnimationState& state, double tick, float tickSeconds, float duration);
 
-// The phase between two, the shorter way round when looping.
-[[nodiscard]] float glidePhase(float from, float to, float weight, bool loop);
+// The signed step from one phase to another, when looping the shorter way round and forward on a tie.
+[[nodiscard]] float phaseStep(float from, float to, bool loop);
+
+// A phase moved by a step, wrapped when looping and otherwise held to the clip.
+[[nodiscard]] float movePhase(float phase, float by, bool loop);
 
 void packAnimationState(net::Message& message, const AnimationState& state);
 

@@ -330,7 +330,7 @@ namespace gc {
   // font is out of scope). Drawn centered in a `size`-wide box at `center`.
   enum class SecIcon { none, transform, model, rigid, collider, image, rotate, scale, pan,
                        script, scene, folder, plus, minus, light, block, rigidblock, sphere, player,
-                       search, play, pause, stop, speaker };
+                       search, play, pause, stop, speaker, bone, filmStrip };
 
   inline void drawSecIcon(ImDrawList* dl, const ImVec2& center, const float size, const SecIcon icon,
                           const ImU32 col)
@@ -491,6 +491,30 @@ namespace gc {
                               ImVec2(center.x + r - a, center.y + a * 0.6f), col);
         break;
       }
+      case SecIcon::bone: // chain of three joints
+      {
+        const ImVec2 root(center.x - r * 0.7f, center.y + r * 0.7f);
+        const ImVec2 middle(center.x - r * 0.05f, center.y - r * 0.15f);
+        const ImVec2 tip(center.x + r * 0.7f, center.y - r * 0.7f);
+        dl->AddLine(root, middle, col, 1.5f);
+        dl->AddLine(middle, tip, col, 1.5f);
+        dl->AddCircleFilled(root, r * 0.28f, col, 10);
+        dl->AddCircleFilled(middle, r * 0.28f, col, 10);
+        dl->AddCircleFilled(tip, r * 0.28f, col, 10);
+        break;
+      }
+      case SecIcon::filmStrip: // frame with sprocket holes
+        dl->AddRect(ImVec2(center.x - r, center.y - r * 0.8f), ImVec2(center.x + r, center.y + r * 0.8f),
+                    col, 2.0f, 0, 1.4f);
+        dl->AddLine(ImVec2(center.x - r, center.y - r * 0.35f), ImVec2(center.x + r, center.y - r * 0.35f), col, 1.2f);
+        dl->AddLine(ImVec2(center.x - r, center.y + r * 0.35f), ImVec2(center.x + r, center.y + r * 0.35f), col, 1.2f);
+        for (int i = -1; i <= 1; ++i)
+        {
+          const float x = center.x + static_cast<float>(i) * r * 0.5f;
+          dl->AddLine(ImVec2(x, center.y - r * 0.8f), ImVec2(x, center.y - r * 0.35f), col, 1.2f);
+          dl->AddLine(ImVec2(x, center.y + r * 0.35f), ImVec2(x, center.y + r * 0.8f), col, 1.2f);
+        }
+        break;
       default:
         break;
     }

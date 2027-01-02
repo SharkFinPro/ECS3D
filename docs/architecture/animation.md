@@ -15,7 +15,7 @@ one mesh with its node transforms baked into the vertices. The [server](#server)
 | Piece | Home | What it is |
 |-------|------|------------|
 | `Animator` | `../objects/components/Animator.{h,cpp}` | the component that says what an object plays |
-| `AnimationState`, `phaseAt`, `finishedAt`, `glidePhase` | `AnimationPlayback.{h,cpp}` | what an object plays, where in the clip that is, and its wire form |
+| `AnimationState`, `phaseAt`, `finishedAt`, `phaseStep`, `movePhase` | `AnimationPlayback.{h,cpp}` | what an object plays, where in the clip that is, and its wire form |
 | `BoneTransform`, `Pose` | `BoneTransform.h` | a rotation, translation and uniform scale; a pose is one local transform per bone |
 | `Bone`, `Skeleton` | `Skeleton.{h,cpp}` | the named bones, their parents and their rest transforms |
 | `skeletonToJSON`, `clipFromJSON` and their kin | `AnimationCodec.{h,cpp}` | the JSON bodies of a skeleton and a clip |
@@ -28,6 +28,7 @@ one mesh with its node transforms baked into the vertices. The [server](#server)
 | `AnimationSystem` | `../../sim/AnimationSystem.{h,cpp}` | the server's [running](#server) of the Animators |
 | `convertRig`, `rigBoneNames` | `../../render/RigImport.{h,cpp}` | a model file's rig as a skeleton and clips |
 | `AnimationTimeline` | `../../render/AnimationTimeline.h` | which state of an object shows at a tick |
+| `AnimationTransition` | `../../render/AnimationTransition.{h,cpp}` | the cross-fade and glide from one state to the next |
 | `RigPlayback`, `ClipBindings`, `matchRigSkeleton` | `../../render/AnimationPose.{h,cpp}` | the pose a rigged model is drawn in |
 
 ## Playback state
@@ -38,7 +39,7 @@ follows from the state and a tick, so every side computes the same one.
 
 - `sequence` is raised when a clip is played or stopped, so that playing the same clip again is seen.
 - `blendSeconds` is the cross-fade time when `sequence` is new, and otherwise the time to glide to the new phase.
-  `glidePhase` goes the shorter way round a looping clip, forward on a tie.
+  A glide goes the shorter way round a looping clip, forward on a tie (`phaseStep`).
 - A tick before the start tick reads as the start tick. A looping phase is always below 1. **A clip that does not loop
   holds the end it plays toward**: its last pose, or its first with a negative speed (1e-6 short of it counts).
   `finishedAt` asks `phaseAt`, so that the two cannot disagree.
@@ -58,10 +59,13 @@ method below rewrites the state from the server's current tick and sets `startTi
 | `stop` | raised | 0 | as given | a nil `clip` |
 | `setSpeed` | kept | the phase at this tick before the change | 0 | `speed` |
 | `setPhase` | kept | as given | the glide time | |
+| `setLoop` | kept | the phase at this tick before the change (see below) | 0 | the state's `loop` |
 
 - `play` and `stop` keep the state's speed and loop. `sequence` wraps.
-- **In the tick `play` or `stop` raised `sequence`, `setSpeed` and `setPhase` keep `blendSeconds`.** Only a
-  component's last state of a tick is sent, so writing it would lose the fade time.
+- When `setLoop` turns looping off on a lap boundary, a new lap begins in the direction of play: at 0 forward and at 1
+  backward.
+- **In the tick `play` or `stop` raised `sequence`, `setSpeed`, `setPhase` and `setLoop` keep `blendSeconds`.** Only
+  a component's last state of a tick is sent, so writing it would lose the fade time.
 - **An editor's edit changes only the authored fields on the server**, since the editor's copy of the state can be
   old and an undo carries none. The server broadcasts its own component (`applyEditorComponentEdit`).
 - Bad input never makes a state the wire refuses. Speeds and phases are clamped, and a negative or non-finite time
@@ -81,8 +85,18 @@ A view draws transforms a little in the past (`TransformInterpolator::shownTick`
   clip, or one the registry lacks, is the rest pose too. A view that joins while the scene is paused has no tick yet
   and shows the state at its start until the scene runs again, so until then it can differ from a view that was there
   before.
-- **A pose is built in four steps, in order:** sample the clip, fade and glide, solve, resolve to model space. The two
-  middle ones pass the pose through so far.
+- **A pose is built in four steps, in order:** sample the clip, fade and glide, solve, resolve to model space.
+  Solving passes the pose through so far; a glide is part of the phase that is sampled.
+- **A new clip cross-fades** over `blendSeconds` (`AnimationTransition`), eased, from the clip before, which plays on.
+  A new clip during a fade starts instead from the pose at its start tick, which is kept and stands still. A kept pose
+  of another skeleton than the one drawn is not used. A nil clip is the rest pose, so `stop` fades to rest.
+- **A new phase in the same clip glides** over `blendSeconds`: the difference from the phase shown shrinks linearly
+  while the state's own phase goes on. With 0 seconds the phase is taken at once, except that the phase the state was
+  already at is a change of speed, which leaves a running glide as it was.
+- **Fades and glides are counted from the new state's `startTick`**, so they do not depend on the frame rate. A state
+  that a resume moved moves what is under way along. `AnimationTimeline` takes a state for one only if it differs from
+  the one before in a later start alone, the view has drawn a pause since the last one, and the ticks jumped: a script
+  can send the same state on every tick.
 - **A model's bones are matched to the skeleton by name** (`rigBoneNames`), since models that share one may order them
   differently. A bone the skeleton lacks keeps its own rest on its parent.
 - A pose that is not finite is not taken, since the renderer throws for one.
@@ -103,6 +117,8 @@ reads only the state and the clip's duration and name, and evaluates no pose.
 - **Finishing:** a clip that does not loop raises one event per `sequence`, which calls `onAnimationFinished` on
   the object's scripts. An event is dropped when, before its turn, the object goes or its Animator plays or stops
   (`AnimationSystem::stillFinished`). A clip that is not registered never finishes and does not count as playing.
+  There is one event per play: a finished clip resumed with `setLoop(true)` and then `setLoop(false)` raises no second
+  one.
 - **Clock:** views read the server's tick from state deltas. A running scene's delta is sent even when empty
   while a clip plays or a fade or glide runs, when a state is new, and for half a second after.
 

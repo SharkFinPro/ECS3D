@@ -71,6 +71,7 @@ add_library(${PROJECT_NAME}
   ObjectNameField.h
   NameInput.h
   AddComponentOffer.h
+  AnimatorClipChoices.h
   AudioSourceEdits.h
   HingeJointChoices.h
   AnimationAssetDetails.h
@@ -98,6 +99,7 @@ add_library(${PROJECT_NAME}
   ParticleEffectEdits.h
   ParticleCurveEdit.h
   ParticlePreviewControls.h
+  ClipPreviewClock.h
   PreviewRenderGate.h
   PreviewView.cpp
   PreviewView.h
