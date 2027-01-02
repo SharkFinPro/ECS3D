@@ -265,6 +265,7 @@ TEST(MultiSelectEdit, ScriptFieldsDifferingOnlyInDisplayNameAreNotMixed)
   const auto scriptB = addMoverScript(b, 1.0f, 5.0f);
   auto relabeled = scriptB->getFields();
   relabeled[0]["displayName"] = "Top Speed";
+  relabeled[0].update({ { "min", 0 }, { "max", 9 }, { "tooltip", "t" }, { "header", "h" }, { "hidden", true } });
   scriptB->setFields(relabeled);
 
   EXPECT_TRUE(componentFieldDelta::mixedTopLevelKeys({ scriptA->serialize(), scriptB->serialize() }).empty());

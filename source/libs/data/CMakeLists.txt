@@ -201,6 +201,8 @@ add_library(${PROJECT_NAME}
   terrain/TerrainViewSync.h
   terrain/TerrainVolume.cpp
   terrain/TerrainVolume.h
+  timeline/TimelineTracks.cpp
+  timeline/TimelineTracks.h
   objects/Object.cpp
   objects/Object.h
   objects/ObjectIndex.cpp
@@ -221,6 +223,8 @@ add_library(${PROJECT_NAME}
   objects/ConstantMotionPose.h
   objects/ConstantMotionRunner.cpp
   objects/ConstantMotionRunner.h
+  objects/LiveComponentFields.cpp
+  objects/LiveComponentFields.h
   objects/WorldPlacement.cpp
   objects/WorldPlacement.h
   objects/components/Component.cpp
