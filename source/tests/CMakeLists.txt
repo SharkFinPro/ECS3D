@@ -332,6 +332,7 @@ add_executable(${PROJECT_NAME}
   ThumbnailWorkerTest.cpp
   LightGizmoVisibilityTest.cpp
   LightPlacementTest.cpp
+  AnimationSystemTest.cpp
   ParticleLifetimeSystemTest.cpp
   ParticlePlaybackTest.cpp
   ParticleDescriptionTest.cpp

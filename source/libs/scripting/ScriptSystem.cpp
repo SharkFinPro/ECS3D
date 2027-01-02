@@ -619,6 +619,40 @@ void ScriptSystem::dispatchCollisionEvent(ObjectManager& objectManager,
   dispatchCollisionTo(objectManager, objectB, objectA, event, mirrored ? &*mirrored : nullptr);
 }
 
+void ScriptSystem::dispatchAnimationFinished(ObjectManager& objectManager,
+                                             const uuids::uuid& object,
+                                             const std::string& clipName)
+{
+  if (!m_engine || !m_attachedIndex.hasAnyAttached(object))
+  {
+    return;
+  }
+
+  const auto target = objectManager.getObjectByUUID(object);
+  if (!target)
+  {
+    return;
+  }
+
+  BindingContext::setObjectManager(&objectManager);
+  const BindingContext::SpawnAttachScope spawnAttachScope(&attachSpawnedScripts, this);
+
+  const auto uuid = uuids::to_string(object);
+
+  for (const auto& scriptComponent : target->getScripts())
+  {
+    const auto script = std::dynamic_pointer_cast<Script>(scriptComponent);
+    if (!script || !m_attachedIndex.instanceOf(object, script->getClassName()))
+    {
+      continue;
+    }
+
+    const auto className = script->getClassName();
+    const auto timing = m_times->measure(className);
+    m_engine->onAnimationFinished(uuid.c_str(), className.c_str(), clipName.c_str());
+  }
+}
+
 bool ScriptSystem::hasScripts(const uuids::uuid& objectA, const uuids::uuid& objectB) const
 {
   return m_engine && (m_attachedIndex.hasAnyAttached(objectA) || m_attachedIndex.hasAnyAttached(objectB));

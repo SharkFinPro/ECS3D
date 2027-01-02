@@ -83,6 +83,11 @@ public:
                            int event,
                            const CollisionContact* contact) const = 0;
 
+  // A clip that does not loop reached its end on the object's Animator.
+  virtual void onAnimationFinished(const char* uuid,
+                                   const char* className,
+                                   const char* clipName) const = 0;
+
   // event matches SceneEvent in ScriptSystem.h. objectUuid is "" and slot is -1 when the event carries none.
   virtual void onSceneEvent(const char* sceneUuid,
                             const char* className,

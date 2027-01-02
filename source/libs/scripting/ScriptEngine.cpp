@@ -68,6 +68,7 @@ void ScriptEngine::init(const std::string& bridgeDir,
   m_fixedUpdate = reinterpret_cast<FixedUpdateFn>(resolve("fixedUpdate"));
   m_variableUpdate = reinterpret_cast<VariableUpdateFn>(resolve("variableUpdate"));
   m_onCollision = reinterpret_cast<OnCollisionFn>(resolve("onCollision"));
+  m_onAnimationFinished = reinterpret_cast<OnAnimationFinishedFn>(resolve("onAnimationFinished"));
   m_onSceneEvent = reinterpret_cast<OnSceneEventFn>(resolve("onSceneEvent"));
 
   m_getExposedFields = reinterpret_cast<GetExposedFieldsFn>(resolve("getExposedFields"));
@@ -321,6 +322,14 @@ void ScriptEngine::onCollision(const char* uuid,
     .points = contact->points.empty() ? nullptr : &contact->points.front().x
   };
   m_onCollision(uuid, className, otherUuid, event, &native);
+}
+
+void ScriptEngine::onAnimationFinished(const char* uuid, const char* className, const char* clipName) const
+{
+  if (m_onAnimationFinished)
+  {
+    m_onAnimationFinished(uuid, className, clipName);
+  }
 }
 
 void ScriptEngine::onSceneEvent(const char* sceneUuid,

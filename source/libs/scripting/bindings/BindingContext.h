@@ -61,6 +61,20 @@ public:
 
   using AttachSpawnedFn = void(*)(void* context, Object& root);
 
+  // The component edits in the order first recorded, and what is in them.
+  struct ComponentEdits {
+    using Key = std::pair<uuids::uuid, const Component*>;
+    struct KeyHash {
+      std::size_t operator()(const Key& key) const
+      {
+        return std::hash<const Component*>{}(key.second) ^ std::hash<uuids::uuid>{}(key.first);
+      }
+    };
+
+    std::vector<std::pair<uuids::uuid, std::shared_ptr<Component>>> list;
+    std::unordered_set<Key, KeyHash> recorded;
+  };
+
   // A scene a script asked to move to, with the objects to take along.
   struct SceneChange {
     uuids::uuid scene;
@@ -98,7 +112,7 @@ public:
     ObjectManager* m_objectManager;
     std::vector<std::shared_ptr<Object>> m_spawned;
     std::vector<uuids::uuid> m_destroyed;
-    std::vector<std::pair<uuids::uuid, std::shared_ptr<Component>>> m_componentEdits;
+    ComponentEdits m_componentEdits;
     std::vector<uuids::uuid> m_structuralComponentChanges;
     std::vector<OneShotSound> m_sounds;
     ScriptMoves m_moves;
@@ -143,7 +157,7 @@ public:
   static void recordComponentEdit(const uuids::uuid& objectUUID, const std::shared_ptr<Component>& component);
 
   // Return the objects spawned / uuids destroyed / component edits made since the last call, clearing
-  // the buffers.
+  // the buffers. Spawned Animators are started first, so a spawn message carries their state.
   [[nodiscard]] static std::vector<std::shared_ptr<Object>> takeSpawned();
 
   [[nodiscard]] static std::vector<uuids::uuid> takeDestroyed();
@@ -211,6 +225,10 @@ public:
   static void setStepSeconds(float stepSeconds);
   [[nodiscard]] static float getStepSeconds();
 
+  // The server's tick: the one being simulated, and outside a fixed step the latest.
+  static void setTick(std::uint64_t tick);
+  [[nodiscard]] static std::uint64_t getTick();
+
   static void setRaycast(RaycastFn raycast);
   [[nodiscard]] static RaycastFn getRaycast();
 
@@ -233,7 +251,7 @@ private:
   static std::vector<std::shared_ptr<Object>> s_spawned;
   static std::vector<uuids::uuid> s_destroyed;
   static ScriptMoves s_moves;
-  static std::vector<std::pair<uuids::uuid, std::shared_ptr<Component>>> s_componentEdits;
+  static ComponentEdits s_componentEdits;
 
   static std::vector<uuids::uuid> s_structuralComponentChanges;
 
@@ -246,6 +264,7 @@ private:
   static std::optional<SceneChange> s_sceneChange;
 
   static float s_stepSeconds;
+  static std::uint64_t s_tick;
 
   static AttachSpawnedFn s_attachSpawned;
   static void* s_attachContext;

@@ -6,6 +6,7 @@
 #include <SoundPreload.h>
 #include <objects/Object.h>
 #include <objects/ObjectManager.h>
+#include <objects/components/Animator.h>
 #include <objects/components/Component.h>
 #include <objects/components/PlayerController.h>
 #include <nlohmann/json.hpp>
@@ -19,7 +20,7 @@ AssetRegistry* BindingContext::s_assetRegistry = nullptr;
 std::vector<std::shared_ptr<Object>> BindingContext::s_spawned;
 std::vector<uuids::uuid> BindingContext::s_destroyed;
 ScriptMoves BindingContext::s_moves;
-std::vector<std::pair<uuids::uuid, std::shared_ptr<Component>>> BindingContext::s_componentEdits;
+BindingContext::ComponentEdits BindingContext::s_componentEdits;
 std::vector<uuids::uuid> BindingContext::s_structuralComponentChanges;
 std::vector<OneShotSound> BindingContext::s_sounds;
 std::size_t BindingContext::s_soundsThisTick = 0;
@@ -27,6 +28,7 @@ bool BindingContext::s_soundCapWarned = false;
 std::unordered_set<uuids::uuid> BindingContext::s_cursorLockWishes;
 BindingContext::Preloads BindingContext::s_preloads;
 float BindingContext::s_stepSeconds = BindingContext::defaultStepSeconds;
+std::uint64_t BindingContext::s_tick = 0;
 BindingContext::AttachSpawnedFn BindingContext::s_attachSpawned = nullptr;
 void* BindingContext::s_attachContext = nullptr;
 BindingContext::RaycastFn BindingContext::s_raycast = nullptr;
@@ -97,6 +99,16 @@ void BindingContext::setStepSeconds(const float stepSeconds)
 float BindingContext::getStepSeconds()
 {
   return s_stepSeconds;
+}
+
+void BindingContext::setTick(const std::uint64_t tick)
+{
+  s_tick = tick;
+}
+
+std::uint64_t BindingContext::getTick()
+{
+  return s_tick;
 }
 
 void BindingContext::setObjectManager(ObjectManager* objectManager)
@@ -170,7 +182,10 @@ ScriptMoves BindingContext::takeMoves()
 
 std::vector<std::shared_ptr<Object>> BindingContext::takeSpawned()
 {
-  return std::exchange(s_spawned, {});
+  auto spawned = std::exchange(s_spawned, {});
+  startAnimators(spawned, s_tick);
+
+  return spawned;
 }
 
 std::vector<uuids::uuid> BindingContext::takeDestroyed()
@@ -182,21 +197,16 @@ void BindingContext::recordComponentEdit(const uuids::uuid& objectUUID, const st
 {
   // Two setters on the same component in one tick (e.g. setModel then setTexture) would otherwise queue
   // two entries; the drain packs the component's current state either way, so the second is a byte-identical
-  // broadcast. The buffer is small and drained every tick, so a linear scan beats a map here.
-  for (const auto& [existingUUID, existingComponent] : s_componentEdits)
+  // broadcast.
+  if (s_componentEdits.recorded.emplace(objectUUID, component.get()).second)
   {
-    if (existingUUID == objectUUID && existingComponent == component)
-    {
-      return;
-    }
+    s_componentEdits.list.emplace_back(objectUUID, component);
   }
-
-  s_componentEdits.emplace_back(objectUUID, component);
 }
 
 std::vector<std::pair<uuids::uuid, std::shared_ptr<Component>>> BindingContext::takeComponentEdits()
 {
-  return std::exchange(s_componentEdits, {});
+  return std::exchange(s_componentEdits, {}).list;
 }
 
 void BindingContext::recordStructuralComponentChange(const uuids::uuid& objectUUID)
