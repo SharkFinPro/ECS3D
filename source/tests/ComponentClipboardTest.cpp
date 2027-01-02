@@ -285,24 +285,24 @@ TEST(ComponentClipboard, AnObjectReferenceIsPastedAsItIsAndOnlyOntoAReferenceFie
   EXPECT_EQ(pastedState(target, scriptState({ sourceButton, sourceText }), ownerId), expected);
 }
 
-TEST(ComponentClipboard, AStructIsPastedOnlyOntoOneDescribedAlike)
+TEST(ComponentClipboard, AListIsPastedOnlyOntoOneDescribedAlike)
 {
-  auto spawn = field("spawn", "struct", { { "count", 1 } });
-  spawn["fields"] = { { { "name", "count" }, { "type", "int" } } };
-  auto other = spawn;
+  auto ints = field("waves", "list", { 1 });
+  ints["element"] = { { "type", "int" } };
+  auto other = ints;
   other["name"] = "other";
-  const auto target = scriptState({ spawn, other });
+  const auto target = scriptState({ ints, other });
 
-  auto sourceSpawn = spawn;
-  sourceSpawn["value"] = { { "count", 2 } };
+  auto sourceInts = ints;
+  sourceInts["value"] = { 2, 3 };
   auto sourceOther = other;
-  sourceOther["fields"][0]["type"] = "float";
-  sourceOther["value"] = { { "count", 0.5 } };
+  sourceOther["element"] = { { "type", "float" } };
+  sourceOther["value"] = { 0.5 };
 
   auto expected = target;
-  expected["fields"][0]["value"] = { { "count", 2 } };
+  expected["fields"][0]["value"] = { 2, 3 };
 
-  EXPECT_EQ(pastedState(target, scriptState({ sourceSpawn, sourceOther }), ownerId), expected);
+  EXPECT_EQ(pastedState(target, scriptState({ sourceInts, sourceOther }), ownerId), expected);
 }
 
 TEST(ComponentClipboard, ANullPartOfAScriptFieldIsNotPasted)

@@ -424,6 +424,14 @@ namespace {
       return drawStruct(row, sources);
     }
 
+    if (scriptFieldText(row.descriptor, "type") == "list")
+    {
+      ImGui::BeginDisabled();
+      ImGui::LabelText(row.label.c_str(), "(not editable)");
+      ImGui::EndDisabled();
+      return false;
+    }
+
     const bool edited = drawFieldValue(row, sources);
     drawFieldTooltip(row.descriptor);
 

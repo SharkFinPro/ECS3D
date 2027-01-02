@@ -201,8 +201,8 @@ handle with `cancel()`. They count fixed ticks, so they freeze while the scene i
 ## Exposing fields to the editor
 
 Mark a field with `[ExposeToEditor("Label")]` and it becomes editable in the Inspector. The field can be
-private. Supported types are `float`, `int`, `bool`, `string`, `Vector2`, `Vector3` and your own enums, and small
-structs of those (see below). Any other type is ignored, a `[Flags]` enum and an enum with no members included.
+private. Supported types are `float`, `int`, `bool`, `string`, `Vector2`, `Vector3` and your own enums, and lists and
+small structs of those (see below). Any other type is ignored, a `[Flags]` enum and an enum with no members included.
 
 An enum field draws as a list of its member names, and the name is what is saved. Reordering the members keeps
 saved values. If you rename or remove the saved member, the field takes its default and the server logs a warning.
@@ -278,9 +278,15 @@ public class Spawner : ScriptBase
 ```
 
 Only public fields of a supported type appear; others are left as they are. A class also needs a parameterless
-constructor. A struct cannot hold another struct. An edit gives the field a new object, so read `m_wave` when you need
-it rather than keeping a reference to it. A struct that differs between selected objects shows "(multiple values)"
-and cannot be edited.
+constructor. A struct cannot hold a list or another struct. An edit gives the field a new object, so read `m_wave`
+when you need it rather than keeping a reference to it. A struct that differs between selected objects shows
+"(multiple values)" and cannot be edited.
+
+### Lists
+
+A `List<T>` or array of the types above, structs included, can be exposed too. It is saved with the scene and
+restored, and a script changes it in code. The Inspector shows it as one line that cannot be edited. Lists cannot
+hold lists, and a list holds at most 1024 elements.
 
 A number, vector or color that has become infinite or NaN shows as text with a Reset button, which sets the bad parts
 to 0, or to the nearest end of a `[Range]`.

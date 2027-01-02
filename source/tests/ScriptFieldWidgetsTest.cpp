@@ -232,6 +232,15 @@ namespace {
     }
   }
 
+  TEST_F(ScriptFieldWidgetsTest, AListIsOneLineThatIsNotEditable)
+  {
+    const auto drawn = draw(entry({ { "type", "list" }, { "element", { { "type", "int" } } } }, "waves",
+                                  json::array({ 1, 2 })));
+
+    EXPECT_NE(drawn.text.find("(not editable)"), std::string::npos) << drawn.text;
+    EXPECT_EQ(drawn.text.find("[0]"), std::string::npos) << drawn.text;
+  }
+
   TEST_F(ScriptFieldWidgetsTest, ShowsANumberThatIsNotFiniteAsSuch)
   {
     for (const auto& kind : everyKind())

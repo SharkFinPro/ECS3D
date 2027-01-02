@@ -471,7 +471,7 @@ void ProjectChecker::checkScript(const json& script, const std::string& path, st
 
 void ProjectChecker::checkScriptField(const json& field, const std::string& path)
 {
-  if (!checkScriptDescriptor(field, { "name", "type", "value" }, path, "struct")
+  if (!checkScriptDescriptor(field, { "name", "type", "value" }, path, "list")
       || !field.contains("type") || !field.contains("value"))
   {
     return;
@@ -481,18 +481,24 @@ void ProjectChecker::checkScriptField(const json& field, const std::string& path
   checkScriptValue(field, field.at("value"), childPath(path, "value"));
 }
 
-// `deepest` is the most nested kind the place allows: "struct" or "single".
+// `deepest` is the most nested kind the place allows: "list", "struct" or "single".
 bool ProjectChecker::checkScriptDescriptor(const json& descriptor, const std::vector<std::string>& required,
                                            const std::string& path, const std::string_view deepest)
 {
   if (!checkMembers(descriptor, required, { "displayName", "asset", "object", "color", "options", "min", "max",
-                                            "tooltip", "header", "hidden", "fields" }, path)
+                                            "tooltip", "header", "hidden", "fields", "element" }, path)
       || !descriptor.contains("type"))
   {
     return false;
   }
 
   const json& type = descriptor.at("type");
+  if (type == "list" && deepest == "list")
+  {
+    return descriptor.contains("element")
+           && checkScriptDescriptor(descriptor.at("element"), { "type" }, childPath(path, "element"), "struct");
+  }
+
   if (type == "struct" && deepest != "single")
   {
     return checkScriptMembers(arrayAt(descriptor, "fields", path), childPath(path, "fields"));
@@ -500,7 +506,7 @@ bool ProjectChecker::checkScriptDescriptor(const json& descriptor, const std::ve
 
   if (sampleFieldValue(type).is_null())
   {
-    error(childPath(path, "type"), "expected float, int, bool, string, vector2, vector3, enum or struct");
+    error(childPath(path, "type"), "expected float, int, bool, string, vector2, vector3, enum, struct or list");
     return false;
   }
 
@@ -526,7 +532,11 @@ bool ProjectChecker::checkScriptMembers(const json& members, const std::string& 
 void ProjectChecker::checkScriptValue(const json& descriptor, const json& value, const std::string& path)
 {
   const json& type = descriptor.at("type");
-  if (type == "struct")
+  if (type == "list")
+  {
+    checkScriptList(descriptor.at("element"), value, path);
+  }
+  else if (type == "struct")
   {
     checkScriptStruct(descriptor, value, path);
   }
@@ -543,6 +553,25 @@ void ProjectChecker::checkScriptValue(const json& descriptor, const json& value,
     {
       error(path, describe(value) + " is beyond the range of an int");
     }
+  }
+}
+
+void ProjectChecker::checkScriptList(const json& element, const json& value, const std::string& path)
+{
+  if (!value.is_array())
+  {
+    error(path, "expected an array");
+    return;
+  }
+
+  if (value.size() > maxScriptListElements)
+  {
+    error(path, "a list holds at most " + std::to_string(maxScriptListElements) + " elements");
+  }
+
+  for (std::size_t i = 0; i < value.size(); ++i)
+  {
+    checkScriptValue(element, value[i], itemPath(path, i));
   }
 }
 

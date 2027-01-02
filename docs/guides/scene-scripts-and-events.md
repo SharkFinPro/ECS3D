@@ -143,7 +143,7 @@ overrides `preview` gets a Preview box and a Time slider in the editor's [Script
 
 In a preview, spawns and sounds are ignored and raycasts, casts and overlaps do not find terrain. Changes to static fields and
 published events are not undone. A preview gets its own copy of an exposed struct or class, but a list or other
-reference inside it is the same one the attached script has, so do not change it there.
+reference the Inspector does not show inside it is the same one the attached script has, so do not change it there.
 
 `DayNightCycle` overrides both: `time` is the time of day, as its Start Time field counts it.
 

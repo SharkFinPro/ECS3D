@@ -78,6 +78,7 @@ private:
                              const std::string& path, std::string_view deepest);
   bool checkScriptMembers(const nlohmann::json& members, const std::string& path);
   void checkScriptValue(const nlohmann::json& descriptor, const nlohmann::json& value, const std::string& path);
+  void checkScriptList(const nlohmann::json& element, const nlohmann::json& value, const std::string& path);
   void checkScriptStruct(const nlohmann::json& descriptor, const nlohmann::json& value, const std::string& path);
 };
 

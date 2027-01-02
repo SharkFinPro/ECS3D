@@ -19,12 +19,12 @@ namespace scripting {
 
   // Why one field of a script edit cannot be written to the live instance. Empty means it can.
   // cachedType is the type the instance actually exposes for that field name, or nullptr when the
-  // instance exposes no such field. exposed is the instance's description of it, which a struct is
+  // instance exposes no such field. exposed is the instance's description of it, which a list or struct is
   // checked against. Kept free of any CLR dependency so it can be tested headless.
   [[nodiscard]] std::string rejectFieldEdit(const nlohmann::json& field, const std::string* cachedType,
                                             const nlohmann::json* exposed = nullptr);
 
-  // The same for a saved value being restored. Only the outer shape of a struct is checked, because the
+  // The same for a saved value being restored. Only the outer shape of a list or struct is checked, because the
   // bridge falls back part by part.
   [[nodiscard]] std::string rejectSavedField(const nlohmann::json& field, const std::string* cachedType);
 }

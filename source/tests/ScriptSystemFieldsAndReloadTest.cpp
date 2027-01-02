@@ -64,22 +64,28 @@ namespace {
               (std::vector<float>{ 4.0f, 5.0f, 6.0f }));
   }
 
-  TEST_F(ScriptSystemTest, StructFieldsAreWrittenReadBackAndKeptThroughAReload)
+  TEST_F(ScriptSystemTest, ListAndStructFieldsAreWrittenReadBackAndKeptThroughAReload)
   {
     state.exposedByClass["Mover"] = R"([
+      { "name": "waves", "type": "list", "element": { "type": "float" } },
       { "name": "spawn", "type": "struct", "fields": [ { "name": "count", "type": "int" } ] }
     ])";
     const auto a = fixtures::addObject(scene, "A");
     const auto script = addScript(a, "Mover", nlohmann::json::array({
+      { { "name", "waves" }, { "type", "list" }, { "value", { 1.5, 2 } } },
       { { "name", "spawn" }, { "type", "struct" }, { "value", { { "count", "bad" } } } } }));
 
     scriptSystem.start(manager());
 
+    EXPECT_EQ(state.jsons["waves"], "[1.5,2]");
     EXPECT_EQ(count("setSaved|spawn"), 1);
 
+    state.jsons["waves"] = "[4.5]";
     state.jsons["spawn"] = R"({"count":3})";
     scriptSystem.syncFieldsToData(manager());
 
+    EXPECT_EQ(findField(script, "waves").at("value"), nlohmann::json({ 4.5 }));
+    EXPECT_EQ(findField(script, "waves").at("element").at("type"), "float");
     EXPECT_EQ(findField(script, "spawn").at("value").at("count"), 3);
     EXPECT_EQ(findField(script, "spawn").at("fields").at(0).at("name"), "count");
 
@@ -132,22 +138,40 @@ namespace {
     EXPECT_EQ(saved.at("fields").at(0), (nlohmann::json{ { "name", "count" }, { "type", "int" } }));
   }
 
+  TEST_F(ScriptSystemTest, AListElementsDescriptionCarriesNoFormerNames)
+  {
+    state.exposedByClass["Mover"] = R"([ { "name": "waves", "type": "list", "element": { "type": "struct",
+      "fields": [ { "name": "count", "type": "int", "displayName": "count", "formerNames": [ "total" ] } ] } } ])";
+    const auto a = fixtures::addObject(scene, "A");
+    const auto script = addScript(a, "Mover");
+    state.jsons["waves"] = "[]";
+
+    scriptSystem.start(manager());
+    scriptSystem.syncFieldsToData(manager());
+
+    EXPECT_EQ(findField(script, "waves").at("element").at("fields").at(0),
+              (nlohmann::json{ { "name", "count" }, { "type", "int" } }));
+  }
+
   TEST_F(ScriptSystemTest, ASavedValueThatNoLongerFitsInPartIsStillRestoredButRefusedAsAnEdit)
   {
     state.exposedByClass["Mover"] = R"([
       { "name": "spot", "type": "struct", "fields": [ { "name": "count", "type": "int" } ] },
+      { "name": "waves", "type": "list", "element": { "type": "int" } },
       { "name": "other", "type": "struct", "fields": [] } ])";
     const auto a = fixtures::addObject(scene, "A");
     const nlohmann::json spot = { { "name", "spot" }, { "type", "struct" }, { "value", { { "count", "two" } } } };
     addScript(a, "Mover", nlohmann::json::array({
       spot,
+      { { "name", "waves" }, { "type", "list" }, { "value", { 1, "x" } } },
       { { "name", "other" }, { "type", "struct" }, { "value", 3 } } }));
 
     scriptSystem.start(manager());
 
     EXPECT_EQ(count("setSaved|spot"), 1);
+    EXPECT_EQ(count("setSaved|waves"), 1);
     EXPECT_EQ(count("setSaved|other"), 0);
-    EXPECT_EQ(state.jsons["spot"], R"({"count":"two"})");
+    EXPECT_EQ(state.jsons["waves"], R"([1,"x"])");
 
     scriptSystem.applyScriptFieldEdit(a->getUUID(), "Mover", nlohmann::json::array({ spot }));
 

@@ -1270,6 +1270,11 @@ namespace {
         trimDescription(member);
       }
     }
+
+    if (const auto element = description.find("element"); element != description.end())
+    {
+      trimDescription(*element);
+    }
   }
 }
 

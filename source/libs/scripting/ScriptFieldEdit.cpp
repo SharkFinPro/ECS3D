@@ -101,6 +101,21 @@ namespace {
   std::string rejectValue(const std::string& name, const std::string& tag, const nlohmann::json& value,
                           const nlohmann::json* exposed);
 
+  std::string rejectListShape(const std::string& name, const nlohmann::json& value)
+  {
+    if (!value.is_array())
+    {
+      return "field '" + name + "' value does not match type list";
+    }
+
+    if (value.size() > maxScriptListElements)
+    {
+      return "field '" + name + "' has more than " + std::to_string(maxScriptListElements) + " elements";
+    }
+
+    return {};
+  }
+
   // Why the entry is not one for an exposed field of that type.
   std::string rejectEntry(const nlohmann::json& field, const std::string* cachedType)
   {
@@ -122,6 +137,25 @@ namespace {
     if (tag != *cachedType)
     {
       return "field '" + name + "' is " + *cachedType + " but the edit says " + printableText(tag);
+    }
+
+    return {};
+  }
+
+  std::string rejectList(const std::string& name, const nlohmann::json& value, const nlohmann::json& element)
+  {
+    if (auto reason = rejectListShape(name, value); !reason.empty())
+    {
+      return reason;
+    }
+
+    for (std::size_t i = 0; i < value.size(); ++i)
+    {
+      const auto tag = element.at("type").get<std::string>();
+      if (auto reason = rejectValue(name + "[" + std::to_string(i) + "]", tag, value[i], &element); !reason.empty())
+      {
+        return reason;
+      }
     }
 
     return {};
@@ -158,17 +192,18 @@ namespace {
   std::string rejectValue(const std::string& name, const std::string& tag, const nlohmann::json& value,
                           const nlohmann::json* exposed)
   {
-    if (tag != "struct")
+    if (tag != "list" && tag != "struct")
     {
       return rejectSingleValue(name, tag, value);
     }
 
-    if (!exposed || !exposed->contains("fields"))
+    const char* key = tag == "list" ? "element" : "fields";
+    if (!exposed || !exposed->contains(key))
     {
-      return "field '" + name + "' has no description of its fields";
+      return "field '" + name + "' has no description of its " + key;
     }
 
-    return rejectStruct(name, value, exposed->at("fields"));
+    return tag == "list" ? rejectList(name, value, exposed->at(key)) : rejectStruct(name, value, exposed->at(key));
   }
 }
 
@@ -270,6 +305,11 @@ namespace scripting {
     if (*cachedType == "struct")
     {
       return value.is_object() ? std::string() : "field '" + name + "' value does not match type struct";
+    }
+
+    if (*cachedType == "list")
+    {
+      return rejectListShape(name, value);
     }
 
     return rejectSingleValue(name, *cachedType, value);

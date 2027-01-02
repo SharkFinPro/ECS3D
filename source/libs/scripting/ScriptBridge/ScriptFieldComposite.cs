@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
@@ -8,13 +9,36 @@ using System.Text.Json.Nodes;
 
 namespace ScriptBridge;
 
-// Small structs: a [Serializable] struct or class as an object of its public single-value fields. Structs do not
-// nest.
+// Lists and small structs: a T[] or List<T> as a JSON array, a [Serializable] struct or class as an object of its
+// public single-value fields. Neither nests in itself, and a struct holds no list.
 internal static class ScriptFieldComposite
 {
-    internal static string? TypeName(Type type) => IsStruct(type) ? "struct" : null;
+    // Matches maxScriptListElements on the native side.
+    internal const int MaxElements = 1024;
+
+    internal static string? TypeName(Type type)
+    {
+        if (ElementType(type) is { } element)
+        {
+            return Bridge.SingleTypeName(element) != null || IsStruct(element) ? "list" : null;
+        }
+
+        return IsStruct(type) ? "struct" : null;
+    }
 
     internal static bool IsComposite(Type type) => TypeName(type) != null && Bridge.SingleTypeName(type) == null;
+
+    internal static Type? ElementType(Type type)
+    {
+        if (type.IsSZArray)
+        {
+            return type.GetElementType();
+        }
+
+        return type.IsGenericType && type.GetGenericTypeDefinition() == typeof(List<>)
+            ? type.GetGenericArguments()[0]
+            : null;
+    }
 
     // The fields of a struct that the editor shows; the others are left as they are.
     internal static FieldInfo[] Members(Type type) =>
@@ -29,9 +53,15 @@ internal static class ScriptFieldComposite
         type.IsDefined(typeof(SerializableAttribute), false) &&
         (type.IsValueType || type.GetConstructor(Type.EmptyTypes) != null) && Members(type).Length > 0;
 
-    // A null object reads as its default values.
+    // A null list reads as empty and a null object as its default values.
     internal static JsonNode? ToNode(Type type, object? value)
     {
+        if (ElementType(type) is { } element)
+        {
+            var items = (value as IEnumerable)?.Cast<object?>() ?? Enumerable.Empty<object?>();
+            return new JsonArray(items.Select(item => ToNode(element, item)).ToArray());
+        }
+
         if (Bridge.SingleTypeName(type) != null)
         {
             return SingleNode(type, value);
@@ -54,12 +84,67 @@ internal static class ScriptFieldComposite
         _ => JsonValue.Create(value as string ?? "")
     };
 
-    // Builds a new value, so that a refused member leaves the live one whole.
+    // Builds a new value, so that a refused element leaves the live one whole.
     internal static bool TryRead(Type type, JsonElement json, object? live, out object? value,
-                                 Action<string>? skipped = null) =>
-        Bridge.SingleTypeName(type) == null
+                                 Action<string>? skipped = null)
+    {
+        if (ElementType(type) is { } element)
+        {
+            return TryReadList(type, element, json, live as IList, out value, skipped);
+        }
+
+        return Bridge.SingleTypeName(type) == null
             ? TryReadStruct(type, json, live, out value, skipped)
             : TryReadSingle(type, json, out value);
+    }
+
+    private static bool TryReadList(Type type, Type element, JsonElement json, IList? live, out object? value,
+                                    Action<string>? skipped)
+    {
+        value = null;
+        if (json.ValueKind != JsonValueKind.Array || json.GetArrayLength() > MaxElements)
+        {
+            return false;
+        }
+
+        var items = Array.CreateInstance(element, json.GetArrayLength());
+        var sources = ScriptListMatch.Sources(
+            live?.Cast<object?>().Select(item => Key(element, item)).ToArray() ?? Array.Empty<string>(),
+            json.EnumerateArray().Select(ScriptListMatch.Key).ToArray());
+        for (var i = 0; i < items.Length; i++)
+        {
+            var current = sources[i] is { } source ? live![source] : null;
+            if (!TryReadElement(element, json[i], current, out var item, Within(skipped, $"[{i}]")))
+            {
+                return false;
+            }
+
+            items.SetValue(item, i);
+        }
+
+        value = type.IsArray ? items : Activator.CreateInstance(type, new object[] { items });
+        return true;
+    }
+
+    private static bool TryReadElement(Type element, JsonElement json, object? current, out object? item,
+                                       Action<string>? skipped)
+    {
+        if (TryReadNonFinite(element, json, current, out item) ||
+            TryRead(element, json, current, out item, skipped))
+        {
+            return true;
+        }
+
+        item = current ?? (element == typeof(string) ? "" : Activator.CreateInstance(element));
+        skipped?.Invoke("");
+        return skipped != null;
+    }
+
+    private static Action<string>? Within(Action<string>? skipped, string prefix) =>
+        skipped == null ? null : part => skipped(prefix + part);
+
+    private static string Key(Type element, object? item) =>
+        ScriptListMatch.Key(JsonSerializer.SerializeToElement(ToNode(element, item)));
 
     private static bool TryReadStruct(Type type, JsonElement json, object? live, out object? value,
                                       Action<string>? skipped)
@@ -216,8 +301,28 @@ internal static class ScriptFieldComposite
     internal static bool IsUnchanged(Type type, object? live, object? value) =>
         IsComposite(type) && ScriptFieldJson.ToJson(type, live) == ScriptFieldJson.ToJson(type, value);
 
-    // A struct that can be changed without changing the original; other values as they are.
-    internal static object? Copy(Type type, object? value) => IsComposite(type) ? Clone(value) : value;
+    // A list or struct that can be changed without changing the original; other values as they are.
+    internal static object? Copy(Type type, object? value)
+    {
+        if (value == null || !IsComposite(type))
+        {
+            return value;
+        }
+
+        if (ElementType(type) is not { } element)
+        {
+            return Clone(value);
+        }
+
+        var source = (IList)value;
+        var items = Array.CreateInstance(element, source.Count);
+        for (var i = 0; i < items.Length; i++)
+        {
+            items.SetValue(Copy(element, source[i]), i);
+        }
+
+        return type.IsArray ? items : Activator.CreateInstance(type, new object[] { items });
+    }
 
     private static object? Clone(object? value) =>
         value == null

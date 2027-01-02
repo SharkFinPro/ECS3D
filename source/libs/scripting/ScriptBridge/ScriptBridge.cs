@@ -670,7 +670,13 @@ public static class Bridge
     // Everything but name, type and formerNames is copied into the saved field entry as it is.
     private static FieldDescription DescribeField(FieldInfo field, string type)
     {
-        var value = DescribeValue(field, field.FieldType, type);
+        var element = ScriptFieldComposite.ElementType(field.FieldType);
+        var value = element == null
+                    ? DescribeValue(field, field.FieldType, type)
+                    : new FieldDescription
+                      {
+                          type = type, element = DescribeValue(field, element, MapTypeName(element)!)
+                      };
 
         return value with
         {
@@ -737,6 +743,7 @@ public static class Bridge
         public bool? hidden { get; init; }
         public string[]? formerNames { get; init; }
         public FieldDescription[]? fields { get; init; }
+        public FieldDescription? element { get; init; }
     }
 
     private static string? NullIfEmpty(string? text) => string.IsNullOrEmpty(text) ? null : text;
@@ -975,7 +982,7 @@ public static class Bridge
             return;
         }
 
-        // Every edit writes all fields, so an object the script still holds is kept unless it changed.
+        // Every edit writes all fields, so a list or object the script still holds is kept unless it changed.
         if (!ScriptFieldComposite.IsUnchanged(field.FieldType, live, value))
         {
             field.SetValue(instance, value);
@@ -1043,7 +1050,7 @@ public static class Bridge
 
     internal static string? MapTypeName(Type t) => SingleTypeName(t) ?? ScriptFieldComposite.TypeName(t);
 
-    // The kinds a struct member can be.
+    // The kinds a list element or a struct member can be.
     internal static string? SingleTypeName(Type t)
     {
         if (t == typeof(float))

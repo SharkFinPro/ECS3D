@@ -3,11 +3,13 @@
 
 #include <nlohmann/json.hpp>
 #include <algorithm>
+#include <cstddef>
 #include <string>
 #include <unordered_map>
 #include <uuid.h>
 
-// The rules for the scene objects a script field names. A field entry and a struct's member are described alike.
+// The rules for the scene objects a script field names. A field entry, a list's element and a struct's member are
+// described alike.
 
 [[nodiscard]] inline bool isScriptObjectReference(const nlohmann::json& entry)
 {
@@ -21,6 +23,9 @@
 
   return type != entry.end() && *type == "string" && marked != entry.end() && *marked == true;
 }
+
+// The most elements a list field holds; ScriptFieldComposite.MaxElements in C#.
+inline constexpr std::size_t maxScriptListElements = 1024;
 
 // Whether the value is a float or vector holding the null written for a NaN or infinite number.
 [[nodiscard]] inline bool scriptValueIsNonFinite(const std::string& type, const nlohmann::json& value)
@@ -38,9 +43,20 @@
          && std::ranges::all_of(value, isNumberOrNull);
 }
 
+
 template <typename Json, typename Visit>
 void forEachScriptValue(const nlohmann::json& descriptor, Json& value, const std::string& suffix, const Visit& visit,
                         int depth = 0);
+
+template <typename Json, typename Visit>
+void forEachScriptElement(const nlohmann::json& element, Json& list, const std::string& suffix, const Visit& visit,
+                          const int depth)
+{
+  for (std::size_t i = 0; list.is_array() && i < list.size(); ++i)
+  {
+    forEachScriptValue(element, list.at(i), suffix + "[" + std::to_string(i) + "]", visit, depth);
+  }
+}
 
 template <typename Json, typename Visit>
 void forEachScriptMember(const nlohmann::json& members, Json& structure, const std::string& suffix, const Visit& visit,
@@ -67,24 +83,36 @@ void forEachScriptMember(const nlohmann::json& members, Json& structure, const s
   }
 }
 
-// Calls visit(descriptor, value, suffix) for each single value a field holds: the value itself, or the members of a
-// struct, whose place under `suffix` reads as .target.
+// Calls visit(descriptor, value, suffix) for each single value a field holds: the value itself, or the elements of
+// a list and the members of a struct, whose place under `suffix` reads as [0].target.
 template <typename Json, typename Visit>
 void forEachScriptValue(const nlohmann::json& descriptor, Json& value, const std::string& suffix, const Visit& visit,
                         const int depth)
 {
   const auto type = descriptor.is_object() ? descriptor.find("type") : descriptor.end();
-  if (type == descriptor.end() || *type != "struct")
+  const bool isList = type != descriptor.end() && *type == "list";
+  const bool isStruct = type != descriptor.end() && *type == "struct";
+
+  if (!isList && !isStruct)
   {
     visit(descriptor, value, suffix);
     return;
   }
 
-  // A struct's members are single values.
-  const auto members = descriptor.find("fields");
-  if (depth < 1 && members != descriptor.end())
+  // A list of structs is the deepest a field goes.
+  const auto inner = descriptor.find(isList ? "element" : "fields");
+  if (depth >= 2 || inner == descriptor.end())
   {
-    forEachScriptMember(*members, value, suffix, visit, depth + 1);
+    return;
+  }
+
+  if (isList)
+  {
+    forEachScriptElement(*inner, value, suffix, visit, depth + 1);
+  }
+  else
+  {
+    forEachScriptMember(*inner, value, suffix, visit, depth + 1);
   }
 }
 

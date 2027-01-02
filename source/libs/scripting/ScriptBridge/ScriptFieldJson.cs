@@ -8,7 +8,7 @@ using System.Text.Json;
 namespace ScriptBridge;
 
 // The field kinds that cross to the native side as JSON: a Vector2 as [x, y], an enum as its member name, and
-// structs (see ScriptFieldComposite).
+// lists and structs (see ScriptFieldComposite).
 internal static class ScriptFieldJson
 {
     // The members in declared order. Empty for a type that is not a supported enum: a [Flags] one holds
@@ -40,8 +40,8 @@ internal static class ScriptFieldJson
             : "null";
     }
 
-    // A struct is read over the live value, which keeps what the text leaves out.
-    // With skipped, a part of a struct that does not fit is reported to it and keeps its default.
+    // A list or struct is read over the live value, which keeps what the text leaves out.
+    // With skipped, a part of a list or struct that does not fit is reported to it and keeps its default.
     internal static bool TryFromText(Type type, string text, out object? value, object? live = null,
                                      Action<string>? skipped = null)
     {

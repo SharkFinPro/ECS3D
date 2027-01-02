@@ -248,7 +248,7 @@ Goes in an object's `scripts` list, or a scene's.
 | Field | Type | Unit | Default | Notes |
 |-------|------|------|---------|-------|
 | `className` | string | | | The C# class. |
-| `fields` | array | | `[]` | `{ "name", "type", "value" }`, where `type` is `float`, `int`, `bool`, `string`, `vector2`, `vector3`, `enum` or `struct`. A `vector2` value is `[x, y]` and an `enum` value is the member's name. A `struct` has `fields`, an array of `{ "name", "type" }`, and its value is an object of those members. |
+| `fields` | array | | `[]` | `{ "name", "type", "value" }`, where `type` is `float`, `int`, `bool`, `string`, `vector2`, `vector3`, `enum`, `struct` or `list`. A `vector2` value is `[x, y]` and an `enum` value is the member's name. A `struct` has `fields`, an array of `{ "name", "type" }`, and its value is an object of those members. A `list` has `element`, a `{ "type" }` (with `fields` for a struct), and its value is an array of at most 1024. |
 
 ### PlayerController
 

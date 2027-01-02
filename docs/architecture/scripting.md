@@ -93,12 +93,12 @@ Scripts panel draw that as that type's `AssetSlot`, and the value stays the uuid
 its value stays the three floats. A string field marked `[ObjectReference]`, with no asset attribute, carries
 `"object": true`: its value is the uuid of an object of the scene, `""` for none. Duplicating and instantiating an
 object tree move a marked value that names an object of the tree to its copy (`data/ScriptObjectReferences.h`, which
-walks struct members too, as the project checks do); one naming any other object, and uuid text in an unmarked field, are
+walks list elements and struct members too, as the project checks do); one naming any other object, and uuid text in an unmarked field, are
 left as they are. The project check holds a marked value to the objects of its scene. Script field edits are
 validated (`ScriptFieldEdit.h`) against the instance's exposed fields before any setter runs; a mismatched field is
 refused with a warning (handed to the server's `RefusalLog` for an editor's edit, see
 [apps.md](apps.md#bad-client-messages)) and does not fault the script. Exposed fields may be float, int, bool, string,
-vector2, vector3, enum or struct. float, int, bool, string and vector3 have a `getField*`/`setField*` export each, and a string
+vector2, vector3, enum, struct or list. float, int, bool, string and vector3 have a `getField*`/`setField*` export each, and a string
 crosses as 8-bit Unicode text that the native side frees with `freeString`. Every other type crosses as
 JSON text through `getFieldJson`/`setFieldJson`, converted by `ScriptFieldJson.cs`, which a new type should use too.
 A vector2 is `[x, y]`. An enum is its member's name, with the names in declared order under `options`, so a saved
@@ -107,26 +107,31 @@ may use either; a value with no member reads as its number in text. `[Flags]` en
 unknown name is refused by the bridge with a warning and the field keeps its value. `TryConvertFieldValue` takes a string only for a string field and refuses one for
 every other type, and the Inspector draws a string field as a text box.
 
-A `[Serializable]` struct or class with at least one public single-value field is a `struct`
-(`ScriptFieldComposite.cs`), described by `fields`. Each description has the keys a field entry has, so the same code
-reads it. A struct holds no struct. The value is a JSON object. A write builds the whole new value before assigning
-it: one refused member refuses the field, and a member the JSON leaves out keeps the live value. An edit assigns a new
-object, and only when the value differs, so a script should read it from the field rather than keep it.
-`ScriptFieldEdit.h` checks the value against the instance's description, never the edit's. Floats in these values are
-widened to double, because undo compares values exactly. A member's `[FormerName]` is applied by the bridge.
+A `T[]` or `List<T>` of a single-value type or a struct is a `list` (`ScriptFieldComposite.cs`), described by
+`element`; a `[Serializable]` struct or class with at least one public single-value field is a `struct`, described by
+`fields`. Each description has the keys a field entry has, so the same code reads it. Lists do not nest, and a struct
+holds no list or struct. The value is a JSON array or object. A write builds the whole new value before assigning it:
+one refused element refuses the field, a member the JSON leaves out keeps the live value, and a list holds at most
+1024 elements (`maxScriptListElements`). An edit assigns a new list or object, and only when the value differs, so a
+script should read it from the field rather than keep it. `ScriptFieldEdit.h` checks the value against the
+instance's description, never the edit's. Floats in these values are widened to double, because undo compares values
+exactly. A member's `[FormerName]` is applied by the bridge.
 
 An edit is refused whole. A saved value restored on attach or reload (`setSavedFieldJson`) falls back part by part: a
-member that no longer fits keeps its default, with a warning that names it.
+member or element that no longer fits keeps its default, with a warning that names it.
 
 A NaN or infinite number is written as null. The Inspector does not edit a float, vector or color that holds one: it
 shows the finite parts as text and "not finite" for the others, with a Reset button that writes 0, or the nearest
 bound of a range, over those and keeps the rest. A multi-selection that differs there has no button, and its edits
 never copy a null part to another object. Read back, each null number
 keeps what the instance holds there (the C# default on attach) and the rest is written, with no refusal: a top-level
-float, a part of a vector or a member alike. So an edit that puts null back, such as an undo, does not make the
-instance's number non-finite again. A scene script's stored field takes the value read back at once; an object
+float, a part of a vector, a member or an element alike. So an edit that puts null back, such as an undo, does not make
+the instance's number non-finite again. A scene script's stored field takes the value read back at once; an object
 script's shows the null until the next snapshot reads the instance. Undo and redo therefore let a recorded null match
 any number.
+
+A written list takes the live elements over (`ScriptListMatch.cs`), so that what the Inspector does not show stays with
+its element: each takes an element of equal content, at the same index first, else the one still left at its index.
 
 A field entry may also carry `min` and `max` (`[Range]` on a float or int field), `tooltip`, `header` and `hidden`.
 A saved entry starts from the bridge's description of the field, so a new descriptive key needs no native change to

@@ -284,7 +284,8 @@ multi-selection the dragged row is the one set. Right-click > Clear empties it.
 A `struct` script field draws as a tree node whose members use the same widgets as plain fields, each given the
 description and value it draws, so an edit of a member is one undo entry of the whole field. One that differs across a
 multi-selection shows "(multiple values)" and is not editable. A number that is not finite shows as text with a Reset button
-([scripting.md](scripting.md)).
+([scripting.md](scripting.md)). A `list` script field is
+one read-only line: the Inspector does not show or edit its elements.
 
 The Particle Emitter section (`components/ParticleEmitterEditor.cpp`) has an Effect asset slot (drop a particle effect; a
 Clear button resets it to none), Play On Start, Speed and Destroy When Finished. Playing is shown read-only: it is live
