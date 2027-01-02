@@ -106,6 +106,10 @@ public:
                        const char* fieldName,
                        float& x, float& y, float& z) const override;
 
+  [[nodiscard]] std::string getFieldJson(const char* uuid,
+                                         const char* className,
+                                         const char* fieldName) const override;
+
   void setFieldFloat(const char* uuid,
                      const char* className,
                      const char* fieldName,
@@ -130,6 +134,11 @@ public:
                        const char* className,
                        const char* fieldName,
                        float x, float y, float z) const override;
+
+  void setFieldJson(const char* uuid,
+                    const char* className,
+                    const char* fieldName,
+                    const char* json) const override;
 
   [[nodiscard]] bool isInitialized() const { return m_initialized; }
 
@@ -205,12 +214,20 @@ private:
   GetFieldBoolFn m_getFieldBool = nullptr;
   GetFieldStringFn m_getFieldString = nullptr;
   GetFieldVector3Fn m_getFieldVector3 = nullptr;
+  GetFieldStringFn m_getFieldJson = nullptr;
 
   SetFieldFloatFn m_setFieldFloat = nullptr;
   SetFieldIntFn m_setFieldInt = nullptr;
   SetFieldBoolFn m_setFieldBool = nullptr;
   SetFieldStringFn m_setFieldString = nullptr;
   SetFieldVector3Fn m_setFieldVector3 = nullptr;
+  SetFieldStringFn m_setFieldJson = nullptr;
+
+  // Reads through an export that returns text for freeString to free. Empty when there is none.
+  [[nodiscard]] std::string readText(GetFieldStringFn read,
+                                     const char* uuid,
+                                     const char* className,
+                                     const char* fieldName) const;
 
   void registerBindings(const std::string& assemblyPath,
                         const std::string& typeName) const;

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using System.Numerics;
@@ -677,6 +678,7 @@ public static class Bridge
             type,
             asset       = AssetKind(field, type),
             color       = TrueOrNull(type == "vector3" && field.IsDefined(typeof(ColorAttribute))),
+            options     = type == "enum" ? ScriptFieldJson.EnumOptions(field.FieldType) : null,
             min,
             max,
             tooltip     = NullIfEmpty(field.GetCustomAttribute<TooltipAttribute>()?.Text),
@@ -799,6 +801,21 @@ public static class Bridge
     internal static IntPtr StringFieldToCoTaskMem(object? value) =>
         Marshal.StringToCoTaskMemUTF8(value as string ?? "");
 
+    // Carries the field kinds with no entry points of their own (see ScriptFieldJson). The result is freed and
+    // fails as getFieldString's does.
+    [UnmanagedCallersOnly]
+    public static IntPtr getFieldJson(IntPtr uuidPtr, IntPtr classNamePtr, IntPtr fieldNamePtr)
+    {
+        var uuid = Marshal.PtrToStringUTF8(uuidPtr)!;
+        var className = Marshal.PtrToStringUTF8(classNamePtr)!;
+        return RunGuarded(uuid, className, nameof(getFieldJson),
+            () => Marshal.StringToCoTaskMemUTF8(
+                TryFindField(uuidPtr, classNamePtr, fieldNamePtr, out var instance, out var field)
+                    ? ScriptFieldJson.ToJson(field.FieldType, field.GetValue(instance))
+                    : ""),
+            IntPtr.Zero);
+    }
+
     [UnmanagedCallersOnly]
     public static unsafe void getFieldVector3(IntPtr uuidPtr, IntPtr classNamePtr, IntPtr fieldNamePtr,
                                               float* x, float* y, float* z)
@@ -812,17 +829,26 @@ public static class Bridge
         *z = v.Z;
     }
 
-    private static object? GetField(IntPtr uuidPtr, IntPtr classNamePtr, IntPtr fieldNamePtr)
+    private static object? GetField(IntPtr uuidPtr, IntPtr classNamePtr, IntPtr fieldNamePtr) =>
+        TryFindField(uuidPtr, classNamePtr, fieldNamePtr, out var instance, out var field)
+            ? ReadExposedField(instance, field.Name)
+            : null;
+
+    private static bool TryFindField(IntPtr uuidPtr, IntPtr classNamePtr, IntPtr fieldNamePtr,
+                                     [NotNullWhen(true)] out object? instance,
+                                     [NotNullWhen(true)] out FieldInfo? field)
     {
         var key = Key(Marshal.PtrToStringUTF8(uuidPtr)!, Marshal.PtrToStringUTF8(classNamePtr)!);
-        var fieldName = Marshal.PtrToStringUTF8(fieldNamePtr)!;
-
-        if (!_instances.TryGetValue(key, out var instance))
+        field = null;
+        instance = null;
+        if (!_instances.TryGetValue(key, out var found))
         {
-            return null;
+            return false;
         }
 
-        return ReadExposedField(instance, fieldName);
+        instance = found;
+        field = FindExposedField(found, Marshal.PtrToStringUTF8(fieldNamePtr)!);
+        return field != null;
     }
 
     // Finds a listed field by name, shared by the read and write paths below - pulled out of
@@ -877,35 +903,53 @@ public static class Bridge
             () => SetField(uuidPtr, classNamePtr, fieldNamePtr, new Vector3(x, y, z)));
     }
 
-    private static void SetField(IntPtr uuidPtr, IntPtr classNamePtr, IntPtr fieldNamePtr, object value)
+    [UnmanagedCallersOnly]
+    public static void setFieldJson(IntPtr uuidPtr, IntPtr classNamePtr, IntPtr fieldNamePtr, IntPtr jsonPtr)
     {
         var uuid = Marshal.PtrToStringUTF8(uuidPtr)!;
         var className = Marshal.PtrToStringUTF8(classNamePtr)!;
-        var key = Key(uuid, className);
-        var fieldName = Marshal.PtrToStringUTF8(fieldNamePtr)!;
+        RunGuarded(uuid, className, nameof(setFieldJson),
+            () => SetFieldFromJson(uuidPtr, classNamePtr, fieldNamePtr, Marshal.PtrToStringUTF8(jsonPtr) ?? ""));
+    }
 
-        if (!_instances.TryGetValue(key, out var instance))
+    private static void SetFieldFromJson(IntPtr uuidPtr, IntPtr classNamePtr, IntPtr fieldNamePtr, string json)
+    {
+        if (!TryFindField(uuidPtr, classNamePtr, fieldNamePtr, out var instance, out var field))
         {
             return;
         }
-        var field = FindExposedField(instance, fieldName);
 
-        if (field == null)
+        if (!ScriptFieldJson.TryFromText(field.FieldType, json, out var value))
+        {
+            RefuseFieldEdit(uuidPtr, classNamePtr, field, "a value it cannot hold");
+            return;
+        }
+
+        field.SetValue(instance, value);
+    }
+
+    private static void SetField(IntPtr uuidPtr, IntPtr classNamePtr, IntPtr fieldNamePtr, object value)
+    {
+        if (!TryFindField(uuidPtr, classNamePtr, fieldNamePtr, out var instance, out var field))
         {
             return;
         }
 
         if (!TryConvertFieldValue(field.FieldType, value, out var converted))
         {
-            // Bad input, not a script fault: letting this reach RunGuarded would fault the instance
-            // and skip every later call for it.
-            Log.warn($"Refused a field edit on {uuid} ({className}): field '{fieldName}' is " +
-                     $"{field.FieldType.Name}, got {value.GetType().Name}");
+            RefuseFieldEdit(uuidPtr, classNamePtr, field, value.GetType().Name);
             return;
         }
 
         field.SetValue(instance, converted);
     }
+
+    // Bad input, not a script fault: a throw would reach RunGuarded, which faults the instance and skips every
+    // later call for it.
+    private static void RefuseFieldEdit(IntPtr uuidPtr, IntPtr classNamePtr, FieldInfo field, string got) =>
+        Log.warn($"Refused a field edit on {Marshal.PtrToStringUTF8(uuidPtr)} " +
+                 $"({Marshal.PtrToStringUTF8(classNamePtr)}): field '{field.Name}' is {field.FieldType.Name}, " +
+                 $"got {got}");
 
     // Convert.ChangeType only handles IConvertible (float/int/bool); a struct like Vector3 arrives as the
     // field's own type already, so it is assigned directly rather than routed through ChangeType. Pulled
@@ -963,6 +1007,16 @@ public static class Bridge
         if (t == typeof(Vector3))
         {
             return "vector3";
+        }
+
+        if (t == typeof(Vector2))
+        {
+            return "vector2";
+        }
+
+        if (ScriptFieldJson.EnumOptions(t).Length > 0)
+        {
+            return "enum";
         }
 
         return null;
