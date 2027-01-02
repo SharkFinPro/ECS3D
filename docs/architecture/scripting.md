@@ -122,7 +122,9 @@ member that no longer fits keeps its default, with a warning that names it.
 A NaN or infinite number is written as null. Read back, each null number
 keeps what the instance holds there (the C# default on attach) and the rest is written, with no refusal: a top-level
 float, a part of a vector or a member alike. So an edit that puts null back, such as an undo, does not make the
-instance's number non-finite again. The stored field shows the null until the next snapshot reads the instance.
+instance's number non-finite again. A scene script's stored field takes the value read back at once; an object
+script's shows the null until the next snapshot reads the instance. Undo and redo therefore let a recorded null match
+any number.
 
 A field entry may also carry `min` and `max` (`[Range]` on a float or int field), `tooltip`, `header` and `hidden`.
 A saved entry starts from the bridge's description of the field, so a new descriptive key needs no native change to

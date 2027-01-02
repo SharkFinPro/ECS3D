@@ -185,6 +185,72 @@ TEST(SceneScriptUndoTest, SetFieldsRoundTrips)
   expectRoundTrip(replication::buildSetSceneScriptFields("Alpha", otherFields), "Edit Scene Script Alpha");
 }
 
+namespace {
+  // Two floats, the first null while it is not finite.
+  nlohmann::json twoFloats(const nlohmann::json& a, const int b)
+  {
+    return { { { "name", "a" }, { "type", "float" }, { "value", a } },
+             { { "name", "b" }, { "type", "float" }, { "value", b } } };
+  }
+}
+
+TEST(SceneScriptUndoTest, ANumberReadBackOverARecordedNullDoesNotRefuseUndoOrRedo)
+{
+  Session session;
+  const auto script = session.scene->findScript("Alpha");
+  script->setFields(twoFloats(nullptr, 1));
+
+  session.edit(replication::buildSetSceneScriptFields("Alpha", twoFloats(nullptr, 2)));
+  session.edit(replication::buildSetSceneScriptFields("Alpha", twoFloats(0, 2)));
+
+  // The instance keeps its number where a null is sent, and the scene takes what is read back at once.
+  const auto step = [&](const edits::HistoryOutcome& outcome, const int b) {
+    session.applyPayload(outcome);
+    script->setFields(twoFloats(0, b));
+  };
+
+  step(session.undo(), 2);
+  step(session.undo(), 1);
+  step(session.redo(), 2);
+  step(session.redo(), 2);
+
+  // Any other number is still compared exactly.
+  script->setFields(twoFloats(0, 7));
+  EXPECT_FALSE(session.undo().ok());
+}
+
+TEST(SceneScriptUndoTest, AnObjectScriptUndoAndRedoAcceptANumberReadBackOverARecordedNull)
+{
+  Session session;
+  const auto object = session.objects().getObjects().front();
+  const auto script = std::make_shared<Script>("Mover");
+  object->addComponent(script);
+
+  const auto recordEdit = [&](const nlohmann::json& fields) {
+    const auto before = script->serialize();
+    script->setFields(fields);
+    session.history.record(edits::EditCommand::componentEdit(object->getUUID(), before, script->serialize()));
+  };
+
+  script->setFields(twoFloats(nullptr, 1));
+  recordEdit(twoFloats(nullptr, 2));
+  recordEdit(twoFloats(0, 2));
+
+  // The next snapshot reads the instance, which kept its number.
+  const auto step = [&](const edits::HistoryOutcome& outcome, const int b) {
+    EXPECT_TRUE(outcome.ok());
+    script->setFields(twoFloats(0, b));
+  };
+
+  step(session.undo(), 2);
+  step(session.undo(), 1);
+  step(session.redo(), 2);
+  step(session.redo(), 2);
+
+  script->setFields(twoFloats(0, 7));
+  EXPECT_FALSE(session.undo().ok());
+}
+
 TEST(SceneScriptUndoTest, RedoLabelsNameTheSameAction)
 {
   Session session;
