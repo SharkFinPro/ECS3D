@@ -2,6 +2,7 @@
 
 #include "MeshFixtures.h"
 #include "collisions/MeshContact.h"
+#include "MeshCutFixtures.h"
 
 #include <glm/geometric.hpp>
 #include <glm/vec3.hpp>
@@ -15,18 +16,9 @@
 // Contacts and what they cost do not depend on how a plane is cut into triangles.
 namespace {
   using namespace meshFixtures;
+  using namespace meshCutFixtures;
   using fixtures::addObject;
   using fixtures::transformOf;
-
-  constexpr float half = 4.0f;
-
-  [[nodiscard]] Geometry floorCut(const int across, const int over, const float jitter = 0.0f)
-  {
-    Geometry g;
-    g.sheet({ -half, 0, -half }, { 0, 0, 2 * half }, { 2 * half, 0, 0 }, across, over, jitter);
-
-    return g;
-  }
 
   // The same floor with a square hole in its middle, each cell of side 2 * half / cuts.
   [[nodiscard]] Geometry holedFloor(const int cuts)
@@ -132,24 +124,6 @@ namespace {
   }
 }
 
-// Past the work it may take to find which edges carry on, edges are left outer, and the mesh still holds.
-TEST(MeshCut, AMeshPiledOnItselfStillBuildsAndHolds)
-{
-  std::mt19937 engine(1);
-  Geometry g;
-  for (int i = 0; i < 2500; ++i)
-  {
-    const float z = static_cast<float>(engine() % 10000u) / 1000.0f - 5.0f;
-    g.triangle({ -5, 0, z }, { 5, 0, -z + 0.5f }, { 5, 0, -z });
-  }
-  World world(g);
-  const auto ball = world.add(Shape::sphere, { 0, 1, 0 });
-
-  world.run(60);
-
-  EXPECT_NEAR(ball.position().y, 0.5f, 0.02f);
-}
-
 TEST(MeshCut, AFloorGivesTheSameContactsHoweverItIsCut)
 {
   Geometry shuffled = floorCut(40, 40, 0.6f);
@@ -164,18 +138,6 @@ TEST(MeshCut, AFloorWithAHoleGivesTheSameContactsHoweverItIsCut)
   shuffled.shuffle(9);
 
   expectAlike(holedFloor(4), { holedFloor(16), shuffled });
-}
-
-TEST(MeshCut, ALargeRestingBodyOnAFinelyCutFloorMeetsOneFace)
-{
-  World world(floorCut(300, 300));
-  const auto object = addObject(world.scene, "body", { 0, 3.99f, 0 }, glm::vec3(4.0f));
-  const auto collider = fixtures::addBoxCollider(object);
-
-  const auto probe = collisions::probeMesh(*collider, *world.mesh, { 0, -0.02f, 0 }, { 0, -0.02f, 0 });
-  EXPECT_EQ(probe.contacts.size(), 1u);
-  EXPECT_EQ(probe.faces, 1u);
-  EXPECT_EQ(probe.touches, 1u);
 }
 
 TEST(MeshCut, AFastBodyOverRoughGroundLooksAtLittleOfIt)

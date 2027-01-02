@@ -241,4 +241,3 @@ TEST(HingeJointSolver, ASleepingCartWakesWhenAForceIsQueuedOnItsChassisAndRolls)
   EXPECT_GT(rolling, 1.0f);
   EXPECT_LT(cart.maxGapNow(), maxGap);
 }
-

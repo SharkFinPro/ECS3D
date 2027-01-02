@@ -620,10 +620,10 @@ parts of the mesh that lie behind the planes already found. Ground with many dir
 large body, the inside of a bowl crossed at speed) has as many faces to look at.
 
 A fast body stops at a wall one triangle thick. The throws in
-[MeshThrowTest.cpp](../../source/tests/MeshThrowTest.cpp) hold bodies on a mesh inside the same places as on box
-colliders, and [MeshDropTest.cpp](../../source/tests/MeshDropTest.cpp) drops every shape against slabs.
+[MeshThrowLongTest.cpp](../../source/tests/integration/MeshThrowLongTest.cpp) hold bodies on a mesh inside the
+same places as on box colliders, and [MeshDropTest.cpp](../../source/tests/integration/MeshDropTest.cpp) drops every shape against slabs.
 
-Limits, as [MeshOracleTest.cpp](../../source/tests/MeshOracleTest.cpp) measures them against convex colliders: a body
+Limits, as [MeshOracleTest.cpp](../../source/tests/integration/MeshOracleTest.cpp) measures them against convex colliders: a body
 that rotation carries behind a face without its reference point crossing it is not pushed out; faces are met one at a
 time, so a few shallow poses in a hundred at a corner are pushed further than need be, most for a thin disc; a gap
 contact is a plane at one direction, so a fast body passing close by a rim, other than level with its face, can be

@@ -1,6 +1,6 @@
 # Pull requests and pushes to main build each toolchain once, in Debug, and Linux clang in Release too, which is the
-# one row that builds and runs the integration tests. nightly.yml calls this workflow with `full: true` for the whole
-# matrix: every Release row, the sanitize rows and the coverage report, all with the integration tests, and with
+# one row that builds and runs the integration and managed tests. nightly.yml calls this workflow with `full: true` for
+# the whole matrix: every Release row, the sanitize rows and the coverage report, all with those tests, and with
 # `package_version` set the Release rows of Windows and Linux also package, smoke test and upload bin/.
 name: CMake on multiple platforms
 
@@ -42,8 +42,8 @@ jobs:
     # - Coverage (the ecs3d-coverage preset) on ubuntu-24.04 with gcc-14, publishing a report artifact: gcovr 8.6
     #   reads gcov's JSON (which keeps every template instantiation) only at format version 2, from GCC 14 on;
     #   older gcov falls back to text output that drops some instantiations.
-    # `integration_tests` configures ECS3DIntegrationTests, the long simulations: the per-change Release row has it,
-    # and every row of a full run.
+    # `integration_tests` configures ECS3DIntegrationTests and the managed tests, the long ones: the per-change Release
+    # row has it, and every row of a full run.
     # With package_version set, the Windows MSVC and Linux gcc Release rows carry a `package` key
     # naming their platform id, which switches on the packaging steps below.
     runs-on: ubuntu-latest

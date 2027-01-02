@@ -6,6 +6,7 @@
 #include "NewUuid.h"
 #include "ProjectCheckCommand.h"
 #include "ProjectChecker.h"
+#include "ProjectCheckerFixtures.h"
 #include "ProjectSchema.h"
 #include "ProjectSerializer.h"
 #include "assets/AssetRegistry.h"
@@ -30,41 +31,10 @@
 
 namespace
 {
-  using json = nlohmann::json;
-
-  const std::filesystem::path sourceDir = std::filesystem::path(ECS3D_SOURCE_DIR) / "source";
+  using namespace projectCheckerFixtures;
 
   constexpr const char* sceneUuid = "11111111-1111-4111-8111-111111111111";
   constexpr const char* objectUuid = "22222222-2222-4222-8222-222222222222";
-
-  std::shared_ptr<ComponentRegistry> registry()
-  {
-    auto result = std::make_shared<ComponentRegistry>();
-    registerDataComponents(*result);
-    return result;
-  }
-
-  ProjectProblems check(const json& document)
-  {
-    return ProjectChecker(registry()).check(document);
-  }
-
-  std::string readText(const std::filesystem::path& file)
-  {
-    std::ifstream stream(file);
-    return { std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>() };
-  }
-
-  std::string describe(const ProjectProblems& problems)
-  {
-    std::string result;
-    for (const auto& problem : problems)
-    {
-      result += problem.path + ": " + problem.message + "\n";
-    }
-
-    return result;
-  }
 
   json component(const std::string& name)
   {
@@ -139,28 +109,6 @@ namespace
 
     return component == "Terrain" ? "collisions/Terrain.cpp" : component + ".cpp";
   }
-}
-
-TEST(ProjectChecker, EveryShippedProjectChecksClean)
-{
-  int checked = 0;
-  for (const auto& entry : std::filesystem::directory_iterator(sourceDir / "templates"))
-  {
-    if (!entry.is_directory())
-    {
-      continue;
-    }
-
-    const auto problems = check(json::parse(readText(entry.path() / "project.ecs3d")));
-    EXPECT_TRUE(problems.empty()) << entry.path().filename().string() << "\n" << describe(problems);
-    ++checked;
-  }
-
-  EXPECT_GE(checked, 4);
-
-  // Through text, as a saved file is: parsing gives the number types a reader sees.
-  const auto generated = check(json::parse(buildDefaultProject().dump()));
-  EXPECT_TRUE(generated.empty()) << describe(generated);
 }
 
 TEST(ProjectChecker, EveryRegisteredComponentAsSerializedChecksClean)

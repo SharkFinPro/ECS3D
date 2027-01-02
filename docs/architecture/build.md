@@ -188,8 +188,8 @@ the flat-shaded models. `tools/sounds` does the same for the default sounds in `
 `cmake-multi-platform.yml` — on every pull request and push to `main`, builds Debug on Windows (MSVC) and Linux
 (gcc+clang) with the Vulkan SDK, plus Release on Linux clang (the fastest Release row), then runs
 the tests through the `check` target. Only the Release row configures `ECS3D_INTEGRATION_TESTS`, so the Debug rows
-neither compile nor run `ECS3DIntegrationTests` (see [testing.md](testing.md#unit-and-integration-tests)), and every
-pull request still runs those once. Its Debug and Release rows resolve dependencies through vcpkg (see
+neither compile nor run `ECS3DIntegrationTests` and do not run the managed tests (see
+[testing.md](testing.md#unit-and-integration-tests)), and every pull request still runs both once. Its Debug and Release rows resolve dependencies through vcpkg (see
 [Dependencies and vcpkg](#dependencies-and-vcpkg)).
 
 That set compiles through ccache, which the Windows row downloads at a pinned version because it needs the MSVC

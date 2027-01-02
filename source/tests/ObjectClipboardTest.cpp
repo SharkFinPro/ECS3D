@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include "ObjectManagerFixtures.h"
+#include "ObjectClipboardFixtures.h"
 #include <ClipboardText.h>
 #include <ComponentRegistry.h>
 #include <EditBroadcast.h>
@@ -27,6 +28,7 @@
 
 namespace {
   using namespace objectManagerFixtures;
+  using namespace objectClipboardFixtures;
   using fixtures::transformOf;
 
   std::shared_ptr<HingeJoint> addJoint(const Scene& scene, const std::shared_ptr<Object>& object,
@@ -38,24 +40,6 @@ namespace {
     return joint;
   }
 
-  void addReferenceScript(const Scene& scene, const std::shared_ptr<Object>& object, const uuids::uuid& target)
-  {
-    const auto script = std::dynamic_pointer_cast<Script>(scene.componentRegistry->create("Script"));
-    object->addComponent(script);
-    script->setClassName("Follower");
-    script->setFields({ { { "name", "target" }, { "type", "string" }, { "value", uuids::to_string(target) } } });
-  }
-
-  std::string copied(const Scene& scene, const std::vector<uuids::uuid>& objects)
-  {
-    return objectClipboard::copyText(*scene.objectManager, objects).text.value();
-  }
-
-  nlohmann::json contentOf(const std::string& text)
-  {
-    return clipboardText::parse(text, objectClipboard::clipboardKind).content.value();
-  }
-
   std::string copyError(const Scene& scene, const std::shared_ptr<Object>& object)
   {
     const auto copy = objectClipboard::copyText(*scene.objectManager, { object->getUUID() });
@@ -63,28 +47,9 @@ namespace {
     return copy.error;
   }
 
-  std::string textOf(const nlohmann::json& content)
-  {
-    return clipboardText::write(objectClipboard::clipboardKind, content).value();
-  }
-
-  nlohmann::json pasted(const Scene& scene, const std::string& text, const std::shared_ptr<Object>& parent = nullptr)
-  {
-    const auto paste = objectClipboard::pasteEdit(text, *scene.objectManager, parent);
-    EXPECT_TRUE(paste.edit.has_value()) << paste.error;
-    return paste.edit.value_or(nlohmann::json());
-  }
-
   void applyEdit(const Scene& scene, const nlohmann::json& edit)
   {
     ASSERT_EQ(replication::applySceneEdit(*scene.objectManager, edit), replication::SceneEditResult::applied);
-  }
-
-  std::string refusal(const Scene& scene, const std::string& text, const std::shared_ptr<Object>& parent = nullptr)
-  {
-    const auto paste = objectClipboard::pasteEdit(text, *scene.objectManager, parent);
-    EXPECT_FALSE(paste.edit.has_value());
-    return paste.error;
   }
 
   nlohmann::json rootsOf(const Scene& scene)
@@ -428,35 +393,6 @@ TEST(ObjectClipboard, RefusesAScriptWithoutAClassAndTwoOfOneClass)
   auto across = content;
   across[0]["object"]["components"].push_back(listed);
   EXPECT_NE(refusal(scene, textOf(across)).find("two Follower scripts"), std::string::npos);
-}
-
-TEST(ObjectClipboard, RefusesAnEditThatOutgrowsWhatCanBeSent)
-{
-  const auto scene = makeScene();
-  const auto object = addObject(scene, "Object");
-  addReferenceScript(scene, object, unknownUUID());
-  auto content = contentOf(copied(scene, { object->getUUID() }));
-  content[0]["object"]["scripts"][0]["fields"] = "@";
-  const auto text = textOf(content);
-
-  // 1e9 is written back as 1000000000.0, so the edit is about three times the text.
-  const auto withFields = [&text](const std::size_t count) {
-    std::string fields = "[";
-    for (std::size_t i = 0; i < count; ++i)
-    {
-      fields += "1e9,";
-    }
-    fields.back() = ']';
-
-    auto result = text;
-    return result.replace(result.find("\"@\""), 3, fields);
-  };
-
-  ASSERT_FALSE(pasted(scene, withFields(10)).is_null());
-
-  const auto large = withFields(3'000'000);
-  ASSERT_LT(large.size(), replication::maxCreatedObjectBytes);
-  EXPECT_NE(refusal(scene, large).find("too large"), std::string::npos);
 }
 
 TEST(ObjectClipboard, AnOverflowedWorldPlacementIsLeftOutAndTheObjectStillPastes)
