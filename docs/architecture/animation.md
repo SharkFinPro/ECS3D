@@ -78,13 +78,30 @@ reads only the state and the clip's duration and name, and evaluates no pose.
 
 - **Starting:** every Animator that has not started gets `resetForStart`, before the scripts start and on each
   tick. `BindingContext::takeSpawned` does the same for spawned ones, so a spawn message carries their state.
-  `Animator::startIfNeeded` does it once, so an earlier `play` holds.
+  `Animator::startIfNeeded` does it once, and [every script call](#scripts) does it first, so an earlier `play`
+  holds.
 - **Copies:** duplicating a running object carries over whether it has started and reported its end.
 - **Pause:** a resume moves every `startTick` by the time paused (`Animator::resume`), so no phase jumps.
 - **Finishing:** a clip that does not loop raises one event per `sequence`, which calls `onAnimationFinished` on
   the object's scripts. A clip that is not registered never finishes and does not count as playing.
 - **Clock:** views read the server's tick from state deltas. A running scene's delta is sent even when empty
   while a clip plays or a fade or glide runs, and for half a second after.
+
+## Scripts
+
+`World.tryGetAnimator(uuid, out Animator)` reaches an object's Animator
+(`../../source/libs/scripting/bindings/AnimatorBindings.{h,cpp}`). The methods change the running state, never the
+authored fields, at the server's tick.
+
+- Every call but `tryGetAnimator` starts a component that has not started, and records it for the views.
+- `play(name)` takes a clip of the skeleton of the object's `ModelRenderer` model (`clipNamed`; a skeleton has one
+  clip of a name). `playClip(uuid)` takes any clip record, without asking about the skeleton. Both return false and
+  change nothing when there is none.
+- Without a start phase a clip begins at 0, or at 1 under a negative speed.
+- A script may call these every tick, so `setSpeed` ignores a change under 2% of the speed and `setPhase` one under
+  1/500 of the clip (the shorter way round a loop). `stop` does nothing without a clip.
+- `getPhase` and `isFinished` answer for the server's tick: only views fade and glide. A handler's `play` while the
+  scene is paused counts from the resume.
 
 ## Transforms
 

@@ -376,6 +376,20 @@ TEST(Animator, AStateReceivedOnThisTickDoesNotCountAsRaised)
   EXPECT_EQ(animator.getState().blendSeconds, 0.0f);
 }
 
+TEST(Animator, ACopyKeepsTheFadeOfAClipRaisedThisTick)
+{
+  Animator source;
+  source.play(walk, 0.5f, 0.0f, 10);
+
+  Animator copy;
+  unpackInto(copy, payload(1.0f, source.getState()));
+  copy.continueFrom(source);
+  copy.setSpeed(2.0f, 10, 0.25f, 1.0f);
+
+  EXPECT_EQ(copy.getState().blendSeconds, 0.5f);
+  EXPECT_EQ(copy.getState().speed, 2.0f);
+}
+
 TEST(Animator, ResetForStartBuildsAFreshStateFromTheAuthoredFields)
 {
   for (const bool playOnStart : { true, false })

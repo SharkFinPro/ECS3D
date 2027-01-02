@@ -186,6 +186,10 @@ To reach other objects, use `World`:
   start, stop or change it, such as `motion.setSpin(0, 90, 0)` or `motion.setVelocity(Vector3.Zero)`. The object
   carries on from where it is, and its travel starts again from there, so a `BackAndForth` platform changed on
   its way back heads forward again. Stopping the scene restores the saved values.
+- `World.tryGetAnimator(uuid, out Animator animator)` reaches an object's Animator. `animator.play("run")` plays a
+  clip of the model's skeleton by name, and `stop`, `setSpeed` and `setPhase` change what plays.
+  `animator.play("run", 0.2f, animator.getPhase())` keeps the feet in step when changing from a walk. Stopping the
+  scene discards what scripts played.
 
 Log with `Log.trace`, `Log.debug`, `Log.info`, `Log.warn` and `Log.error`. The output appears in the
 editor's Console with a "[server] " prefix.

@@ -1,0 +1,82 @@
+using System;
+using System.Runtime.InteropServices;
+
+namespace ScriptBridge;
+
+[StructLayout(LayoutKind.Sequential)]
+public unsafe struct AnimatorBindings
+{
+    public delegate* unmanaged<IntPtr, IntPtr, float, float, bool> play;
+    public delegate* unmanaged<IntPtr, IntPtr, float, float, bool> playClip;
+    public delegate* unmanaged<IntPtr, float, void> stop;
+    public delegate* unmanaged<IntPtr, float, void> setSpeed;
+    public delegate* unmanaged<IntPtr, float> getSpeed;
+    public delegate* unmanaged<IntPtr, float, float, void> setPhase;
+    public delegate* unmanaged<IntPtr, float> getPhase;
+    public delegate* unmanaged<IntPtr, IntPtr> getClipName;
+    public delegate* unmanaged<IntPtr, bool> isFinished;
+    public delegate* unmanaged<IntPtr, bool> has;
+}
+
+// What an object's Animator plays. Reached via World.tryGetAnimator.
+//
+// play() takes the name of a clip of the skeleton of the object's model, playClip() a clip's uuid. Both return
+// false, changing nothing, when there is no such clip, and start the clip again when it is the one playing. Without a startPhase (0..1 of the clip) it starts at the beginning, or at the
+// end with a negative speed. play("run", 0.2f, animator.getPhase()) keeps the feet in step, in one message.
+//
+// setSpeed() clamps to [-10, 10] and ignores a change under 2% of the speed; setPhase() ignores one under 1/500 of
+// the clip. Non-finite numbers are ignored. A change replicates to clients. Only views fade between clips and glide
+// to a phase: getPhase() is the server's, which is the new one at once.
+public unsafe class Animator
+{
+    private readonly IntPtr _uuid;
+
+    internal Animator(string uuid)
+    {
+        _uuid = Marshal.StringToCoTaskMemUTF8(uuid);
+    }
+
+    ~Animator()
+    {
+        Marshal.FreeCoTaskMem(_uuid);
+    }
+
+    public bool play(string clipName, float blendSeconds = 0.2f, float? startPhase = null) =>
+        playWith(NativeBindings.Animator.play, clipName, blendSeconds, startPhase);
+
+    public bool playClip(string clipUuid, float blendSeconds = 0.2f, float? startPhase = null) =>
+        playWith(NativeBindings.Animator.playClip, clipUuid, blendSeconds, startPhase);
+
+    public void stop(float blendSeconds = 0.2f) => NativeBindings.Animator.stop(_uuid, blendSeconds);
+
+    public void setSpeed(float speed) => NativeBindings.Animator.setSpeed(_uuid, speed);
+
+    public float getSpeed() => NativeBindings.Animator.getSpeed(_uuid);
+
+    public void setPhase(float phase, float seconds = 0.0f) =>
+        NativeBindings.Animator.setPhase(_uuid, phase, seconds);
+
+    // 0 when no clip plays.
+    public float getPhase() => NativeBindings.Animator.getPhase(_uuid);
+
+    // "" when no clip plays.
+    public string getClipName() =>
+        Marshal.PtrToStringUTF8(NativeBindings.Animator.getClipName(_uuid)) ?? "";
+
+    // Whether a clip that does not loop has reached the end it plays toward.
+    public bool isFinished() => NativeBindings.Animator.isFinished(_uuid);
+
+    private bool playWith(delegate* unmanaged<IntPtr, IntPtr, float, float, bool> native, string clip,
+        float blendSeconds, float? startPhase)
+    {
+        var clipPtr = Marshal.StringToCoTaskMemUTF8(clip);
+        try
+        {
+            return native(_uuid, clipPtr, blendSeconds, startPhase ?? float.NaN);
+        }
+        finally
+        {
+            Marshal.FreeCoTaskMem(clipPtr);
+        }
+    }
+}
