@@ -116,3 +116,18 @@ TEST(RenderComponents, AnObjectWithNoComponentsYieldsAllNull)
   const auto populated = gatherRenderComponents(*makeObject({std::make_shared<Transform>()}));
   EXPECT_NE(populated.transform, nullptr);
 }
+
+TEST(RenderComponents, AnAnimatorIsGatheredAndAPreviewTakesItsPlace)
+{
+  const auto object = makeObject({std::make_shared<Animator>()});
+
+  const auto authored = gatherRenderComponents(*object);
+  ASSERT_NE(authored.animator, nullptr);
+  EXPECT_EQ(authored.animator, object->getComponent<Animator>(ComponentType::animator).get());
+
+  const auto previewed = std::make_shared<Animator>();
+  ScenePreviewOverlay overlay;
+  overlay.replace({ { object->getUUID(), previewed } });
+
+  EXPECT_EQ(gatherRenderComponents(*object, &overlay).animator, previewed.get());
+}
