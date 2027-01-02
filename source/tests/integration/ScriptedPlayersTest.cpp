@@ -195,6 +195,17 @@ namespace {
     return { std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>() };
   }
 
+  [[nodiscard]] int occurrences(const std::string& text, const std::string& part)
+  {
+    int count = 0;
+    for (auto at = text.find(part); at != std::string::npos; at = text.find(part, at + part.size()))
+    {
+      ++count;
+    }
+
+    return count;
+  }
+
   [[nodiscard]] json transform(const std::vector<float>& position, const std::vector<float>& scale)
   {
     return { { "type", "Transform" }, { "position", position }, { "rotation", { 0, 0, 0 } }, { "scale", scale } };
@@ -404,6 +415,7 @@ public class Hero : ScriptBase
 {
     private Animator m_animator;
     private bool m_released;
+    private int m_sinceWalk = -1;
 
     public override void start()
     {
@@ -414,6 +426,12 @@ public class Hero : ScriptBase
 
     public override void fixedUpdate(float dt)
     {
+        // Steps in which a finished clip could be reported again.
+        if (m_sinceWalk >= 0 && ++m_sinceWalk == 30)
+        {
+            Log.info("hero: settled");
+        }
+
         if (!m_released && InputUtils.keyIsPressed(Key.W))
         {
             m_released = true;
@@ -427,6 +445,10 @@ public class Hero : ScriptBase
         if (clipName == "attack")
         {
             m_animator.play("walk");
+        }
+        else if (m_sinceWalk < 0)
+        {
+            m_sinceWalk = 0;
         }
     }
 }
@@ -699,13 +721,12 @@ TEST_F(ScriptedPlayers, AViewFollowsTheClipsAScriptAndItsFinishedHandlerPlay)
                                             + "log saw both clips\nwait 60\n"));
 
   ASSERT_TRUE(awaitLog(*m_observer, "observer.log", "saw both clips"));
-  // The second clip's end, so that a repeat of the first one's would have been logged by now.
-  ASSERT_TRUE(awaitLog(*m_server, "server.log", "hero: finished walk"));
+  // Some steps after the second clip ended, which stays on the Animator and so could be reported again.
+  ASSERT_TRUE(awaitLog(*m_server, "server.log", "hero: settled"));
 
   const std::string log = contentsOf(m_directory / "server.log");
-  const auto finished = log.find("hero: finished attack");
-  ASSERT_NE(finished, std::string::npos);
-  EXPECT_EQ(log.find("hero: finished attack", finished + 1), std::string::npos);
+  EXPECT_EQ(occurrences(log, "hero: finished attack"), 1);
+  EXPECT_EQ(occurrences(log, "hero: finished walk"), 1);
 }
 
 TEST_F(ScriptedPlayers, FailsWhenTheObjectPlaysAnotherClip)
