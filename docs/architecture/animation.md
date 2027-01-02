@@ -8,7 +8,8 @@ rigged test models, and update it in the same change when that behavior moves.
 Skeletal animation is so far data and math in `source/libs/data/animation/`, headless, the
 [asset records](#asset-records) that hold skeletons and clips, and the [`Animator`](#animator) component.
 [Importing a model](#importing-a-model) makes those records. **Nothing in the engine plays a clip yet**, and a model
-is still drawn as one mesh with its node transforms baked into the vertices.
+is still drawn as one mesh with its node transforms baked into the vertices. The headless pieces for
+[playing a state in a view](#playing-a-state-in-a-view) exist, and nothing draws through them yet.
 
 | Piece | Home | What it is |
 |-------|------|------------|
@@ -23,6 +24,7 @@ is still drawn as one mesh with its node transforms baked into the vertices.
 | `AnimationSystem` | `../../sim/AnimationSystem.{h,cpp}` | the server's [running](#server) of the Animators |
 | `convertRig`, `rigBoneNames` | `../../render/RigImport.{h,cpp}` | a model file's rig as a skeleton and clips |
 | `AnimationTimeline` | `../../render/AnimationTimeline.h` | which state of an object shows at a tick |
+| `RigPlayback`, `ClipBindings`, `matchRigSkeleton` | `../../render/AnimationPose.{h,cpp}` | the pose a rigged model is drawn in |
 
 ## Playback state
 
@@ -67,9 +69,17 @@ method below rewrites the state from the server's current tick and sets `startTi
 
 A view draws transforms a little in the past (`TransformInterpolator::shownTick`), and clips follow the same tick.
 
-- **A state waits for its `startTick`** (`AnimationTimeline`). The first one a view sees shows at once.
-  `Animator::takeArrivedStates` keeps those that arrived between two frames, so that none is missed.
-- There is no tick to follow while the scene is paused or stopped, or before the first delta.
+- **A state waits for its `startTick`** (`AnimationTimeline`). The first one a view sees shows at once, and from
+  several that arrived before it, only the newest counts. `Animator::takeArrivedStates` keeps those between two
+  frames, so that none is missed.
+- **Paused, or before the first delta, the pose holds.** **Stopped, every rig is at rest.** A nil clip, or one the
+  registry lacks, is the rest pose too. A view that joins while the scene is paused has no tick yet and shows the
+  state at its start until the scene runs again, so until then it can differ from a view that was there before.
+- **A pose is built in four steps, in order:** sample the clip, fade and glide, solve, resolve to model space. The two
+  middle ones pass the pose through so far.
+- **A model's bones are matched to the skeleton by name** (`rigBoneNames`), since models that share one may order them
+  differently. A bone the skeleton lacks keeps its own rest on its parent.
+- A pose that is not finite is not taken, since the renderer throws for one.
 
 ## Server
 
