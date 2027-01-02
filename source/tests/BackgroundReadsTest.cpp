@@ -241,6 +241,22 @@ TEST_F(BackgroundReadsTest, ATakeMayAskForTheSameUuidAgain)
   EXPECT_EQ(m_reads.total(), 1u);
 }
 
+TEST_F(BackgroundReadsTest, AfterATakeThatThrewAnEmptyQueueStartsANewLoad)
+{
+  ask(m_first, "a", 1);
+  m_jobs[0]();
+
+  EXPECT_THROW(m_reads.takeFinished([] { return false; },
+                                    [](const uuids::uuid&, const std::string&, const auto&) {
+                                      throw std::runtime_error("no room");
+                                    }),
+               std::runtime_error);
+
+  ask(m_second, "b", 2);
+  EXPECT_EQ(m_reads.ready(), 0u);
+  EXPECT_EQ(m_reads.total(), 1u);
+}
+
 TEST_F(BackgroundReadsTest, AUuidAlreadyPendingIsReadOnce)
 {
   ask(m_first, "a", 1);

@@ -98,7 +98,7 @@ public:
     m_total = 0;
   }
 
-  // The reads taken, and all those asked for, since a request last found nothing pending.
+  // The reads taken, and all those asked for, since a request from outside takeFinished last found nothing pending.
   [[nodiscard]] std::size_t ready() const
   {
     return m_total - m_pending.size();
