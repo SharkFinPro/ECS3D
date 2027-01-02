@@ -203,6 +203,20 @@ TEST_F(AnimationSystemTest, WhatIsSetAtThePausesTickKeepsItsPhaseAcrossTheResume
   EXPECT_EQ(spawned->getState().startPhase, 0.25f);
 }
 
+TEST_F(AnimationSystemTest, AnObjectSpawnedAtThePausesTickStartsWhereTheResumeIs)
+{
+  step(10);
+  m_system.pause(30);
+
+  // As BindingContext::takeSpawned does with the tick scripts have while paused.
+  const auto spawned = addAnimator(true);
+  startAnimators({ m_object }, *m_system.pausedAt());
+  static_cast<void>(m_system.resume(*m_scene.objectManager, 130));
+
+  EXPECT_EQ(spawned->getState().startTick, 130u);
+  EXPECT_EQ(spawned->getState().startPhase, 0.0f);
+}
+
 TEST_F(AnimationSystemTest, AFinishedEventGoesStaleOnceItsAnimatorPlaysStopsOrGoes)
 {
   const auto played = addAnimator();
