@@ -9,16 +9,14 @@ namespace {
   constexpr uint8_t layerCount = 1;
 
   // tickSeconds as a float can fall a little short, and a clip must finish on the same tick in both directions.
-  constexpr double endTolerance = 1e-6;
-
   double snapToEnd(const double raw)
   {
-    if (raw <= endTolerance)
+    if (raw <= phaseEndTolerance)
     {
       return 0.0;
     }
 
-    return raw >= 1.0 - endTolerance ? 1.0 : raw;
+    return raw >= 1.0 - phaseEndTolerance ? 1.0 : raw;
   }
 
   float wrapPhase(const double raw)
@@ -70,20 +68,23 @@ bool finishedAt(const AnimationState& state, const double tick, const float tick
   return phaseAt(state, tick, tickSeconds, duration) == (state.speed > 0.0f ? 1.0f : 0.0f);
 }
 
-float glidePhase(const float from, const float to, const float weight, const bool loop)
+float phaseStep(const float from, const float to, const bool loop)
 {
-  // Written so that a NaN weight is 0.
-  const double clamped = weight > 0.0f ? std::min(weight, 1.0f) : 0.0f;
+  double delta = static_cast<double>(to) - from;
 
-  if (!loop)
+  if (loop)
   {
-    return static_cast<float>(std::lerp(static_cast<double>(from), static_cast<double>(to), clamped));
+    delta -= std::ceil(delta - 0.5);
   }
 
-  double delta = static_cast<double>(to) - from;
-  delta -= std::ceil(delta - 0.5);
+  return static_cast<float>(delta);
+}
 
-  return wrapPhase(from + delta * clamped);
+float movePhase(const float phase, const float by, const bool loop)
+{
+  const double moved = static_cast<double>(phase) + by;
+
+  return loop ? wrapPhase(moved) : static_cast<float>(std::clamp(moved, 0.0, 1.0));
 }
 
 void packAnimationState(net::Message& message, const AnimationState& state)

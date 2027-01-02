@@ -6,6 +6,8 @@ add_library(ECS3DRenderCore
   AnimationPose.cpp
   AnimationPose.h
   AnimationTimeline.h
+  AnimationTransition.cpp
+  AnimationTransition.h
   AtlasPageWriter.cpp
   AtlasPageWriter.h
   AssetLoadStatus.h

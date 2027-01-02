@@ -78,6 +78,7 @@ connecting, and an error names its line.
 | `expect sound` | A script's one-shot sound arrived; each `expect sound` takes one. |
 | `expect asset <uuid>` | The player holds an asset record with this uuid. |
 | `expect skeleton <model> <skeleton>` | The model's record names this skeleton (uuids; the nil uuid for none). |
+| `expect animation "<object>" <clip>` | The object's replicated Animator plays the clip with this uuid. |
 | `log <text>` | Prints the text. |
 | `play`, `pause` | As an editor, starts or pauses the scene. |
 | `shift "<name>" <x> <y> <z>` | As an editor, moves the object by this much with a component edit. |

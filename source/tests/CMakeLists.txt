@@ -104,6 +104,7 @@ add_executable(${PROJECT_NAME}
   CameraSelectionTest.cpp
   FixedJointTest.cpp
   ParticleEffectTest.cpp
+  AnimationTransitionTest.cpp
   AnimationPlaybackTest.cpp
   AnimationPoseTest.cpp
   AnimationTimelineTest.cpp
@@ -121,6 +122,7 @@ add_executable(${PROJECT_NAME}
   RagdollCodecTest.cpp
   RagdollStarterTest.cpp
   RagdollTest.cpp
+  RagdollAssetTest.cpp
   BoneTransformTest.cpp
   PoseMathTest.cpp
   HingeJointFixtures.h

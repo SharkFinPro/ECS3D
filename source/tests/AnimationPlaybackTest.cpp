@@ -142,34 +142,55 @@ TEST(AnimationPlayback, NeverFinishesWhenLoopingStillOrWithoutAClip)
   EXPECT_FALSE(finishedAt(still, 200.0, 0.25f, 1.0f));
 }
 
-TEST(AnimationPlayback, GlidesTheShortWayWhenLooping)
+TEST(AnimationPlayback, StepsTheShortWayWhenLooping)
 {
-  struct Glide {
+  struct Step {
     const char* what;
     float from;
     float to;
-    float weight;
     bool loop;
     float expected;
   };
 
-  const std::vector<Glide> cases = {
-    {"forward across the wrap", 0.9f, 0.1f, 0.75f, true, 0.05f},
-    {"backward across the wrap", 0.1f, 0.9f, 0.75f, true, 0.95f},
-    {"tie going up", 0.25f, 0.75f, 0.25f, true, 0.375f},
-    {"tie going down", 0.75f, 0.25f, 0.25f, true, 0.875f},
-    {"weight 0", 0.2f, 0.6f, 0.0f, true, 0.2f},
-    {"weight 1", 0.2f, 0.6f, 1.0f, true, 0.6f},
-    {"weight below 0", 0.2f, 0.6f, -1.0f, true, 0.2f},
-    {"weight above 1", 0.2f, 0.6f, 2.0f, true, 0.6f},
-    {"weight not a number", 0.2f, 0.6f, notANumber, true, 0.2f},
-    {"not looping", 0.9f, 0.1f, 0.75f, false, 0.3f},
-    {"not looping, weight above 1", 0.9f, 0.1f, 2.0f, false, 0.1f}
+  const std::vector<Step> cases = {
+    {"forward across the wrap", 0.9f, 0.1f, true, 0.2f},
+    {"backward across the wrap", 0.1f, 0.9f, true, -0.2f},
+    {"tie going up", 0.25f, 0.75f, true, 0.5f},
+    {"tie going down", 0.75f, 0.25f, true, 0.5f},
+    {"inside the clip", 0.2f, 0.6f, true, 0.4f},
+    {"not looping", 0.9f, 0.1f, false, -0.8f}
   };
 
   for (const auto& c : cases)
   {
-    EXPECT_NEAR(glidePhase(c.from, c.to, c.weight, c.loop), c.expected, 1e-6f) << c.what;
+    EXPECT_NEAR(phaseStep(c.from, c.to, c.loop), c.expected, 1e-6f) << c.what;
+  }
+}
+
+TEST(AnimationPlayback, AMovedPhaseWrapsOrStaysInTheClip)
+{
+  struct Move {
+    const char* what;
+    float phase;
+    float by;
+    bool loop;
+    float expected;
+  };
+
+  const std::vector<Move> cases = {
+    {"forward across the wrap", 0.9f, 0.15f, true, 0.05f},
+    {"backward across the wrap", 0.1f, -0.15f, true, 0.95f},
+    {"inside the clip", 0.25f, 0.125f, true, 0.375f},
+    {"by nothing", 0.2f, 0.0f, true, 0.2f},
+    {"a looping 1", 1.0f, 0.0f, true, 0.0f},
+    {"not looping", 0.9f, -0.6f, false, 0.3f},
+    {"held at the end", 0.9f, 0.5f, false, 1.0f},
+    {"held at the start", 0.1f, -0.5f, false, 0.0f}
+  };
+
+  for (const auto& c : cases)
+  {
+    EXPECT_NEAR(movePhase(c.phase, c.by, c.loop), c.expected, 1e-6f) << c.what;
   }
 }
 

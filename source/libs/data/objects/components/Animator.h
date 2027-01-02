@@ -51,6 +51,7 @@ public:
   void stop(float blendSeconds, std::uint64_t tick);
   void setSpeed(float speed, std::uint64_t tick, float tickSeconds, float duration);
   void setPhase(float phase, float seconds, std::uint64_t tick);
+  void setLoop(bool loop, std::uint64_t tick, float tickSeconds, float duration);
 
   // The last speed a script asked for and was too small a change to apply, so that its small steps add up. An
   // applied change, a start or an unpack drops it. Server bookkeeping, neither saved nor sent.

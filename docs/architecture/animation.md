@@ -6,7 +6,7 @@ rigged test models, and update it in the same change when that behavior moves.
 ## What exists
 
 Skeletal animation is so far data and math in `source/libs/data/animation/`, headless, the
-[asset records](#asset-records) that hold skeletons and clips, the [`Animator`](#animator) component and
+[asset records](#asset-records) that hold skeletons, clips and ragdolls, the [`Animator`](#animator) component and
 [ragdoll definitions](#ragdolls).
 [Importing a model](#importing-a-model) makes those records. A view [draws](#drawing) a model that has a skeleton as a
 rig, posed by what its `Animator` says ([playing a state in a view](#playing-a-state-in-a-view)); any other model is
@@ -15,7 +15,7 @@ one mesh with its node transforms baked into the vertices. The [server](#server)
 | Piece | Home | What it is |
 |-------|------|------------|
 | `Animator` | `../objects/components/Animator.{h,cpp}` | the component that says what an object plays |
-| `AnimationState`, `phaseAt`, `finishedAt`, `glidePhase` | `AnimationPlayback.{h,cpp}` | what an object plays, where in the clip that is, and its wire form |
+| `AnimationState`, `phaseAt`, `finishedAt`, `phaseStep`, `movePhase` | `AnimationPlayback.{h,cpp}` | what an object plays, where in the clip that is, and its wire form |
 | `BoneTransform`, `Pose` | `BoneTransform.h` | a rotation, translation and uniform scale; a pose is one local transform per bone |
 | `Bone`, `Skeleton` | `Skeleton.{h,cpp}` | the named bones, their parents and their rest transforms |
 | `skeletonToJSON`, `clipFromJSON` and their kin | `AnimationCodec.{h,cpp}` | the JSON bodies of a skeleton and a clip |
@@ -28,6 +28,7 @@ one mesh with its node transforms baked into the vertices. The [server](#server)
 | `AnimationSystem` | `../../sim/AnimationSystem.{h,cpp}` | the server's [running](#server) of the Animators |
 | `convertRig`, `rigBoneNames` | `../../render/RigImport.{h,cpp}` | a model file's rig as a skeleton and clips |
 | `AnimationTimeline` | `../../render/AnimationTimeline.h` | which state of an object shows at a tick |
+| `AnimationTransition` | `../../render/AnimationTransition.{h,cpp}` | the cross-fade and glide from one state to the next |
 | `RigPlayback`, `ClipBindings`, `matchRigSkeleton` | `../../render/AnimationPose.{h,cpp}` | the pose a rigged model is drawn in |
 
 ## Playback state
@@ -38,7 +39,7 @@ follows from the state and a tick, so every side computes the same one.
 
 - `sequence` is raised when a clip is played or stopped, so that playing the same clip again is seen.
 - `blendSeconds` is the cross-fade time when `sequence` is new, and otherwise the time to glide to the new phase.
-  `glidePhase` goes the shorter way round a looping clip, forward on a tie.
+  A glide goes the shorter way round a looping clip, forward on a tie (`phaseStep`).
 - A tick before the start tick reads as the start tick. A looping phase is always below 1. **A clip that does not loop
   holds the end it plays toward**: its last pose, or its first with a negative speed (1e-6 short of it counts).
   `finishedAt` asks `phaseAt`, so that the two cannot disagree.
@@ -58,10 +59,13 @@ method below rewrites the state from the server's current tick and sets `startTi
 | `stop` | raised | 0 | as given | a nil `clip` |
 | `setSpeed` | kept | the phase at this tick before the change | 0 | `speed` |
 | `setPhase` | kept | as given | the glide time | |
+| `setLoop` | kept | the phase at this tick before the change (see below) | 0 | the state's `loop` |
 
 - `play` and `stop` keep the state's speed and loop. `sequence` wraps.
-- **In the tick `play` or `stop` raised `sequence`, `setSpeed` and `setPhase` keep `blendSeconds`.** Only a
-  component's last state of a tick is sent, so writing it would lose the fade time.
+- When `setLoop` turns looping off on a lap boundary, a new lap begins in the direction of play: at 0 forward and at 1
+  backward.
+- **In the tick `play` or `stop` raised `sequence`, `setSpeed`, `setPhase` and `setLoop` keep `blendSeconds`.** Only
+  a component's last state of a tick is sent, so writing it would lose the fade time.
 - **An editor's edit changes only the authored fields on the server**, since the editor's copy of the state can be
   old and an undo carries none. The server broadcasts its own component (`applyEditorComponentEdit`).
 - Bad input never makes a state the wire refuses. Speeds and phases are clamped, and a negative or non-finite time
@@ -82,8 +86,18 @@ A view draws transforms a little in the past (`TransformInterpolator::shownTick`
   ([editor.md](editor.md)) gives one object's rig such a frame (`frameFor`). A view that joins while the scene is
   paused has no tick yet and shows the state at its start until the scene runs again, so until then it can differ from
   a view that was there before.
-- **A pose is built in four steps, in order:** sample the clip, fade and glide, solve, resolve to model space. The two
-  middle ones pass the pose through so far.
+- **A pose is built in four steps, in order:** sample the clip, fade and glide, solve, resolve to model space.
+  Solving passes the pose through so far; a glide is part of the phase that is sampled.
+- **A new clip cross-fades** over `blendSeconds` (`AnimationTransition`), eased, from the clip before, which plays on.
+  A new clip during a fade starts instead from the pose at its start tick, which is kept and stands still. A kept pose
+  of another skeleton than the one drawn is not used. A nil clip is the rest pose, so `stop` fades to rest.
+- **A new phase in the same clip glides** over `blendSeconds`: the difference from the phase shown shrinks linearly
+  while the state's own phase goes on. With 0 seconds the phase is taken at once, except that the phase the state was
+  already at is a change of speed, which leaves a running glide as it was.
+- **Fades and glides are counted from the new state's `startTick`**, so they do not depend on the frame rate. A state
+  that a resume moved moves what is under way along. `AnimationTimeline` takes a state for one only if it differs from
+  the one before in a later start alone, the view has drawn a pause since the last one, and the ticks jumped: a script
+  can send the same state on every tick.
 - **A model's bones are matched to the skeleton by name** (`rigBoneNames`), since models that share one may order them
   differently. A bone the skeleton lacks keeps its own rest on its parent.
 - A pose that is not finite is not taken, since the renderer throws for one.
@@ -104,6 +118,8 @@ reads only the state and the clip's duration and name, and evaluates no pose.
 - **Finishing:** a clip that does not loop raises one event per `sequence`, which calls `onAnimationFinished` on
   the object's scripts. An event is dropped when, before its turn, the object goes or its Animator plays or stops
   (`AnimationSystem::stillFinished`). A clip that is not registered never finishes and does not count as playing.
+  There is one event per play: a finished clip resumed with `setLoop(true)` and then `setLoop(false)` raises no second
+  one.
 - **Clock:** views read the server's tick from state deltas. A running scene's delta is sent even when empty
   while a clip plays or a fade or glide runs, when a state is new, and for half a second after.
 
@@ -190,9 +206,15 @@ joint kinds only a hinge has a solver (`HingeJoint`'s).
 - **A joint's angle 0 is the skeleton's rest pose**, whereas a `HingeJoint`'s is the pose it is first solved in.
 - `ragdollProblem` checks every shape size whatever the kind, so that switching the kind never makes a definition
   unusable.
-- `starterRagdoll` reads only the rest pose, so no mesh and no bone name changes its result. Bones short beside the whole
-  skeleton (fingers) and the bones above a tree's first branch (a root on the floor) get no body. A bone gets a capsule to
-  its one child with a body, a box around several, or a sphere. Every joint is a ball with the same limits.
+- `starterRagdoll` reads only the rest pose, so no mesh and no bone name changes its result. No body goes on:
+  - a helper: a subtree whose every bone sits on its parent or on an earlier bone outside it (the targets of inverse
+    kinematics), or a leaf on the line between its parent and a sibling (a twist bone)
+  - a bone short beside the whole skeleton (fingers)
+  - the bones above a tree's first branch (a root on the floor), unless what hangs below reaches less than half as far
+    as they are long (the links of a robot arm before its jaws)
+- A bone gets a capsule to the next body below it, a box around several, or a sphere. Every joint is a ball with the
+  same limits, and half of the mass is shared evenly, half by volume. A tail of many links that are each short beside a
+  larger character gets no body.
 
 ## Reading a model's rig
 
@@ -211,30 +233,34 @@ build the input by hand.
 
 ## Asset records
 
-A skeleton and a clip are body-carrying assets (`AssetType::Skeleton`, `AssetType::AnimationClip`), with their code in
-`source/libs/data/assets/AnimationAssets.{h,cpp}`.
+A skeleton, a clip and a ragdoll are body-carrying assets (`AssetType::Skeleton`, `AssetType::AnimationClip`,
+`AssetType::Ragdoll`), with their code in `source/libs/data/assets/AnimationAssets.{h,cpp}`.
 
-- **Ids are derived:** a name-based (version 5) uuid with the model's uuid as namespace and the name `skeleton` or
-  `clip:<clip name>`, so the same model and clip name always give the same record.
-- **The registry key** (`AssetRecord::path`, `name` in a project) is `<model uuid>/skeleton` or
-  `<skeleton uuid>/<clip name>`. A clip name may hold `/`.
+- **Ids are derived:** a name-based (version 5) uuid with the model's uuid as namespace and the name `skeleton`,
+  `clip:<clip name>` or `ragdoll`, so the same model and clip name always give the same record.
+- **The registry key** (`AssetRecord::path`, `name` in a project) is `<model uuid>/skeleton`,
+  `<skeleton uuid>/<clip name>` or `<model uuid>/ragdoll`. A clip name may hold `/`.
+- **A skeleton has one ragdoll** (`ragdollForSkeleton`), so every object and model that uses the skeleton shares it.
+  Its model is the one in the skeleton's body, and it is not keyed under the skeleton, where a clip named `ragdoll`
+  would take the key. Importing a model or clips leaves it alone. No import or editor action makes one yet.
 - **Bodies** are the codec's JSON ([File format](#file-format)) plus `"model"` for a skeleton and `"skeleton"` for a
-  clip.
+  clip or a ragdoll.
 - **A model may name its skeleton** (`AssetRecord::skeleton`, the optional `"skeleton"` of a model), so that several
   models share one. Nil, the default, means the skeleton derived from the model. `skeletonForModel` reads a named one
   first and gives nothing when no skeleton record has it, without falling back. Only code sets it so far, through the
   `setModelSkeleton` message ([replication.md](replication.md#asset-mutations)).
 - **A record is refused** (`animationRecordProblem`) when its body or codec fails, the owner uuid is missing or nil, a
-  clip has no name or its skeleton is not registered, or its uuid or key is not the derived one. So is a clip
+  clip has no name, the skeleton of a clip or ragdoll is not registered, or its uuid or key is not the derived one. A
+  ragdoll body whose bone the skeleton lacks is not refused, and the project checker warns of it. So is a clip
   name too long for an `addAsset` (the key is at most `maxAssetNameLength` bytes). The registry, the add
   from an editor and the project checker all ask it. A skeleton whose model has no record is fine.
-- So a clip must be registered after its skeleton: a project load and a snapshot take skeletons first.
-- **The registry keeps what it parsed** (`AssetRegistry::skeleton` and `animationClip`), so reading one parses nothing.
-- **Deleting takes the rig along** (`assetsRemovedWith`): a skeleton takes its clips, and a model takes its named and
-  its derived skeleton, each with its clips, unless another model uses it. The editor sends one `removeAsset` per asset,
+- So a clip or ragdoll must be registered after its skeleton: a project load and a snapshot take skeletons first.
+- **The registry keeps what it parsed** (`AssetRegistry::skeleton`, `animationClip` and `ragdoll`), so reading one parses nothing.
+- **Deleting takes the rig along** (`assetsRemovedWith`): a skeleton takes its clips and ragdoll, and a model takes
+  its named and its derived skeleton, each with those, unless another model uses it. The editor sends one `removeAsset` per asset,
   the picked one last, as one undo step ([undo-redo.md](undo-redo.md#grouped-entries)). The registry and the server
-  remove only the asset a message names. Clips left without their skeleton are refused, and so dropped, on the next
-  load and by a view that takes a snapshot meanwhile.
+  remove only the asset a message names. Clips and ragdolls left without their skeleton are refused, and so dropped,
+  on the next load and by a view that takes a snapshot meanwhile.
 - A script's `string` field marked `[AnimationClipReference]` is drawn as a clip slot.
 
 `edits/RigEdits.{h,cpp}` plans what a model file's skeleton and clips change, and applies the plan as one undo step.
@@ -248,7 +274,7 @@ A skeleton and a clip are body-carrying assets (`AssetType::Skeleton`, `AssetTyp
 - A changed skeleton that other models name gives a warning. A record body over `maxRigBodyBytes` is not planned,
   since an edit server drops a connection that sends a message over 64 MiB.
 - Limits: that cap is per record, and all bodies together still have to fit one snapshot message (64 MiB). Undoing an
-  import removes the skeleton even when another editor has since attached clips or models to it.
+  import removes the skeleton even when another editor has since attached clips, a ragdoll or models to it.
 
 ## Importing a model
 

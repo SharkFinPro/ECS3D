@@ -210,7 +210,8 @@ void AssetInspector::display(const AssetRecord& record, const std::optional<uuid
     case AssetType::Prefab:  displayPrefabBody(record);   break;
     case AssetType::ParticleEffect: m_particleEffectInspector->display(record); break;
     case AssetType::PhysicsMaterial: displayPhysicsMaterialBody(record); break;
-    case AssetType::Terrain: break;
+    case AssetType::Terrain:
+    case AssetType::Ragdoll: break;
     case AssetType::Skeleton:
     case AssetType::AnimationClip: m_animationInspector->display(record, m_shown); break;
     case AssetType::Audio: displayAudioBody(); break;
