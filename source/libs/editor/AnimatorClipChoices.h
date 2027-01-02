@@ -1,6 +1,7 @@
 #ifndef ANIMATORCLIPCHOICES_H
 #define ANIMATORCLIPCHOICES_H
 
+#include "ObjectTreeOrder.h"
 #include <assets/AnimationAssets.h>
 #include <assets/AssetRegistry.h>
 #include <objects/Object.h>
@@ -92,7 +93,7 @@ namespace animatorClipChoices {
     return target;
   }
 
-  // Sorted by the name shown, which is what assetDisplay::name gives a clip.
+  // Sorted by the name shown, which is what assetDisplay::name gives a clip, ignoring case.
   [[nodiscard]] inline std::vector<Choice> clipChoices(const AssetRegistry& registry, const uuids::uuid& skeleton)
   {
     std::vector<Choice> choices;
@@ -103,7 +104,7 @@ namespace animatorClipChoices {
                                                             : record->displayName });
     }
 
-    std::ranges::stable_sort(choices, {}, &Choice::name);
+    std::ranges::stable_sort(choices, objectTreeOrder::ciNameLess, &Choice::name);
 
     return choices;
   }

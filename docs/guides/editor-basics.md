@@ -259,8 +259,8 @@ shows its shape; a .glb or .gltf model over 64 MiB
   removes them all. The model appears once the file has been read. Importing it again updates them. Give the
   object an Animator with a clip to play it while the scene runs.
 - An Animator takes a clip into its Clip slot, dropped from the Assets panel or picked with Choose..., and sets Play On
-  Start, Loop and Speed (a negative speed plays backward). Only clips of the object's model's skeleton can be assigned.
-  With several objects selected, their models must share that skeleton.
+  Start, Loop and Speed (a negative speed plays backward). The section takes only clips of the object's model's
+  skeleton. With several objects selected, their models must share that skeleton.
 - If its bones match a skeleton the project already has, the editor asks whether to share it. Models that share a
   skeleton share its clips. Importing such a model again adds only the clips the skeleton lacks; it changes and
   removes none.

@@ -17,12 +17,15 @@ namespace {
 
   constexpr const char* clipPopup = "animatorClips";
 
-  const char* skeletonWarning(const Outcome outcome)
+  const char* skeletonWarning(const Outcome outcome, const bool severalObjects)
   {
     switch (outcome)
     {
-      case Outcome::noModel: return "This object has no model to animate.";
-      case Outcome::noSkeleton: return "This object's model has no skeleton, so it cannot play a clip.";
+      case Outcome::noModel:
+        return severalObjects ? "A selected object has no model to animate." : "This object has no model to animate.";
+      case Outcome::noSkeleton:
+        return severalObjects ? "A selected object's model has no skeleton, so it cannot play a clip."
+                              : "This object's model has no skeleton, so it cannot play a clip.";
       case Outcome::differentSkeletons:
         return "The selected objects' models have different skeletons, so no one clip fits them all.";
       default: return nullptr;
@@ -103,6 +106,10 @@ namespace {
       {
         edited |= drawClipList(animator, *registry, mixed, target.skeleton);
       }
+      else
+      {
+        ImGui::CloseCurrentPopup();
+      }
 
       ImGui::EndPopup();
     }
@@ -148,7 +155,7 @@ namespace {
     bool edited = drawClipSlot(animator, cache, registry, mixed, target);
     edited |= drawClipButtons(animator, registry, mixed, target);
 
-    if (const char* warning = skeletonWarning(target.outcome))
+    if (const char* warning = skeletonWarning(target.outcome, !mixed.selected().empty()))
     {
       gc::textWrappedColored(theme::scriptAmber, warning);
     }

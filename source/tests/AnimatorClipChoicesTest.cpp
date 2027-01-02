@@ -110,9 +110,9 @@ TEST(AnimatorClipChoices, OffersOnlyTheSkeletonsClipsSortedByTheShownName)
   EXPECT_EQ(namesOf(animatorClipChoices::clipChoices(rigs.registry, skeletonOf(horse).uuid)),
             (std::vector<std::string>{ "gallop" }));
 
-  rigs.registry.renameAsset(clipOf(knight, "attack").uuid, "zap");
+  rigs.registry.renameAsset(clipOf(knight, "attack").uuid, "Zap");
   const auto renamed = animatorClipChoices::clipChoices(rigs.registry, knightSkeleton);
-  EXPECT_EQ(namesOf(renamed), (std::vector<std::string>{ "walk", "zap" }));
+  EXPECT_EQ(namesOf(renamed), (std::vector<std::string>{ "walk", "Zap" }));
   ASSERT_EQ(renamed.size(), 2u);
   EXPECT_EQ(renamed.back().clip, clipOf(knight, "attack").uuid);
 }
