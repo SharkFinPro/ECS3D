@@ -160,21 +160,24 @@ namespace {
   // A script field holds text, so unless marked as naming an object only text that reads as a uuid is a reference.
   void checkScriptField(Project& project, const Ids& objects, const json& field, const std::string& path)
   {
-    const json& value = member(field, "value");
-    if (isScriptObjectReference(field))
-    {
-      if (namesNoObject(objects, value))
-      {
-        project.problems.push_back({ path, "no object here has this uuid", true });
-      }
-      return;
-    }
+    forEachScriptValue(field, member(field, "value"), "",
+      [&](const json& descriptor, const json& value, const std::string& suffix) {
+        if (isScriptObjectReference(descriptor))
+        {
+          if (namesNoObject(objects, value))
+          {
+            project.problems.push_back({ path + suffix, "no object here has this uuid", true });
+          }
+          return;
+        }
 
-    const auto uuid = referenceOf(value);
-    if (uuid && !project.assets.contains(*uuid) && !objects.contains(*uuid) && !project.sceneObjects.contains(*uuid))
-    {
-      project.problems.push_back({ path, "no asset or object has this uuid", true });
-    }
+        const auto uuid = referenceOf(value);
+        if (uuid && !project.assets.contains(*uuid) && !objects.contains(*uuid)
+            && !project.sceneObjects.contains(*uuid))
+        {
+          project.problems.push_back({ path + suffix, "no asset or object has this uuid", true });
+        }
+      });
   }
 
   void checkScripts(Project& project, const Ids& objects, const json& scripts, const std::string& path)

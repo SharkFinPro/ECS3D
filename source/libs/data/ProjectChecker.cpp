@@ -1,4 +1,5 @@
 #include "ProjectChecker.h"
+#include "ScriptObjectReferences.h"
 #include "ComponentRegistry.h"
 #include "ProjectAssetChecker.h"
 #include "ProjectReferenceChecker.h"
@@ -470,34 +471,101 @@ void ProjectChecker::checkScript(const json& script, const std::string& path, st
 
 void ProjectChecker::checkScriptField(const json& field, const std::string& path)
 {
-  if (!checkMembers(field, { "name", "type", "value" },
-                    { "displayName", "asset", "object", "color", "options", "min", "max", "tooltip", "header", "hidden" },
-                    path)
+  if (!checkScriptDescriptor(field, { "name", "type", "value" }, path, "struct")
       || !field.contains("type") || !field.contains("value"))
   {
     return;
   }
 
   checkMember(field, "name", "", path);
+  checkScriptValue(field, field.at("value"), childPath(path, "value"));
+}
 
-  const json sample = sampleFieldValue(field.at("type"));
-  if (sample.is_null())
+// `deepest` is the most nested kind the place allows: "struct" or "single".
+bool ProjectChecker::checkScriptDescriptor(const json& descriptor, const std::vector<std::string>& required,
+                                           const std::string& path, const std::string_view deepest)
+{
+  if (!checkMembers(descriptor, required, { "displayName", "asset", "object", "color", "options", "min", "max",
+                                            "tooltip", "header", "hidden", "fields" }, path)
+      || !descriptor.contains("type"))
   {
-    error(childPath(path, "type"), "expected float, int, bool, string, vector2, vector3 or enum");
+    return false;
+  }
+
+  const json& type = descriptor.at("type");
+  if (type == "struct" && deepest != "single")
+  {
+    return checkScriptMembers(arrayAt(descriptor, "fields", path), childPath(path, "fields"));
+  }
+
+  if (sampleFieldValue(type).is_null())
+  {
+    error(childPath(path, "type"), "expected float, int, bool, string, vector2, vector3, enum or struct");
+    return false;
+  }
+
+  return true;
+}
+
+bool ProjectChecker::checkScriptMembers(const json& members, const std::string& path)
+{
+  bool valid = true;
+  for (std::size_t i = 0; i < members.size(); ++i)
+  {
+    const auto at = itemPath(path, i);
+    valid = checkScriptDescriptor(members[i], { "name", "type" }, at, "single") && valid;
+    if (members[i].is_object() && members[i].contains("name") && !members[i].at("name").is_string())
+    {
+      error(childPath(at, "name"), "expected a string");
+    }
+  }
+
+  return valid;
+}
+
+void ProjectChecker::checkScriptValue(const json& descriptor, const json& value, const std::string& path)
+{
+  const json& type = descriptor.at("type");
+  if (type == "struct")
+  {
+    checkScriptStruct(descriptor, value, path);
+  }
+  else if (!type.is_string() || !scriptValueIsNonFinite(type.get<std::string>(), value))
+  {
+    projectSchema::checkShape(value, sampleFieldValue(type), path, m_problems);
+    // checkShape only knows the length of a three-component vector.
+    if (type == "vector2" && value.is_array() && value.size() != 2)
+    {
+      error(path, "expected 2 numbers, got " + std::to_string(value.size()));
+    }
+
+    if (type == "int" && isBeyondInt(value))
+    {
+      error(path, describe(value) + " is beyond the range of an int");
+    }
+  }
+}
+
+void ProjectChecker::checkScriptStruct(const json& descriptor, const json& value, const std::string& path)
+{
+  const json& members = arrayAt(descriptor, "fields", path);
+  std::vector<std::string> names;
+  for (const json& member : members)
+  {
+    const auto name = member.find("name");
+    names.push_back(name != member.end() && name->is_string() ? name->get<std::string>() : std::string());
+  }
+
+  if (!checkMembers(value, {}, names, path))
+  {
     return;
   }
 
-  checkMember(field, "value", sample, path);
-
-  const json& value = field.at("value");
-  // checkShape only knows the length of a three-component vector.
-  if (field.at("type") == "vector2" && value.is_array() && value.size() != 2)
+  for (std::size_t i = 0; i < members.size(); ++i)
   {
-    error(childPath(path, "value"), "expected 2 numbers, got " + std::to_string(value.size()));
-  }
-
-  if (field.at("type") == "int" && isBeyondInt(value))
-  {
-    error(childPath(path, "value"), describe(value) + " is beyond the range of an int");
+    if (const auto found = value.find(names[i]); found != value.end())
+    {
+      checkScriptValue(members[i], *found, childPath(path, names[i]));
+    }
   }
 }
