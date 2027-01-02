@@ -140,6 +140,11 @@ public:
                               CollisionEvent event,
                               const CollisionContact* contact = nullptr);
 
+  // Tells the object's attached scripts that the named clip finished. Skips an object that is gone.
+  void dispatchAnimationFinished(ObjectManager& objectManager,
+                                 const uuids::uuid& object,
+                                 const std::string& clipName);
+
   // Whether either object has a script that a collision event would reach, so the app can skip measuring the rest.
   [[nodiscard]] bool hasScripts(const uuids::uuid& objectA, const uuids::uuid& objectB) const;
 

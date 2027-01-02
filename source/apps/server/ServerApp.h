@@ -9,6 +9,7 @@
 #include <edits/HistoryWire.h>
 #include <Lane.h>
 #include <PhysicsSystem.h>
+#include <AnimationSystem.h>
 #include <PlayerLimits.h>
 #include <SnapshotLog.h>
 #include <StateDeltaStream.h>
@@ -151,6 +152,7 @@ private:
   StateDeltaStream m_stateDeltaStream;
   // Written by the const fixed step.
   mutable ConstantMotionRunner m_constantMotion;
+  mutable AnimationSystem m_animationSystem;
   uint64_t m_simulationTick = 0;
   float m_clockCarry = 0.0f;
 
@@ -265,12 +267,22 @@ private:
 
   void updateScripts(SceneAsset& scene, float dt) const;
 
-  // Starts, pauses or resumes the ConstantMotion clock with the scene.
-  void controlMotion(const SceneControlPlan& plan, bool wasStopped);
+  // Writes this tick's constant motion and animation state, ahead of the scripts that read them.
+  void stepMotion(ObjectManager& objectManager, float dt, uint64_t tick) const;
+
+  void stepParticleLifetimes(ObjectManager& objectManager, float dt) const;
+
+  // Queues Animator states the server rewrote, to replicate with the tick's other component edits.
+  static void recordAnimators(const AnimationSystem::Changed& changed);
+
+  // Starts, pauses or resumes the ConstantMotion and animation clocks with the scene.
+  void controlMotion(const SceneControlPlan& plan, bool wasStopped, const ObjectManager& objectManager);
 
   // Feed this tick's collision enter/stay/exit pairs (from CollisionSystem) into the scripts. Bridges
   // sim and scripting at the app level so neither library depends on the other.
   void dispatchCollisionEvents(ObjectManager& objectManager) const;
+
+  void dispatchAnimationEvents(ObjectManager& objectManager) const;
 
   // Runs after the loop exits: stops live scripts and flushes the log to editors before the sockets close.
   void shutDown();

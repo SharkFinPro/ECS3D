@@ -33,6 +33,12 @@ public:
 
   // These rewrite the state from `tick`, the server's current one.
   void resetForStart(std::uint64_t tick);
+  // Calls resetForStart unless the component has started already; true when it did.
+  bool startIfNeeded(std::uint64_t tick);
+  // Moves a started state on by the time since `pausedAt`, so its phase is the one it paused at.
+  bool resume(std::uint64_t pausedAt, std::uint64_t tick);
+  // True the first time the current sequence is found finished.
+  bool takeFinished(std::uint64_t tick, float tickSeconds, float duration);
   void play(const uuids::uuid& clip, float blendSeconds, float startPhase, std::uint64_t tick);
   using Component::stop;
   void stop(float blendSeconds, std::uint64_t tick);
@@ -62,6 +68,10 @@ private:
 
   // Whether the state's startTick is the tick play or stop raised its sequence.
   bool m_sequenceRaised = false;
+
+  // Server bookkeeping, neither saved nor sent.
+  bool m_started = false;
+  bool m_finishedTaken = false;
 };
 
 #endif //ANIMATOR_H

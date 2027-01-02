@@ -65,6 +65,8 @@ gets the normal and impulse negated), which only the instances that read it get.
 pair calls `onCollisionEnter/Stay(Collision)`, whose default calls the `string` form, and `onCollisionExit(string)`;
 a trigger pair calls `onTriggerEnter/Stay/Exit(string)`, whose defaults call the `onCollision*(string)` forms. This is
 the same "buffer plain data, let the app carry it" shape as pending forces, so `sim` does not link `scripting`.
+A finished animation crosses the same way: after the collision events `ServerApp` hands each of
+`AnimationSystem::finished()` to `ScriptSystem::dispatchAnimationFinished`, which calls `onAnimationFinished`.
 Dispatch returns before any object lookup for an object with no attached script, so contacts
 between unscripted bodies cost nothing; (4) **sim→script *queries* cross by function-pointer injection.** Query behavior stays in a
 `sim` system (`SceneQueries`: rays, shape casts and overlaps; the ignored object's same-body colliders are skipped too, but a

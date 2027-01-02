@@ -59,6 +59,19 @@ runtime method rewrites the state from the server's current tick and sets `start
 - `unpack` refuses an authored speed out of range rather than clamping it, because the drift checksum hashes the
   packed bytes.
 
+## Server
+
+`AnimationSystem` (`../../source/libs/sim/AnimationSystem.{h,cpp}`) runs a scene's Animators on the server. It
+reads only the state and the clip's duration and name, and evaluates no pose.
+
+- **Starting:** every Animator that has not started gets `resetForStart`, before the scripts start and on each
+  tick, and a spawned one before it is sent. `Animator::startIfNeeded` does it once, so an earlier `play` holds.
+- **Pause:** a resume moves every `startTick` by the time paused (`Animator::resume`), so no phase jumps.
+- **Finishing:** a clip that does not loop raises one event per `sequence`, which calls `onAnimationFinished` on
+  the object's scripts. A clip that is not registered never finishes and does not count as playing.
+- **Clock:** views read the server's tick from state deltas. A running scene's delta is sent even when empty
+  while a clip plays or a fade or glide runs, and for half a second after.
+
 ## Transforms
 
 A transform scales, then rotates, then translates, and `compose` applies a parent's to its child's. It is never a

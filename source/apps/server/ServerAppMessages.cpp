@@ -519,7 +519,7 @@ void ServerApp::applySceneControl(const net::SceneControlOp op, SceneAsset& scen
   }
 
   // After the scripts' start, which may move things.
-  controlMotion(plan, wasStopped);
+  controlMotion(plan, wasStopped, *scene.getObjectManager());
 
   if (plan.resetScene)
   {
@@ -541,19 +541,22 @@ void ServerApp::applySceneControl(const net::SceneControlOp op, SceneAsset& scen
   }
 }
 
-void ServerApp::controlMotion(const SceneControlPlan& plan, const bool wasStopped)
+void ServerApp::controlMotion(const SceneControlPlan& plan, const bool wasStopped, const ObjectManager& objectManager)
 {
   if (plan.startScene && wasStopped)
   {
     m_constantMotion.reset();
+    m_animationSystem.reset();
   }
   else if (plan.startScene)
   {
     m_constantMotion.resume(m_simulationTick);
+    recordAnimators(m_animationSystem.resume(objectManager, m_simulationTick));
   }
 
   if (plan.pauseScene)
   {
     m_constantMotion.pause(m_simulationTick);
+    m_animationSystem.pause(m_simulationTick);
   }
 }

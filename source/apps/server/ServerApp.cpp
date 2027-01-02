@@ -20,6 +20,7 @@
 #include <terrain/TerrainStreamFocus.h>
 #include <objects/ObjectManager.h>
 #include <objects/Object.h>
+#include <objects/components/Animator.h>
 #include <objects/components/Component.h>
 #include <PhysicsSystem.h>
 #include <FixedTimestep.h>
@@ -268,6 +269,7 @@ void ServerApp::startLoadedScene()
       }
 
       m_constantMotion.reset();
+      m_animationSystem.reset();
     }
 
     // The server is headless (no window), so announce that it's up - otherwise a running server looks
@@ -788,6 +790,9 @@ void ServerApp::startSceneScripts(SceneAsset& scene) const
 {
   m_terrainBinder->bind(*m_terrainStore, *m_sceneManager);
 
+  // Ahead of the scripts, so what start() plays is not overwritten.
+  recordAnimators(AnimationSystem::start(*scene.getObjectManager(), m_simulationTick));
+
   m_scriptSystem->start(scene);
 
   for (const auto slot : m_playerSlots.heldSlots())
@@ -873,11 +878,7 @@ void ServerApp::fixedUpdate(const float dt, const uint64_t tick) const
   {
     auto& objectManager = *scene->getObjectManager();
 
-    // Ahead of the scripts, so they read this tick's pose.
-    {
-      ECS3D_PROFILE_SCOPE("Constant motion");
-      m_constantMotion.step(objectManager, tick, dt);
-    }
+    stepMotion(objectManager, dt, tick);
 
     updateScripts(*scene, dt);
 
@@ -893,25 +894,59 @@ void ServerApp::fixedUpdate(const float dt, const uint64_t tick) const
       m_collisionSystem->fixedUpdate(objectManager, dt);
     }
 
-    // Contact events for this tick: hand CollisionSystem's diffed pair lists to the scripts. Done here
+    // Script events for this tick, such as CollisionSystem's diffed pair lists. Done here
     // in the app (not as a library call) so sim stays independent of scripting - the collision system
     // produces plain uuid pairs and ScriptSystem consumes them.
     {
       ECS3D_PROFILE_SCOPE("Script events");
       dispatchCollisionEvents(objectManager);
+      dispatchAnimationEvents(objectManager);
     }
 
-    {
-      ECS3D_PROFILE_SCOPE("Particle lifetime");
-      for (const auto& uuid : m_particleLifetimeSystem->fixedUpdate(objectManager, *m_assetRegistry, dt))
-      {
-        BindingContext::recordDestroy(uuid);
-      }
-    }
+    stepParticleLifetimes(objectManager, dt);
   }
   catch (const std::exception& e)
   {
     Log::error(LogCategory::server, e.what());
+  }
+}
+
+void ServerApp::stepMotion(ObjectManager& objectManager, const float dt, const uint64_t tick) const
+{
+  {
+    ECS3D_PROFILE_SCOPE("Constant motion");
+    m_constantMotion.step(objectManager, tick, dt);
+  }
+
+  {
+    ECS3D_PROFILE_SCOPE("Animation");
+    recordAnimators(m_animationSystem.fixedUpdate(objectManager, *m_assetRegistry, tick, dt));
+  }
+}
+
+void ServerApp::stepParticleLifetimes(ObjectManager& objectManager, const float dt) const
+{
+  ECS3D_PROFILE_SCOPE("Particle lifetime");
+  for (const auto& uuid : m_particleLifetimeSystem->fixedUpdate(objectManager, *m_assetRegistry, dt))
+  {
+    BindingContext::recordDestroy(uuid);
+  }
+}
+
+void ServerApp::recordAnimators(const AnimationSystem::Changed& changed)
+{
+  for (const auto& [uuid, animator] : changed)
+  {
+    BindingContext::recordComponentEdit(uuid, animator);
+  }
+}
+
+void ServerApp::dispatchAnimationEvents(ObjectManager& objectManager) const
+{
+  // No handler can reach the system, so the list holds still while they run.
+  for (const auto& [object, clipName] : m_animationSystem.finished())
+  {
+    m_scriptSystem->dispatchAnimationFinished(objectManager, object, clipName);
   }
 }
 

@@ -130,6 +130,26 @@ TEST(StateDeltaStream, WhatChangesWhileStoppedGoesOutWithTheFirstRunningDelta)
   EXPECT_EQ(wire.sentUuids(stream, nextRunning(stream, scene)), (std::set<std::string>{ idOf(first), idOf(second) }));
 }
 
+TEST(StateDeltaStream, AnAnimatingRunningSceneSendsAnEmptyDelta)
+{
+  const auto scene = makeScene();
+  addObject(scene, "Still");
+  StateDeltaStream stream;
+  ASSERT_TRUE(nextRunning(stream, scene).has_value());
+
+  const auto next = [&](const SceneStatus status, const bool animating)
+  {
+    return stream.next(*scene.objectManager, status, {}, nullptr, animating);
+  };
+
+  const auto delta = next(SceneStatus::running, true);
+  ASSERT_TRUE(delta.has_value());
+  EXPECT_EQ(delta->size(), headerBytes);
+  EXPECT_FALSE(next(SceneStatus::running, false).has_value());
+  EXPECT_FALSE(next(SceneStatus::paused, true).has_value());
+  EXPECT_FALSE(next(SceneStatus::stopped, true).has_value());
+}
+
 TEST(StateDeltaStream, APausedSceneSendsOnlyWhatMoved)
 {
   DeltaWire wire;

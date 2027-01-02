@@ -1,0 +1,245 @@
+#include <gtest/gtest.h>
+
+#include "AnimationSystem.h"
+#include "TestScene.h"
+#include "animation/AnimationPlayback.h"
+#include "assets/AnimationAssets.h"
+#include "assets/AssetRegistry.h"
+#include "objects/Object.h"
+#include "objects/ObjectManager.h"
+#include "objects/components/Animator.h"
+
+#include <NewUuid.h>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+#include <uuid.h>
+
+namespace {
+  constexpr float tickSeconds = 1.0f / 50.0f;
+  // A 1 s clip takes 50 ticks, and the clock tail is 25.
+  constexpr uint64_t clipTicks = 50;
+  constexpr uint64_t tailTicks = 25;
+
+  class AnimationSystemTest : public testing::Test {
+  protected:
+    void SetUp() override
+    {
+      const auto model = newUuid();
+      m_registry.registerAsset(makeSkeletonRecord(model, Skeleton::create({ Bone{ .name = "hip" } }).value()));
+      const BoneTrack track{ "hip", {}, { glm::vec3(1.0f) }, {} };
+      const auto record = makeClipRecord(model, { .name = "walk", .duration = 1.0f, .tracks = { track } });
+      m_registry.registerAsset(record);
+      m_clip = record.uuid;
+      ASSERT_NE(m_registry.animationClip(m_clip), nullptr);
+    }
+
+    std::shared_ptr<Animator> addAnimator(const bool loop = false, const float speed = 1.0f)
+    {
+      m_object = fixtures::addObject(m_scene, "Animated");
+      auto animator = std::make_shared<Animator>();
+      animator->setClip(m_clip);
+      animator->setLoop(loop);
+      animator->setSpeed(speed);
+      m_object->addComponent(animator);
+
+      return animator;
+    }
+
+    AnimationSystem::Changed step(const uint64_t tick)
+    {
+      return m_system.fixedUpdate(*m_scene.objectManager, m_registry, tick, tickSeconds);
+    }
+
+    // The ticks in (from, to] that reported a finished clip.
+    std::vector<uint64_t> finishTicks(const uint64_t from, const uint64_t to)
+    {
+      std::vector<uint64_t> ticks;
+      for (uint64_t tick = from + 1; tick <= to; ++tick)
+      {
+        step(tick);
+        ticks.insert(ticks.end(), m_system.finished().size(), tick);
+      }
+
+      return ticks;
+    }
+
+    fixtures::Scene m_scene = fixtures::makeScene();
+    AssetRegistry m_registry;
+    AnimationSystem m_system;
+    std::shared_ptr<Object> m_object;
+    uuids::uuid m_clip;
+  };
+}
+
+TEST_F(AnimationSystemTest, StartInitializesEveryAnimatorOnce)
+{
+  const auto animator = addAnimator();
+
+  const auto started = AnimationSystem::start(*m_scene.objectManager, 5);
+
+  ASSERT_EQ(started.size(), 1u);
+  EXPECT_EQ(started[0].first, m_object->getUUID());
+  EXPECT_EQ(started[0].second, animator);
+  EXPECT_EQ(animator->getState().clip, m_clip);
+  EXPECT_EQ(animator->getState().startTick, 5u);
+  EXPECT_TRUE(AnimationSystem::start(*m_scene.objectManager, 9).empty());
+  EXPECT_TRUE(step(10).empty());
+  EXPECT_EQ(animator->getState().startTick, 5u);
+}
+
+TEST_F(AnimationSystemTest, AnObjectAddedLaterStartsOnItsFirstTick)
+{
+  EXPECT_TRUE(step(1).empty());
+  const auto animator = addAnimator();
+
+  EXPECT_EQ(step(7).size(), 1u);
+  EXPECT_EQ(animator->getState().startTick, 7u);
+}
+
+TEST_F(AnimationSystemTest, APlayBeforeTheFirstTickSurvivesOnceStarted)
+{
+  const auto animator = addAnimator();
+  EXPECT_TRUE(animator->startIfNeeded(3));
+  animator->play(m_clip, 0.5f, 0.25f, 3);
+  const auto played = animator->getState();
+
+  EXPECT_TRUE(step(4).empty());
+
+  EXPECT_EQ(animator->getState(), played);
+}
+
+TEST_F(AnimationSystemTest, AOneShotFinishesOnceOnItsLastTickAndAgainAfterAnotherPlay)
+{
+  const auto animator = addAnimator();
+  step(10);
+
+  EXPECT_EQ(finishTicks(10, 200), std::vector<uint64_t>{ 10 + clipTicks });
+
+  animator->play(m_clip, 0.0f, 0.0f, 200);
+  EXPECT_EQ(finishTicks(200, 400), std::vector<uint64_t>{ 200 + clipTicks });
+}
+
+TEST_F(AnimationSystemTest, TheFinishedEventNamesTheObjectAndTheClip)
+{
+  addAnimator();
+  step(10);
+
+  step(10 + clipTicks);
+
+  ASSERT_EQ(m_system.finished().size(), 1u);
+  EXPECT_EQ(m_system.finished()[0].object, m_object->getUUID());
+  EXPECT_EQ(m_system.finished()[0].clipName, "walk");
+}
+
+TEST_F(AnimationSystemTest, ABackwardOneShotFinishes)
+{
+  addAnimator(false, -1.0f);
+  step(10);
+
+  EXPECT_EQ(finishTicks(10, 200), std::vector<uint64_t>{ 10 + clipTicks });
+}
+
+TEST_F(AnimationSystemTest, OnlyTheOneShotFinishesBesideALoop)
+{
+  addAnimator(true);
+  addAnimator(false);
+  const auto oneShot = m_object;
+  step(10);
+
+  std::vector<uuids::uuid> finished;
+  for (uint64_t tick = 11; tick <= 200; ++tick)
+  {
+    step(tick);
+    for (const auto& event : m_system.finished())
+    {
+      finished.push_back(event.object);
+    }
+  }
+
+  EXPECT_EQ(finished, std::vector<uuids::uuid>{ oneShot->getUUID() });
+}
+
+TEST_F(AnimationSystemTest, APauseKeepsThePhaseAndDelaysTheFinish)
+{
+  const auto animator = addAnimator();
+  step(10);
+  const float phase = phaseAt(animator->getState(), 30.0, tickSeconds, 1.0f);
+
+  m_system.pause(30);
+  // A second pause does not move the first one.
+  m_system.pause(60);
+  const auto resumed = m_system.resume(*m_scene.objectManager, 130);
+
+  ASSERT_EQ(resumed.size(), 1u);
+  EXPECT_EQ(resumed[0].second, animator);
+  EXPECT_NEAR(phaseAt(animator->getState(), 130.0, tickSeconds, 1.0f), phase, 1e-5f);
+  EXPECT_TRUE(m_system.resume(*m_scene.objectManager, 130).empty());
+  EXPECT_EQ(finishTicks(130, 300), std::vector<uint64_t>{ 10 + clipTicks + 100 });
+}
+
+TEST_F(AnimationSystemTest, TheClockIsNeededWhilePlayingAndForATailAfter)
+{
+  addAnimator();
+  EXPECT_FALSE(m_system.needsClock(1));
+  step(10);
+  EXPECT_TRUE(m_system.needsClock(10));
+
+  static_cast<void>(finishTicks(10, 100));
+  const uint64_t lastPlaying = 10 + clipTicks - 1;
+
+  EXPECT_TRUE(m_system.needsClock(lastPlaying + tailTicks));
+  EXPECT_FALSE(m_system.needsClock(lastPlaying + tailTicks + 1));
+
+  m_system.reset();
+  EXPECT_FALSE(m_system.needsClock(lastPlaying));
+}
+
+TEST_F(AnimationSystemTest, AFadeToRestAndAGlideAtSpeedZeroNeedTheClock)
+{
+  const auto animator = addAnimator(true, 0.0f);
+  step(10);
+  EXPECT_FALSE(m_system.needsClock(10));
+
+  animator->stop(1.0f, 100);
+  step(100 + clipTicks - 1);
+  EXPECT_TRUE(m_system.needsClock(100 + clipTicks - 1));
+
+  m_system.reset();
+  step(101 + clipTicks);
+  EXPECT_FALSE(m_system.needsClock(101 + clipTicks));
+
+  animator->play(m_clip, 0.0f, 0.0f, 300);
+  animator->setPhase(0.5f, 1.0f, 301);
+  step(302);
+  EXPECT_TRUE(m_system.needsClock(302));
+}
+
+TEST_F(AnimationSystemTest, AClipThatIsNotRegisteredNeitherPlaysNorFinishes)
+{
+  const auto animator = addAnimator();
+  animator->setClip(newUuid());
+
+  EXPECT_EQ(finishTicks(10, 100), std::vector<uint64_t>{});
+  EXPECT_FALSE(m_system.needsClock(100));
+}
+
+TEST_F(AnimationSystemTest, SpawnedSubtreesStartAndStartedOnesAreLeftAlone)
+{
+  const auto root = addAnimator();
+  const auto rootObject = m_object;
+  const auto child = fixtures::addChildObject(m_scene, "Child", rootObject);
+  const auto childAnimator = std::make_shared<Animator>();
+  childAnimator->setClip(m_clip);
+  child->addComponent(childAnimator);
+  EXPECT_TRUE(root->startIfNeeded(3));
+
+  AnimationSystem::startSpawned({ rootObject }, 8);
+
+  EXPECT_EQ(root->getState().startTick, 3u);
+  EXPECT_EQ(childAnimator->getState().clip, m_clip);
+  EXPECT_EQ(childAnimator->getState().startTick, 8u);
+  EXPECT_TRUE(step(9).empty());
+}

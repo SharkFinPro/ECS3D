@@ -90,6 +90,49 @@ void Animator::resetForStart(const std::uint64_t tick)
 
   m_state.set(state);
   m_sequenceRaised = false;
+  m_started = true;
+  m_finishedTaken = false;
+}
+
+bool Animator::startIfNeeded(const std::uint64_t tick)
+{
+  if (m_started)
+  {
+    return false;
+  }
+
+  resetForStart(tick);
+
+  return true;
+}
+
+bool Animator::resume(const std::uint64_t pausedAt, const std::uint64_t tick)
+{
+  if (!m_started)
+  {
+    return false;
+  }
+
+  auto state = m_state.get();
+  state.startTick = state.startTick > pausedAt ? tick : state.startTick + (tick - pausedAt);
+
+  m_state.set(state);
+  // The moved start may land on this tick without the sequence having been raised in it.
+  m_sequenceRaised = false;
+
+  return true;
+}
+
+bool Animator::takeFinished(const std::uint64_t tick, const float tickSeconds, const float duration)
+{
+  if (m_finishedTaken || !finishedAt(m_state.get(), static_cast<double>(tick), tickSeconds, duration))
+  {
+    return false;
+  }
+
+  m_finishedTaken = true;
+
+  return true;
 }
 
 void Animator::play(const uuids::uuid& clip, const float blendSeconds, const float startPhase, const std::uint64_t tick)
@@ -138,6 +181,7 @@ void Animator::raise(AnimationState state, const float startPhase, const float b
 
   m_state.set(state);
   m_sequenceRaised = true;
+  m_finishedTaken = false;
 }
 
 void Animator::adjust(AnimationState state, const float startPhase, const float glideSeconds, const std::uint64_t tick)
