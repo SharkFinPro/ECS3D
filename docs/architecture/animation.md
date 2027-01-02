@@ -205,9 +205,15 @@ joint kinds only a hinge has a solver (`HingeJoint`'s).
 - **A joint's angle 0 is the skeleton's rest pose**, whereas a `HingeJoint`'s is the pose it is first solved in.
 - `ragdollProblem` checks every shape size whatever the kind, so that switching the kind never makes a definition
   unusable.
-- `starterRagdoll` reads only the rest pose, so no mesh and no bone name changes its result. Bones short beside the whole
-  skeleton (fingers) and the bones above a tree's first branch (a root on the floor) get no body. A bone gets a capsule to
-  its one child with a body, a box around several, or a sphere. Every joint is a ball with the same limits.
+- `starterRagdoll` reads only the rest pose, so no mesh and no bone name changes its result. No body goes on:
+  - a helper: a subtree whose every bone sits on its parent or on an earlier bone outside it (the targets of inverse
+    kinematics), or a leaf on the line between its parent and a sibling (a twist bone)
+  - a bone short beside the whole skeleton (fingers)
+  - the bones above a tree's first branch (a root on the floor), unless what hangs below reaches less than half as far
+    as they are long (the links of a robot arm before its jaws)
+- A bone gets a capsule to the next body below it, a box around several, or a sphere. Every joint is a ball with the
+  same limits, and half of the mass is shared evenly, half by volume. A tail of many links that are each short beside a
+  larger character gets no body.
 
 ## Reading a model's rig
 
