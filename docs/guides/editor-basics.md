@@ -243,8 +243,8 @@ separate history for the play session, and Stop returns you to your authored his
 
 ## The Assets panel
 
-The "Assets" panel shows models, textures, sounds, scripts, prefabs, scenes, physics materials, skeletons and
-animation clips. It has a search box, a sort combo and type filter chips. A texture's tile shows the image and a model's
+The "Assets" panel shows models, textures, sounds, scripts, prefabs, scenes, physics materials, skeletons,
+animation clips and ragdolls. It has a search box, a sort combo and type filter chips. A texture's tile shows the image and a model's
 shows its shape; a .glb or .gltf model over 64 MiB
 (counting the files it names) or an .obj or .fbx model over 32 MiB keeps the model icon.
 
@@ -302,6 +302,20 @@ shows its shape; a .glb or .gltf model over 64 MiB
   the project. Hovering either tile shows its size.
 - An object whose model or texture is missing, for example after its asset was deleted, draws as a magenta and black
   checker. Undoing the delete or picking another asset brings the real one back.
+
+## Ragdolls
+
+A ragdoll describes which bones of a character become bodies, their shapes and masses, and the joints between them.
+Nothing simulates one yet, and the viewport does not draw it.
+
+- Right-click a skeleton in the Assets panel and choose Create ragdoll. It starts with a guess made from the bones.
+  A skeleton has one ragdoll, so later the same menu says Edit ragdoll and selects it.
+- In the Inspector, click a bone in the list to change its shape, mass and joint. A body with no body above it is
+  free and has no joint settings. Joint limits are in degrees from the skeleton's rest pose, and a shape's rotation is
+  relative to its bone.
+- Add bone gives another bone a body, Remove deletes the selected one (the last one stays), and Reset to starter
+  replaces every body with the guess. Each change is one Edit > Undo step.
+- A body on a bone the skeleton no longer has is ignored and shown with a warning.
 
 ## Physics materials
 

@@ -4,6 +4,7 @@ add_executable(${PROJECT_NAME}
   main.cpp
   EditorApp.cpp
   EditorAppAnimatorPreview.cpp
+  EditorAppAssetBody.cpp
   EditorAppConnect.cpp
   EditorAppDockTabs.cpp
   EditorAppGraphics.cpp
@@ -14,7 +15,6 @@ add_executable(${PROJECT_NAME}
   EditorAppMessages.cpp
   EditorAppPanels.cpp
   EditorAppParticlePreview.cpp
-  EditorAppPhysicsMaterial.cpp
   EditorAppProfiler.cpp
   EditorAppScenePreview.cpp
   EditorAppTitleBar.cpp

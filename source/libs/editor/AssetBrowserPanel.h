@@ -117,6 +117,7 @@ private:
 
   // The tile whose import item was picked, acted on once the grid is drawn.
   mutable std::optional<uuids::uuid> m_importRequest;
+  mutable std::optional<uuids::uuid> m_ragdollRequest;
 
   std::unique_ptr<TerrainCreateFlow> m_terrainFlow;
   char m_terrainName[128] = {};
@@ -159,8 +160,13 @@ private:
   // What a hovered skeleton or clip tile holds.
   void displaySummaryTooltip(const uuids::uuid& uuid) const;
 
-  // "Import as rig" on a model tile and "Import clips..." on a skeleton tile.
-  void displayImportMenu(const uuids::uuid& uuid, const AssetRecord& record) const;
+  // "Import as rig" on a model tile; "Import clips..." and the ragdoll item on a skeleton tile.
+  void displayTileMenu(const uuids::uuid& uuid, const AssetRecord& record) const;
+
+  void displayRagdollMenuItem(const uuids::uuid& skeleton) const;
+
+  // Creates the requested skeleton's ragdoll if it has none, and selects it.
+  void openRequestedRagdoll();
 
   void startRequestedImport();
 
