@@ -201,6 +201,8 @@ add_library(${PROJECT_NAME}
   terrain/TerrainViewSync.h
   terrain/TerrainVolume.cpp
   terrain/TerrainVolume.h
+  timeline/TimelineTracks.cpp
+  timeline/TimelineTracks.h
   objects/Object.cpp
   objects/Object.h
   objects/ObjectIndex.cpp
