@@ -17,6 +17,8 @@ class ObjectManager;
 struct FinishedAnimation {
   uuids::uuid object;
   std::string clipName;
+  // The state's, which a later play or stop raises.
+  uint16_t sequence = 0;
 };
 
 // Runs the server's side of the scene's Animators. No pose is evaluated.
@@ -38,10 +40,16 @@ public:
   // Of the last fixedUpdate, in list order.
   [[nodiscard]] const std::vector<FinishedAnimation>& finished() const { return m_finished; }
 
+  // False once the object is gone or its Animator has since played or stopped, which makes the event stale.
+  [[nodiscard]] static bool stillFinished(const ObjectManager& objectManager, const FinishedAnimation& finished);
+
   // Whether views need the server's clock for something that animates.
   [[nodiscard]] bool needsClock(uint64_t tick) const;
 
   void pause(uint64_t tick);
+
+  // The tick the pause began, empty unless paused.
+  [[nodiscard]] std::optional<uint64_t> pausedAt() const { return m_pausedAt; }
 
   // Moves every start by the time paused. Does nothing unless paused.
   Changed resume(const ObjectManager& objectManager, uint64_t tick);
