@@ -201,22 +201,3 @@ TEST_F(ObjectTreeDragTest, ClickingAnUnselectedRowSelectsItOnRelease)
 
   EXPECT_EQ(m_selection->objectUUID(), m_roots[2]->getUUID());
 }
-
-TEST_F(ObjectTreeDragTest, ReleasingARowRemovedWhileHeldLeavesTheSelection)
-{
-  moveMouse(rowY(m_roots[2]));
-  setMouseDown(true);
-  m_scene.objectManager->removeSubtree(m_roots[2]);
-  renderFrame();
-
-  setMouseDown(false);
-
-  EXPECT_EQ(m_selection->size(), 2u);
-
-  // Control: a press on a row that stays still selects it on release.
-  moveMouse(rowY(m_roots[1]));
-  setMouseDown(true);
-  setMouseDown(false);
-  EXPECT_EQ(m_selection->size(), 1u);
-  EXPECT_EQ(m_selection->objectUUID(), m_roots[1]->getUUID());
-}

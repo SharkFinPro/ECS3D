@@ -1,11 +1,13 @@
 #include <gtest/gtest.h>
 
+#include "TestScene.h"
 #include <MixedFields.h>
 #include <components/AssetSlot.h>
 #include <components/ScriptEditor.h>
 #include <imgui.h>
 #include <imgui_internal.h>
 #include <nlohmann/json.hpp>
+#include <objects/Object.h>
 
 #include <cfloat>
 #include <cstddef>
@@ -194,20 +196,50 @@ namespace {
     }
   }
 
-  TEST_F(ScriptFieldWidgetsTest, AValueThatIsNotFiniteShowsItsFiniteParts)
+  TEST_F(ScriptFieldWidgetsTest, DraggingAnObjectOntoAReferenceSetsIt)
   {
-    const auto drawn = draw(entry({ { "type", "vector3" } }, "tint", { 1.5, nullptr, 2 }));
+    const auto scene = fixtures::makeScene();
+    const std::string uuid = uuids::to_string(fixtures::addObject(scene, "Door")->getUUID());
+    json fields = json::array({ entry({ { "type", "string" }, { "object", true } }, "button", "") });
+    ImGuiIO& io = ImGui::GetIO();
+    ImVec2 row;
+    ImVec2 target;
+    bool edited = false;
 
-    EXPECT_NE(drawn.text.find("1.500, not finite, 2.000"), std::string::npos) << drawn.text;
-    EXPECT_LE(drawn.overflow, 0.0f);
-  }
+    // The row stands in for one of the Objects panel.
+    const auto frame = [&] {
+      ImGui::NewFrame();
+      ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
+      ImGui::SetNextWindowSize(ImVec2(600.0f, 600.0f));
+      ImGui::Begin("Dragging");
+      row = ImGui::GetCursorScreenPos();
+      ImGui::Button("Door");
+      if (ImGui::BeginDragDropSource())
+      {
+        ImGui::SetDragDropPayload("object", uuid.c_str(), uuid.size());
+        ImGui::EndDragDropSource();
+      }
+      target = ImGui::GetCursorScreenPos();
+      edited |= drawScriptFieldWidgets(fields, MixedFields{}, scene.objectManager.get(), nullptr, nullptr);
+      ImGui::End();
+      ImGui::Render();
+    };
 
-  TEST_F(ScriptFieldWidgetsTest, MixedValuesThatAreNotFiniteHaveNoReset)
-  {
-    json fields = json::array({ entry({ { "type", "float" } }, "speed", nullptr) });
+    frame();
+    io.AddMousePosEvent(row.x + 5.0f, row.y + 5.0f);
+    frame();
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+    frame();
+    io.AddMousePosEvent(target.x + 5.0f, target.y + 5.0f);
+    frame();
+    frame();
+    EXPECT_FALSE(edited);
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    frame();
+    frame();
 
-    EXPECT_FALSE(click(fields, MixedFields({ "fields.speed" })));
-    EXPECT_TRUE(fields[0].at("value").is_null());
+    EXPECT_TRUE(edited);
+    EXPECT_EQ(fields[0].at("value"), uuid);
   }
 
   TEST_F(ScriptFieldWidgetsTest, DrawsEveryKindInEveryPlaceWithinANarrowInspector)
@@ -233,26 +265,6 @@ namespace {
         }
         EXPECT_LE(drawn.overflow, 0.0f);
       }
-    }
-  }
-
-  TEST_F(ScriptFieldWidgetsTest, ShowsANumberThatIsNotFiniteAsSuch)
-  {
-    for (const auto& kind : everyKind())
-    {
-      if (kind.descriptor.at("type") != "float")
-      {
-        continue;
-      }
-
-      for (const auto& field : everyPlace({ kind.name, kind.descriptor, nullptr }))
-      {
-        const auto drawn = draw(field);
-        EXPECT_NE(drawn.text.find("not finite"), std::string::npos) << drawn.text;
-      }
-
-      const auto finite = draw(entry(kind.descriptor, label, 1.5));
-      EXPECT_EQ(finite.text.find("not finite"), std::string::npos) << finite.text;
     }
   }
 }

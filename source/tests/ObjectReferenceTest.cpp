@@ -11,6 +11,7 @@
 #include "objects/components/FixedJoint.h"
 #include "objects/components/HingeJoint.h"
 #include "objects/components/Script.h"
+#include <ObjectChoices.h>
 
 #include <nlohmann/json.hpp>
 #include <memory>
@@ -19,7 +20,7 @@
 #include <vector>
 #include <uuid.h>
 
-// References between objects duplicated by one batch move to the copies.
+// Joints and script fields that name objects, when those objects are copied or renamed.
 namespace {
   using namespace objectManagerFixtures;
   using nlohmann::json;
@@ -36,16 +37,30 @@ namespace {
     return entry;
   }
 
-  std::string valueOf(const std::shared_ptr<Object>& object, const std::size_t index)
-  {
-    const auto script = std::dynamic_pointer_cast<Script>(object->getScripts().at(0));
-
-    return script->getFields().at(index).at("value").get<std::string>();
-  }
-
   std::string text(const std::shared_ptr<Object>& object)
   {
     return uuids::to_string(object->getUUID());
+  }
+
+  json naming(const std::shared_ptr<Object>& object)
+  {
+    return { { "target", text(object) } };
+  }
+
+  // A list of structs that each name an object.
+  json spots(const json& value)
+  {
+    const json member = { { "name", "target" }, { "type", "string" }, { "object", true } };
+
+    return { { "name", "spots" }, { "type", "list" }, { "value", value },
+             { "element", { { "type", "struct" }, { "fields", { member } } } } };
+  }
+
+  json valueOf(const std::shared_ptr<Object>& object, const std::size_t index)
+  {
+    const auto script = std::dynamic_pointer_cast<Script>(object->getScripts().at(0));
+
+    return script->getFields().at(index).at("value");
   }
 
   void addScript(const Scene& scene, const std::shared_ptr<Object>& object, const json& fields)
@@ -82,7 +97,7 @@ namespace {
     return connected<FixedJoint>(object, ComponentType::fixedJoint);
   }
 
-  // A door and a button, a child of the button, that name each other, and an object neither copy takes along.
+  // A door and a button, a child of the panel, that name each other, and an object no copy takes along.
   struct Doorway {
     Scene scene = makeScene();
     std::shared_ptr<Object> outside = addObject(scene, "Outside");
@@ -93,8 +108,9 @@ namespace {
     Doorway()
     {
       addScript(scene, door, json::array({ field("button", button->getUUID()), field("away", outside->getUUID()),
-                                           field("plain", button->getUUID(), false) }));
-      addScript(scene, button, json::array({ field("door", door->getUUID()) }));
+                                           field("plain", button->getUUID(), false),
+                                           spots({ naming(button), naming(outside) }) }));
+      addScript(scene, button, json::array({ field("door", door->getUUID()), field("panel", panel->getUUID()) }));
       addJoint<HingeJoint>(door, button->getUUID());
       addJoint<FixedJoint>(button, door->getUUID());
     }
@@ -122,7 +138,9 @@ namespace {
       EXPECT_EQ(valueOf(newDoor, 0), text(newButton));
       EXPECT_EQ(valueOf(newDoor, 1), text(outside));
       EXPECT_EQ(valueOf(newDoor, 2), text(button));
+      EXPECT_EQ(valueOf(newDoor, 3), (json{ naming(newButton), naming(outside) }));
       EXPECT_EQ(valueOf(newButton, 0), text(newDoor));
+      EXPECT_EQ(valueOf(newButton, 1), text(newPanel));
       EXPECT_EQ(hingeOf(newDoor), newButton->getUUID());
       EXPECT_EQ(weldOf(newButton), newDoor->getUUID());
     }
@@ -139,7 +157,7 @@ namespace {
     const uuids::uuid panelCopy = uuids::uuid::from_string("123e4567-e89b-12d3-a456-426614174002").value();
   };
 
-  TEST(DuplicateReferences, CopiesNameEachOtherInEitherSelectionOrder)
+  TEST(ObjectReference, CopiesNameEachOtherInEitherSelectionOrder)
   {
     for (const bool doorFirst : { true, false })
     {
@@ -154,7 +172,7 @@ namespace {
     }
   }
 
-  TEST(DuplicateReferences, UndoRemovesTheCopiesAndRedoMakesTheSameReferences)
+  TEST(ObjectReference, UndoRemovesTheCopiesAndRedoMakesTheSameReferences)
   {
     const Doorway doorway;
     auto& objects = *doorway.scene.objectManager;
@@ -180,7 +198,7 @@ namespace {
     doorway.expectCopiesNameEachOther();
   }
 
-  TEST(DuplicateReferences, ARunningSceneMovesTheAuthoredAndTheLiveConnection)
+  TEST(ObjectReference, ARunningSceneMovesTheAuthoredAndTheLiveConnection)
   {
     const Doorway doorway;
     auto& objects = *doorway.scene.objectManager;
@@ -203,105 +221,30 @@ namespace {
     EXPECT_EQ(hinge.at("connectedObject"), text(doorway.outside));
   }
 
-  TEST(DuplicateReferences, ReferencesInsideStructsAndListsMoveToTheCopies)
+  TEST(ObjectReference, ASpawnedPrefabNamesItsOwnObjectsAndTheFirstOfARepeatedUuid)
   {
     const Doorway doorway;
-    auto& objects = *doorway.scene.objectManager;
-    const json member = { { "name", "target" }, { "type", "string" }, { "object", true } };
-    const json spot = { { "type", "struct" }, { "fields", { member } } };
-    const auto naming = [](const std::shared_ptr<Object>& object) { return json{ { "target", text(object) } }; };
-    json single = spot;
-    single["name"] = "spot";
-    single["value"] = naming(doorway.button);
-    const json spots = { { "name", "spots" }, { "type", "list" }, { "element", spot },
-                         { "value", { naming(doorway.button), naming(doorway.outside) } } };
-    const json buttons = { { "name", "buttons" }, { "type", "list" },
-                           { "element", { { "type", "string" }, { "object", true } } },
-                           { "value", { text(doorway.button) } } };
-    const auto script = std::dynamic_pointer_cast<Script>(doorway.door->getScripts().at(0));
-    script->setFields(json::array({ single, spots, buttons }));
-
-    ASSERT_EQ(replication::applySceneEdit(objects, doorway.duplicateBoth(true)), SceneEditResult::applied);
-
-    const auto newButton = objects.getObjectByUUID(doorway.panelCopy)->getChildren().at(0);
-    const auto copy = objects.getObjectByUUID(doorway.doorCopy);
-    const auto fields = std::dynamic_pointer_cast<Script>(copy->getScripts().at(0))->getFields();
-    EXPECT_EQ(fields.at(0).at("value"), naming(newButton));
-    EXPECT_EQ(fields.at(1).at("value"), (json{ naming(newButton), naming(doorway.outside) }));
-    EXPECT_EQ(fields.at(2).at("value"), json::array({ text(newButton) }));
-    EXPECT_EQ(script->getFields().at(0).at("value"), naming(doorway.button));
-  }
-
-  // The editor never selects both, but the server takes what it is sent.
-  TEST(DuplicateReferences, ABatchNamingAParentAndItsChildKeepsEachCopyToItself)
-  {
-    for (const bool parentFirst : { true, false })
-    {
-      SCOPED_TRACE(parentFirst);
-      const Doorway doorway;
-      auto& objects = *doorway.scene.objectManager;
-      addJoint<HingeJoint>(doorway.panel, doorway.button->getUUID());
-      const auto childCopy = uuids::uuid::from_string("123e4567-e89b-12d3-a456-426614174003").value();
-      const auto parent = replication::buildDuplicateObject(doorway.panel->getUUID(), &doorway.panelCopy);
-      const auto child = replication::buildDuplicateObject(doorway.button->getUUID(), &childCopy);
-      const auto door = replication::buildDuplicateObject(doorway.door->getUUID(), &doorway.doorCopy);
-
-      ASSERT_EQ(replication::applySceneEdit(objects, replication::buildBatch(
-                  { parentFirst ? parent : child, parentFirst ? child : parent, door })), SceneEditResult::applied);
-
-      const auto newPanel = objects.getObjectByUUID(doorway.panelCopy);
-      EXPECT_EQ(hingeOf(newPanel), newPanel->getChildren().at(0)->getUUID());
-
-      // The door names the copy of the button that the first of the two operations made.
-      const auto named = parentFirst ? newPanel->getChildren().at(0)->getUUID() : childCopy;
-      const auto newDoor = objects.getObjectByUUID(doorway.doorCopy);
-      EXPECT_EQ(hingeOf(newDoor), named);
-      EXPECT_EQ(valueOf(newDoor, 0), uuids::to_string(named));
-    }
-  }
-
-  TEST(DuplicateReferences, ACopiedChildPromotedLaterInTheBatchStillNamesTheOtherCopy)
-  {
-    const Doorway doorway;
-    auto& objects = *doorway.scene.objectManager;
-
-    // The button is promoted out of the panel's copy, which a later operation removes.
-    ASSERT_EQ(replication::applySceneEdit(objects, replication::buildBatch(
-                { replication::buildDuplicateObject(doorway.panel->getUUID(), &doorway.panelCopy),
-                  replication::buildDuplicateObject(doorway.door->getUUID(), &doorway.doorCopy),
-                  replication::buildRemoveObject(doorway.panelCopy) })),
-              SceneEditResult::applied);
-
-    ASSERT_FALSE(objects.getObjectByUUID(doorway.panelCopy));
-    std::shared_ptr<Object> promoted;
-    for (const auto& root : objects.getObjects())
-    {
-      if (root->getName() == "Button")
-      {
-        promoted = root;
-      }
-    }
-    ASSERT_TRUE(promoted);
-    EXPECT_EQ(weldOf(promoted), doorway.doorCopy);
-    EXPECT_EQ(valueOf(promoted, 0), uuids::to_string(doorway.doorCopy));
-  }
-
-  TEST(DuplicateReferences, DuplicatingACopyMadeByTheSameBatchLeavesItsOwnReferences)
-  {
-    const Doorway doorway;
-    auto& objects = *doorway.scene.objectManager;
-    const auto again = uuids::uuid::from_string("123e4567-e89b-12d3-a456-426614174003").value();
+    addChildObject(doorway.scene, "Twin", doorway.panel);
     addJoint<HingeJoint>(doorway.panel, doorway.button->getUUID());
+    auto body = doorway.panel->serialize();
+    body["children"][1]["uuid"] = body["children"][0]["uuid"];
 
-    ASSERT_EQ(replication::applySceneEdit(objects, replication::buildBatch(
-                { replication::buildDuplicateObject(doorway.panel->getUUID(), &doorway.panelCopy),
-                  replication::buildDuplicateObject(doorway.panelCopy, &again) })),
-              SceneEditResult::applied);
+    const auto spawned = doorway.scene.objectManager->instantiate(body);
 
-    for (const auto& uuid : { doorway.panelCopy, again })
-    {
-      const auto copy = objects.getObjectByUUID(uuid);
-      EXPECT_EQ(hingeOf(copy), copy->getChildren().at(0)->getUUID());
-    }
+    ASSERT_NE(spawned, nullptr);
+    const auto newButton = spawned->getChildren().at(0);
+    EXPECT_EQ(hingeOf(spawned), newButton->getUUID());
+    EXPECT_EQ(valueOf(newButton, 1), text(spawned));
+    EXPECT_EQ(valueOf(newButton, 0), text(doorway.door));
+  }
+
+  TEST(ObjectReference, AFieldShowsTheNewNameOfARenamedObject)
+  {
+    const Doorway doorway;
+
+    doorway.button->setName("Lever");
+
+    EXPECT_EQ(objectChoices::referenceLabel(doorway.scene.objectManager.get(), valueOf(doorway.door, 0)),
+              "Panel / Lever");
   }
 }

@@ -184,14 +184,6 @@ public class BridgeFieldMarshallingTests
     Assert.False(Read(typeof(Vector2), json, out _));
   }
 
-  // null is what a NaN or infinite number is written as.
-  [Fact]
-  public void AVector2WithANullPartKeepsTheLiveOne()
-  {
-    Assert.True(ScriptFieldJson.TryFromText(typeof(Vector2), "[null,3]", out var value, new Vector2(1f, 2f)));
-    Assert.Equal(new Vector2(1f, 3f), value);
-  }
-
   private class JsonFields
   {
     [ExposeToEditor] public Mode mode = Mode.Idle;

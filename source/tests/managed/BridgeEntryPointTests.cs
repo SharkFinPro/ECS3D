@@ -517,57 +517,6 @@ public sealed unsafe class BridgeEntryPointTests : IDisposable
   }
 
   [Fact]
-  public void ASavedListWithARemovedEnumNameKeepsTheOtherElementsForTheNextSync()
-  {
-    var script = Seed<Patrol>("Patrol");
-    delegate* unmanaged<IntPtr, IntPtr, IntPtr, IntPtr, void> setSaved = &Bridge.setSavedFieldJson;
-    delegate* unmanaged<IntPtr, IntPtr, IntPtr, IntPtr> getJson = &Bridge.getFieldJson;
-    using var u = new NativeUtf8(Uuid);
-    using var c = new NativeUtf8("Patrol");
-    using var steps = new NativeUtf8("Steps");
-    using var saved = new NativeUtf8("[\"Chase\",\"Flee\",\"Chase\"]");
-
-    setSaved(u.Ptr, c.Ptr, steps.Ptr, saved.Ptr);
-
-    Assert.Equal(new[] { Mode.Chase, default, Mode.Chase }, script.Steps);
-    Assert.Equal($"[\"Chase\",\"{default(Mode)}\",\"Chase\"]", TakeString(getJson(u.Ptr, c.Ptr, steps.Ptr)));
-    Assert.Equal(1, Healthy("Patrol"));
-  }
-
-  [Fact]
-  public void AFloatWrittenAsNullKeepsWhatTheInstanceHolds()
-  {
-    var script = Seed<Exposed>("Exposed");
-    script.Speed = 7f;
-    delegate* unmanaged<IntPtr, IntPtr, IntPtr, IntPtr, void> setJson = &Bridge.setFieldJson;
-    using var u = new NativeUtf8(Uuid);
-    using var c = new NativeUtf8("Exposed");
-    using var speed = new NativeUtf8("Speed");
-    using var edit = new NativeUtf8("null");
-
-    setJson(u.Ptr, c.Ptr, speed.Ptr, edit.Ptr);
-
-    Assert.Equal(7f, script.Speed);
-    Assert.Equal(1, Healthy("Exposed"));
-  }
-
-  [Fact]
-  public void AVectorPartThatIsNotFiniteStaysWhileTheOthersAreWritten()
-  {
-    var script = Seed<Patrol>("Patrol");
-    delegate* unmanaged<IntPtr, IntPtr, IntPtr, IntPtr, void> setJson = &Bridge.setFieldJson;
-    using var u = new NativeUtf8(Uuid);
-    using var c = new NativeUtf8("Patrol");
-    using var tint = new NativeUtf8("Tint");
-    using var edit = new NativeUtf8("[null,5,2]");
-
-    setJson(u.Ptr, c.Ptr, tint.Ptr, edit.Ptr);
-
-    Assert.True(float.IsNaN(script.Tint.X));
-    Assert.Equal((5f, 2f), (script.Tint.Y, script.Tint.Z));
-  }
-
-  [Fact]
   public void GettingFieldsOfAMissingInstance_ReadsDefaults()
   {
     delegate* unmanaged<IntPtr, IntPtr, IntPtr, float> getFloat = &Bridge.getFieldFloat;

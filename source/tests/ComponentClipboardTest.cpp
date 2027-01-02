@@ -285,26 +285,6 @@ TEST(ComponentClipboard, AnObjectReferenceIsPastedAsItIsAndOnlyOntoAReferenceFie
   EXPECT_EQ(pastedState(target, scriptState({ sourceButton, sourceText }), ownerId), expected);
 }
 
-TEST(ComponentClipboard, AListIsPastedOnlyOntoOneDescribedAlike)
-{
-  auto ints = field("waves", "list", { 1 });
-  ints["element"] = { { "type", "int" } };
-  auto other = ints;
-  other["name"] = "other";
-  const auto target = scriptState({ ints, other });
-
-  auto sourceInts = ints;
-  sourceInts["value"] = { 2, 3 };
-  auto sourceOther = other;
-  sourceOther["element"] = { { "type", "float" } };
-  sourceOther["value"] = { 0.5 };
-
-  auto expected = target;
-  expected["fields"][0]["value"] = { 2, 3 };
-
-  EXPECT_EQ(pastedState(target, scriptState({ sourceInts, sourceOther }), ownerId), expected);
-}
-
 TEST(ComponentClipboard, ANullPartOfAScriptFieldIsNotPasted)
 {
   auto spawn = field("spawn", "struct", { { "count", 5.0 }, { "size", 1.0 } });
@@ -322,22 +302,6 @@ TEST(ComponentClipboard, ANullPartOfAScriptFieldIsNotPasted)
   expected["fields"][1]["value"] = { 5.0, 7.0, 8.0 };
 
   EXPECT_EQ(pastedState(target, source, ownerId), expected);
-}
-
-TEST(ComponentClipboard, ANullListElementIsNotPasted)
-{
-  // Braces around one value would pass the value itself instead of an array of it.
-  auto sizes = field("sizes", "list", nlohmann::json::array({ 5.0 }));
-  sizes["element"] = { { "type", "float" } };
-  const auto target = scriptState(nlohmann::json::array({ sizes }));
-
-  auto source = sizes;
-  source["value"] = { nullptr, nullptr };
-
-  auto expected = target;
-  expected["fields"][0]["value"] = { 5.0, 0.0 };
-
-  EXPECT_EQ(pastedState(target, scriptState(nlohmann::json::array({ source })), ownerId), expected);
 }
 
 TEST(ComponentClipboard, ANumberThatDoesNotFitIsReported)

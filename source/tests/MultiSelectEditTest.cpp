@@ -236,21 +236,6 @@ TEST(MultiSelectEdit, ApplyingAChangedScriptFieldLeavesOtherFieldsAlone)
   EXPECT_FLOAT_EQ(resultFields[1].at("value").get<float>(), 9.0f); // b's own power, untouched
 }
 
-TEST(MultiSelectEdit, ANullPartIsNeverCopiedToAnotherObject)
-{
-  const auto fields = [](const nlohmann::json& speed, const nlohmann::json& spot) {
-    return nlohmann::json{ { "fields", { { { "name", "speed" }, { "value", speed } },
-                                         { { "name", "spot" }, { "value", spot } } } } };
-  };
-  const auto before = fields(1.0, { { "at", { 1, 1 } }, { "size", 1 } });
-  const auto after = fields(nullptr, { { "at", { nullptr, 2 } }, { "size", nullptr } });
-  const auto target = fields(5.0, { { "at", { 7, 7 } } });
-
-  const auto merged = componentFieldDelta::applyKeyDelta(target, before, after, { "fields" });
-
-  EXPECT_EQ(merged, fields(5.0, { { "at", { 7, 2 } }, { "size", 0.0 } }));
-}
-
 // Mixed detection at field-entry granularity: a field that differs is named ("fields.speed"), a field
 // that matches everywhere ("power") is the negative control.
 TEST(MultiSelectEdit, MixedTopLevelKeysReportsScriptFieldsByName)

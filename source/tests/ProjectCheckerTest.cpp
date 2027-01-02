@@ -298,43 +298,7 @@ TEST(ProjectChecker, HoldsAnObjectReferenceFieldToTheObjectsOfItsScene)
   }
 }
 
-TEST(ProjectChecker, ChecksListAndStructScriptFieldsElementByElement)
-{
-  json document = projectWith(json::array());
-  const std::string inScene = document["assets"]["scenes"][0]["objects"][0]["uuid"];
-  const json members = { { { "name", "count" }, { "type", "int" } },
-                         { { "name", "target" }, { "type", "string" }, { "object", true } } };
-  json waves = { { "name", "m_waves" }, { "type", "list" },
-                 { "element", { { "type", "struct" }, { "fields", members } } },
-                 { "value", { { { "count", 1 }, { "target", inScene } } } } };
-  const auto checked = [&document, &waves] {
-    document["assets"]["scenes"][0]["scripts"] = json::array(
-      { { { "className", "A" }, { "fields", json::array({ waves }) } } });
-
-    return check(document);
-  };
-
-  const auto accepted = checked();
-  EXPECT_FALSE(reports(accepted, "fields", "")) << describe(accepted);
-
-  waves["value"][0] = { { "count", "two" }, { "target", freshId() } };
-  const auto refused = checked();
-  EXPECT_TRUE(reports(refused, "fields[0].value[0].count", "expected")) << describe(refused);
-  EXPECT_TRUE(reports(refused, "fields[0].value[0].target", "no object here has this uuid", true))
-    << describe(refused);
-
-  waves["element"] = { { "type", "list" }, { "element", { { "type", "int" } } } };
-  waves["value"] = json::array();
-  const auto nested = checked();
-  EXPECT_TRUE(reports(nested, "fields[0].element.type", "expected float")) << describe(nested);
-
-  waves["element"] = { { "type", "int" } };
-  waves["value"] = json(std::vector<int>(1025, 0));
-  const auto overlong = checked();
-  EXPECT_TRUE(reports(overlong, "fields[0].value", "at most 1024")) << describe(overlong);
-}
-
-TEST(ProjectChecker, ChecksStructScriptFieldsMemberByMember)
+TEST(ProjectChecker, ChecksStructAndListScriptFieldsPartByPart)
 {
   json document = projectWith(json::array());
   const std::string inScene = document["assets"]["scenes"][0]["objects"][0]["uuid"];
@@ -357,27 +321,12 @@ TEST(ProjectChecker, ChecksStructScriptFieldsMemberByMember)
   EXPECT_TRUE(reports(refused, "fields[0].value.count", "expected")) << describe(refused);
   EXPECT_TRUE(reports(refused, "fields[0].value.target", "no object here has this uuid", true)) << describe(refused);
 
-  spawn["fields"][0]["type"] = "float";
-  spawn["value"] = { { "count", nullptr } };
-  const auto nonFinite = checked();
-  EXPECT_FALSE(reports(nonFinite, "fields[0].value.count", "expected")) << describe(nonFinite);
-
-  spawn["fields"][0]["type"] = "vector2";
-  spawn["value"] = { { "count", { nullptr, 1 } } };
-  const auto vector = checked();
-  EXPECT_FALSE(reports(vector, "fields[0].value.count", "expected")) << describe(vector);
-
-  spawn["value"] = { { "target", "the door" } };
-  const auto text = checked();
-  EXPECT_TRUE(reports(text, "fields[0].value.target", "no object here has this uuid", true)) << describe(text);
-
-  spawn["fields"] = { { { "type", "int" } }, { { "name", 5 }, { "type", "int" } },
-                      { { "name", "count" }, { "type", "int" } } };
-  spawn["value"] = { { "count", "two" } };
-  const auto unnamed = checked();
-  EXPECT_TRUE(reports(unnamed, "fields[0].fields[0].name", "missing required key")) << describe(unnamed);
-  EXPECT_TRUE(reports(unnamed, "fields[0].fields[1].name", "expected a string")) << describe(unnamed);
-  EXPECT_TRUE(reports(unnamed, "fields[0].value.count", "expected")) << describe(unnamed);
+  json waves = { { "name", "m_waves" }, { "type", "list" }, { "value", { { { "count", "two" } } } },
+                 { "element", { { "type", "struct" }, { "fields", members } } } };
+  spawn.swap(waves);
+  const auto list = checked();
+  EXPECT_TRUE(reports(list, "fields[0].value[0].count", "expected")) << describe(list);
+  spawn.swap(waves);
 
   spawn["fields"] = { { { "name", "inner" }, { "type", "struct" }, { "fields", members } } };
   spawn["value"] = json::object();

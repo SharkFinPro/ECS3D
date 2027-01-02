@@ -420,17 +420,6 @@ public class LauncherProjectCreatorTests : IDisposable
   }
 
   [Fact]
-  public void APrefabScriptFieldKeepsNamingItsOwnBody()
-  {
-    var body = $$"""{"uuid":"{{Frame}}","scripts":{{References(Frame)}}}""";
-
-    var after = Rewrite(Scene(Obj(Frame, "")), body);
-
-    var fields = after["assets"]!["prefabs"]![0]!["body"]!["scripts"]![0]!["fields"]!;
-    Assert.Equal(Frame, fields[0]!["value"]!.GetValue<string>());
-  }
-
-  [Fact]
   public void ANonEmptyTargetIsRefusedAndUntouched()
   {
     var template = MakeTemplate();

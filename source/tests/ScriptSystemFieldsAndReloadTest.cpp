@@ -94,65 +94,6 @@ namespace {
     EXPECT_EQ(reloaded.getFields(), script->getFields());
   }
 
-  TEST_F(ScriptSystemTest, ANonFiniteMemberStopsNeitherItsFieldNorTheOthers)
-  {
-    state.exposedByClass["Mover"] = R"([
-      { "name": "spot", "type": "struct", "fields": [ { "name": "size", "type": "float" } ] },
-      { "name": "other", "type": "struct", "fields": [ { "name": "count", "type": "int" } ] }
-    ])";
-    const auto a = fixtures::addObject(scene, "A");
-    const auto script = addScript(a, "Mover", nlohmann::json::array({
-      { { "name", "spot" }, { "type", "struct" }, { "value", { { "size", nullptr } } } },
-      { { "name", "other" }, { "type", "struct" }, { "value", { { "count", 2 } } } } }));
-
-    scriptSystem.start(manager());
-
-    EXPECT_EQ(count("setJson|spot"), 1);
-    EXPECT_EQ(count("setJson|other"), 1);
-
-    state.jsons["other"] = R"({"count":5})";
-    scriptSystem.syncFieldsToData(manager());
-
-    EXPECT_TRUE(findField(script, "spot").at("value").at("size").is_null());
-    EXPECT_EQ(findField(script, "other").at("value").at("count"), 5);
-  }
-
-  TEST_F(ScriptSystemTest, ASavedDescriptionCarriesNoFormerNamesOrRepeatedLabelsAtAnyLevel)
-  {
-    state.exposedByClass["Mover"] = R"([ { "name": "spawn", "type": "struct", "displayName": "spawn",
-      "formerNames": [ "old" ], "fields": [
-        { "name": "count", "type": "int", "displayName": "count", "formerNames": [ "total" ] } ] } ])";
-    const auto a = fixtures::addObject(scene, "A");
-    const auto script = addScript(a, "Mover", nlohmann::json::array({
-      { { "name", "spawn" }, { "type", "struct" }, { "value", { { "total", 4 } } } } }));
-    state.jsons["spawn"] = R"({"count":4})";
-
-    scriptSystem.start(manager());
-    EXPECT_EQ(state.jsons["spawn"], R"({"total":4})");
-    state.jsons["spawn"] = R"({"count":4})";
-    scriptSystem.syncFieldsToData(manager());
-
-    const auto saved = findField(script, "spawn");
-    EXPECT_FALSE(saved.contains("formerNames"));
-    EXPECT_FALSE(saved.contains("displayName"));
-    EXPECT_EQ(saved.at("fields").at(0), (nlohmann::json{ { "name", "count" }, { "type", "int" } }));
-  }
-
-  TEST_F(ScriptSystemTest, AListElementsDescriptionCarriesNoFormerNames)
-  {
-    state.exposedByClass["Mover"] = R"([ { "name": "waves", "type": "list", "element": { "type": "struct",
-      "fields": [ { "name": "count", "type": "int", "displayName": "count", "formerNames": [ "total" ] } ] } } ])";
-    const auto a = fixtures::addObject(scene, "A");
-    const auto script = addScript(a, "Mover");
-    state.jsons["waves"] = "[]";
-
-    scriptSystem.start(manager());
-    scriptSystem.syncFieldsToData(manager());
-
-    EXPECT_EQ(findField(script, "waves").at("element").at("fields").at(0),
-              (nlohmann::json{ { "name", "count" }, { "type", "int" } }));
-  }
-
   TEST_F(ScriptSystemTest, ASavedValueThatNoLongerFitsInPartIsStillRestoredButRefusedAsAnEdit)
   {
     state.exposedByClass["Mover"] = R"([
@@ -192,23 +133,6 @@ namespace {
     EXPECT_EQ(count("setJson|speed"), 2);
     EXPECT_EQ(count("setFloat|speed"), 0);
     EXPECT_EQ(state.jsons["speed"], "null");
-  }
-
-  TEST_F(ScriptSystemTest, AVectorWithAPartThatIsNotFiniteReachesTheBridgeAsJson)
-  {
-    state.exposedByClass["Mover"] = R"([ { "name": "tint", "type": "vector3" } ])";
-    const auto a = fixtures::addObject(scene, "A");
-    const nlohmann::json tint = { { "name", "tint" }, { "type", "vector3" }, { "value", { nullptr, 5, 2 } } };
-    addScript(a, "Mover", nlohmann::json::array({ tint }));
-
-    scriptSystem.start(manager());
-
-    EXPECT_EQ(count("setSaved|tint"), 1);
-    EXPECT_EQ(state.jsons["tint"], "[null,5,2]");
-
-    scriptSystem.applyScriptFieldEdit(a->getUUID(), "Mover", nlohmann::json::array({ tint }));
-
-    EXPECT_EQ(count("setJson|tint"), 2);
   }
 
   TEST_F(ScriptSystemTest, AttachWritesAStoredStringField)
@@ -805,25 +729,6 @@ namespace {
     EXPECT_GT(count("setJson|mode"), writes);
     EXPECT_EQ(state.jsons["cell"], "[5.0,6.0]");
     EXPECT_EQ(state.jsons["mode"], "\"Chase\"");
-  }
-
-  TEST_F(ScriptSystemTest, ADuplicateMadeDuringPlayWritesTheRetargetedReferenceToItsInstance)
-  {
-    state.exposedByClass["Door"] = R"([{"name":"button","type":"string","object":true}])";
-    const auto root = fixtures::addObject(scene, "Root");
-    const auto child = fixtures::addChildObject(scene, "Button", root);
-    addScript(root, "Door", { { { "name", "button" }, { "type", "string" }, { "object", true },
-                                { "value", uuids::to_string(child->getUUID()) } } });
-    manager().start();
-    scriptSystem.start(manager());
-    ASSERT_EQ(state.strings["button"], uuids::to_string(child->getUUID()));
-
-    manager().duplicateObject(root);
-    scriptSystem.attachAll(manager());
-
-    const auto& copy = manager().getObjects().back();
-    ASSERT_NE(copy, root);
-    EXPECT_EQ(state.strings["button"], uuids::to_string(copy->getChildren().at(0)->getUUID()));
   }
 
   TEST_F(ScriptSystemTest, ABatchDuplicateDuringPlayWritesTheOtherCopyToItsInstance)

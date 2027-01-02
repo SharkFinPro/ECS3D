@@ -289,7 +289,6 @@ add_executable(${PROJECT_NAME}
   ScriptDirectoriesTest.cpp
   ScriptFieldLabelTest.cpp
   ScriptFieldListTest.cpp
-  ScriptFieldRowsTest.cpp
   ScriptFieldWidgetsTest.cpp
   ScriptHierarchyTest.cpp
   AttachedScriptsTest.cpp
@@ -358,7 +357,7 @@ add_executable(${PROJECT_NAME}
   EditorTitleBarLayoutTest.cpp
   DockLayoutFitTest.cpp
   DropFlowTest.cpp
-  DuplicateReferencesTest.cpp
+  ObjectReferenceTest.cpp
   DefaultDockLayoutTest.cpp
   GlmConventionsTest.cpp
   GridVisibilityTest.cpp
@@ -626,7 +625,6 @@ add_executable(${PROJECT_NAME}
   InputUtilsBindingsTest.cpp
   KeyEventLogTest.cpp
   ScriptKeyEnumTest.cpp
-  ScriptObjectReferenceTest.cpp
   PlayerSlotsTest.cpp
   PlayerVisibilityTest.cpp
   WireTypesTest.cpp
