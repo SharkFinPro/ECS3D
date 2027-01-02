@@ -1,4 +1,5 @@
 #include <gtest/gtest.h>
+#include "MeshCheckFixtures.h"
 #include <MeshCheck.h>
 #include <glm/vec3.hpp>
 #include <glm/geometric.hpp>
@@ -17,40 +18,7 @@
 #include <vector>
 
 namespace {
-  struct Mesh {
-    std::vector<glm::vec3> positions;
-    std::vector<uint32_t> indices;
-
-    // A quad with its own four vertices, corners counter-clockwise seen from the front.
-    void quad(const glm::vec3 a, const glm::vec3 b, const glm::vec3 c, const glm::vec3 d)
-    {
-      const auto base = static_cast<uint32_t>(positions.size());
-      positions.insert(positions.end(), { a, b, c, d });
-      for (const uint32_t i : { 0u, 1u, 2u, 0u, 2u, 3u })
-      {
-        indices.push_back(base + i);
-      }
-    }
-
-    void reverse(const std::size_t firstTriangle, const std::size_t count)
-    {
-      for (std::size_t t = firstTriangle; t < firstTriangle + count; ++t)
-      {
-        std::swap(indices[t * 3 + 1], indices[t * 3 + 2]);
-      }
-    }
-
-    void remove(const std::size_t firstTriangle, const std::size_t count)
-    {
-      const auto first = indices.begin() + static_cast<std::ptrdiff_t>(firstTriangle * 3);
-      indices.erase(first, first + static_cast<std::ptrdiff_t>(count * 3));
-    }
-
-    [[nodiscard]] meshCheck::Report check() const
-    {
-      return meshCheck::check(positions, indices);
-    }
-  };
+  using meshCheckFixtures::Mesh;
 
   template <typename Surface>
   Mesh surface(const int columns, const int rows, const Surface& at, Mesh mesh = {})
@@ -365,31 +333,6 @@ TEST(MeshCheckTest, ExtremeSizesAreHandled)
   Mesh huge;
   addCube(huge, { -1.5e38f, -1.5e38f, -1.5e38f }, 3e38f);
   expectClean(huge);
-}
-
-// Right-angled corners, each half without its slanted face (a sheet) and half without a side face (a hole).
-TEST(MeshCheckTest, ManySmallOpenPartsAreEachJudged)
-{
-  constexpr uint32_t parts = 50000;
-  Mesh mesh;
-  for (uint32_t i = 0; i < parts; ++i)
-  {
-    const glm::vec3 o(static_cast<float>(i % 200) * 2.0f, static_cast<float>(i / 200) * 2.0f, 0.0f);
-    mesh.positions.insert(mesh.positions.end(),
-                          { o, o + glm::vec3(1, 0, 0), o + glm::vec3(0, 1, 0), o + glm::vec3(0, 0, 1) });
-    const uint32_t b = i * 4;
-    if (i % 2 == 0)
-    {
-      mesh.indices.insert(mesh.indices.end(), { b, b + 2, b + 1, b, b + 1, b + 3, b, b + 3, b + 2 });
-    }
-    else
-    {
-      mesh.indices.insert(mesh.indices.end(), { b, b + 1, b + 3, b, b + 3, b + 2, b + 1, b + 2, b + 3 });
-    }
-  }
-
-  ASSERT_LE(mesh.indices.size() / 3, meshCheck::maxTriangles);
-  EXPECT_EQ(mesh.check().openEdges, parts / 2 * 3);
 }
 
 TEST(MeshCheckTest, ACavityInTheLargestPartIsFoundAmongManyParts)

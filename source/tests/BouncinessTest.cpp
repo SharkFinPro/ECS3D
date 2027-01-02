@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include "CollisionSystem.h"
+#include "BouncinessFixtures.h"
 #include "PhysicsSystem.h"
 #include "PhysicsTestHelpers.h"
 #include "TerrainRestingFixtures.h"
@@ -17,111 +18,17 @@
 #include <glm/vec3.hpp>
 #include <algorithm>
 #include <cmath>
-#include <iostream>
-#include <memory>
-#include <optional>
-#include <string>
 #include <vector>
 
 namespace {
   using fixtures::addObject;
   using fixtures::positionOf;
   using fixtures::transformOf;
-
-  constexpr float tick = 1.0f / 50.0f;
-  constexpr int ticksPerSecond = 50;
-  constexpr float dropHeight = 20.0f;
-
-  struct Body {
-    std::shared_ptr<Object> object;
-    std::shared_ptr<RigidBody> body;
-  };
-
-  struct World {
-    fixtures::Scene scene = fixtures::makeScene();
-    CollisionSystem collisions;
-
-    // A static box; the default floor's top is the plane y = 0.
-    std::shared_ptr<Collider> wall(const glm::vec3& position = { 0, -1, 0 }, const glm::vec3& scale = { 20, 1, 20 })
-    {
-      return fixtures::addBoxCollider(addObject(scene, "Static", position, scale));
-    }
-
-    // Radius 1, so it rests on the default floor with its center at height 1.
-    Body ball(const glm::vec3& position, const float bounciness)
-    {
-      const auto object = addObject(scene, "Ball", position);
-      const auto collider = fixtures::addSphereCollider(object, 1.0f);
-      collider->setBounciness(bounciness);
-
-      return { object, physicsFixtures::addBody(object, true) };
-    }
-
-    // Two units a side.
-    Body box(const glm::vec3& position, const float bounciness)
-    {
-      const auto object = addObject(scene, "Box", position, glm::vec3(1));
-      const auto collider = fixtures::addBoxCollider(object);
-      collider->setBounciness(bounciness);
-
-      return { object, physicsFixtures::addBody(object, true) };
-    }
-
-    void step()
-    {
-      PhysicsSystem::fixedUpdate(*scene.objectManager, tick);
-      collisions.fixedUpdate(*scene.objectManager, tick);
-    }
-
-    void run(const int ticks)
-    {
-      for (int i = 0; i < ticks; ++i)
-      {
-        step();
-      }
-    }
-  };
-
-  // The height of each apex above the body's resting height, in order.
-  template <typename Step>
-  std::vector<float> rebounds(const Body& body, Step step, const float restHeight, const size_t count,
-                              const int ticks)
-  {
-    std::vector<float> apexes;
-    float previous = positionOf(body.object).y;
-    bool rising = false;
-    for (int i = 0; i < ticks && apexes.size() < count; ++i)
-    {
-      step();
-      const float height = positionOf(body.object).y;
-      if (rising && height < previous)
-      {
-        apexes.push_back(previous - restHeight);
-      }
-      // The two ticks either side of an apex can be level with each other.
-      if (height != previous)
-      {
-        rising = height > previous;
-      }
-      previous = height;
-    }
-
-    return apexes;
-  }
+  using namespace bouncinessFixtures;
 
   std::vector<float> rebounds(World& world, const Body& body, const size_t count)
   {
     return rebounds(body, [&world] { world.step(); }, 1.0f, count, 60 * ticksPerSecond);
-  }
-
-  void print(const std::string& what, const std::vector<float>& apexes)
-  {
-    std::cout << what << " rebounds:";
-    for (const float apex : apexes)
-    {
-      std::cout << ' ' << apex;
-    }
-    std::cout << '\n';
   }
 }
 
@@ -245,37 +152,6 @@ TEST(Bounciness, ABallBouncesOnTerrain)
   ASSERT_EQ(apexes.size(), 1u);
   print("terrain 0.8", apexes);
   EXPECT_NEAR(apexes[0], 0.64f * dropHeight, 0.05f * 0.64f * dropHeight);
-}
-
-TEST(Bounciness, ABouncyBallOnTerrainReboundsLowerEveryTimeThenSleeps)
-{
-  for (const float bounciness : { 0.3f, 0.8f, 0.9f })
-  {
-    SCOPED_TRACE(bounciness);
-    terrainResting::World world(terrainResting::flatGround());
-    auto ball = terrainResting::addBody(world, terrainResting::Shape::sphere, { 48, 1.0f + dropHeight, 48 },
-                                        { 0, 0, 0 }, 0.5f);
-    ball.object->getComponent<Collider>(ComponentType::collider)->setBounciness(bounciness);
-
-    int ticks = 0;
-    const auto apexes = rebounds({ ball.object, ball.body }, [&]
-    {
-      world.tickOnce();
-      ++ticks;
-    }, 1.0f, 100, 30 * ticksPerSecond);
-
-    print("terrain " + std::to_string(bounciness), apexes);
-    ASSERT_FALSE(apexes.empty());
-    EXPECT_GT(apexes.front(), 0.9f * bounciness * bounciness * dropHeight);
-    float previous = dropHeight;
-    for (const float apex : apexes)
-    {
-      ASSERT_LT(apex, previous);
-      previous = apex;
-    }
-    EXPECT_TRUE(ball.body->isAsleep());
-    EXPECT_NEAR(positionOf(ball.object).y, 1.0f, 0.02f);
-  }
 }
 
 TEST(Bounciness, AStackSetDownAtRestStandsAndSleeps)
@@ -477,50 +353,6 @@ TEST(Bounciness, ABallReboundsOffAStandingStackAndWakesASleeper)
     const auto landing = landOn(world, stack);
     expectReboundWithoutSinking(sleeper ? "on a sleeper" : "on a stack", landing);
     EXPECT_TRUE(landing.woke);
-  }
-}
-
-TEST(Bounciness, ATumblingBoxGainsNoEnergyFromItsBounces)
-{
-  // Of this energy, per unit mass: a cube of half size 1 has two thirds of its mass as inertia about every axis.
-  const auto energyOfBox = [](const Body& box)
-  {
-    const glm::vec3 velocity = box.body->getVelocity() / tick;
-    const glm::vec3 spin = glm::radians(box.body->getAngularVelocity());
-
-    return 0.5f * glm::dot(velocity, velocity) + glm::dot(spin, spin) / 3.0f +
-           9.81f * PhysicsSystem::unitsPerMeter * positionOf(box.object).y;
-  };
-
-  for (const float tilt : { 13.0f, 39.0f, 65.0f })
-  {
-    for (const float roll : { 17.0f, 34.0f, 68.0f })
-    {
-      for (const float height : { 4.0f, 10.0f, 25.0f })
-      {
-        for (const float spin : { 0.0f, 200.0f, 600.0f })
-        {
-          SCOPED_TRACE(testing::Message() << tilt << ' ' << roll << ' ' << height << ' ' << spin);
-          World world;
-          world.wall({ 0, -1, 0 }, { 500, 1, 500 });
-          const auto box = world.box({ 0, height, 0 }, 1.0f);
-          box.body->setFriction(0.6f);
-          transformOf(box.object)->setRotation({ tilt, 0, roll });
-          box.body->setAngularVelocity({ spin, 0, 0.5f * spin });
-
-          const float start = energyOfBox(box);
-          float most = start;
-          for (int i = 0; i < 5 * ticksPerSecond; ++i)
-          {
-            world.step();
-            most = std::max(most, energyOfBox(box));
-          }
-
-          // The tick's gravity not yet moved by shows as a few percent.
-          ASSERT_LT(most, 1.08f * start);
-        }
-      }
-    }
   }
 }
 

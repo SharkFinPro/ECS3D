@@ -516,7 +516,7 @@ apply as for any collider.
 (boxes, hulls, capsules and spheres on a 20 degree slope, stacks and wide boxes on rolling terrain, ridges and
 gullies on and off the lattice, a brush dig and a brush fill under a resting box, a hull in a dimple, and the
 collision cost of 200
-resting boxes against a box floor, which runs only in Release). `TerrainContactTest.cpp` covers contact shapes.
+resting boxes against a box floor, which runs only in Release). `integration/TerrainContactTest.cpp` covers contact shapes.
 The one `DISABLED_` scene is the lattice-aligned dome crest stack.
 
 ## Rendering

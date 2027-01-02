@@ -211,7 +211,7 @@ namespace {
   };
 }
 
-TEST(RetainedSubmissionsTest, BatchAndTailAlwaysHoldExactlyTheSubmissions)
+TEST(RetainedSubmissionsLongTest, BatchAndTailAlwaysHoldExactlyTheSubmissions)
 {
   RandomScene scene;
   Retained retained;

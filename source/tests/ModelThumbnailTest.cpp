@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include "ModelThumbnail.h"
+#include "ModelThumbnailFixtures.h"
 #include <glm/geometric.hpp>
 #include <glm/vec3.hpp>
 #include <algorithm>
@@ -17,32 +18,10 @@
 
 using thumbnail::drawModelThumbnail;
 using thumbnail::RgbaImage;
+using modelThumbnailFixtures::TestMesh;
 
 namespace
 {
-  struct TestMesh
-  {
-    std::vector<glm::vec3> positions;
-    std::vector<glm::vec3> normals;
-    std::vector<std::uint32_t> indices;
-
-    void quad(const std::array<glm::vec3, 4>& corners, const glm::vec3& normal)
-    {
-      const auto first = static_cast<std::uint32_t>(positions.size());
-      positions.insert(positions.end(), corners.begin(), corners.end());
-      normals.insert(normals.end(), 4, normal);
-      for (const std::uint32_t offset : { 0u, 1u, 2u, 0u, 2u, 3u })
-      {
-        indices.push_back(first + offset);
-      }
-    }
-
-    [[nodiscard]] std::optional<RgbaImage> draw() const
-    {
-      return drawModelThumbnail(positions, normals, indices);
-    }
-  };
-
   TestMesh cube(const float side = 1.0f, const glm::vec3 offset = glm::vec3(0.0f))
   {
     TestMesh mesh;
@@ -289,21 +268,4 @@ TEST(ModelThumbnail, AFlatCardSeenEdgeOnFromTheFrontRightIsStillShown)
     ASSERT_TRUE(image);
     EXPECT_GT(opaquePixels(*image), 2000u);
   }
-}
-
-TEST(ModelThumbnail, AMeshThatOverdrawsThePictureWithoutEndIsGivenUp)
-{
-  TestMesh mesh;
-  mesh.positions = { { -1, -1, 0 }, { 1, -1, 0 }, { 0, 1, 0 } };
-  const auto repeat = [&mesh](const int times) {
-    mesh.indices.clear();
-    for (int i = 0; i < times; ++i)
-    {
-      mesh.indices.insert(mesh.indices.end(), { 0, 1, 2 });
-    }
-    return mesh.draw();
-  };
-
-  EXPECT_TRUE(repeat(200));
-  EXPECT_FALSE(repeat(3000));
 }

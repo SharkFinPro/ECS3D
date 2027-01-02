@@ -1,17 +1,48 @@
-# Tests that step whole scenes or body simulations for seconds, generate the Terrain Basin tiles, or start a
-# server. What they share with ECS3DTests comes from ECS3DTestSupport.
+# Slow tests: ones that step whole scenes or body simulations for seconds, generate the Terrain Basin tiles, start a
+# server, or would keep a unit suite over 5 seconds. What they share with ECS3DTests comes from ECS3DTestSupport.
 add_executable(ECS3DIntegrationTests
   BasinBenchmarkTest.cpp
+  BouncinessLongTest.cpp
   CoinRushSamplePhysicsTest.cpp
   CollisionIslandTest.cpp
+  ComponentFiniteValuesTest.cpp
+  CylinderFlushContactTest.cpp
+  CylinderPenetrationLongTest.cpp
+  DefaultParticlesTest.cpp
+  DefaultProjectTest.cpp
   DefaultTerrainCavesTest.cpp
   DefaultTerrainCavesPhysicsTest.cpp
+  DefaultTerrainTest.cpp
   DefaultTerrainTilesTest.cpp
   DefaultTerrainTilesPhysicsTest.cpp
   DefaultWelcomePhysicsTest.cpp
+  DefaultWelcomeTest.cpp
+  EntryChangesEquivalenceTest.cpp
   FastBodyTest.cpp
+  HingeJointCartTest.cpp
+  HingeJointSolverTest.cpp
+  MeshCheckLongTest.cpp
+  MeshCutLongTest.cpp
+  MeshDropTest.cpp
+  MeshFacesLongTest.cpp
+  MeshGapTest.cpp
+  MeshLipTest.cpp
+  MeshOracleShapes.cpp
+  MeshOracleTest.cpp
+  MeshPhysicsLedgeLongTest.cpp
+  MeshPhysicsLongTest.cpp
+  MeshRimLongTest.cpp
+  MeshSeamTest.cpp
+  MeshSideContactLongTest.cpp
+  MeshSmallBodyTest.cpp
+  MeshThrowLongTest.cpp
+  MeshValleyTest.cpp
+  ModelThumbnailLongTest.cpp
+  ObjectClipboardLongTest.cpp
+  PhysicsCombinationLongTest.cpp
   PhysicsGenericRestingParityTest.cpp
   PhysicsGenericRestingShapesTest.cpp
+  PhysicsMaterialContactTest.cpp
   PhysicsPlaygroundSamplePhysicsTest.cpp
   PhysicsPlaygroundSamplePyramidTest.cpp
   PhysicsPlaygroundSampleRaceTest.cpp
@@ -19,14 +50,34 @@ add_executable(ECS3DIntegrationTests
   PhysicsStackingTest.cpp
   PhysicsTippingTest.cpp
   PhysicsTwoBodyTest.cpp
+  ProjectCheckerLongTest.cpp
+  RetainedSubmissionsRandomTest.cpp
+  RigidBodyAxisLockLongTest.cpp
+  RigidBodyKinematicSleepTest.cpp
+  RigidBodyKinematicTest.cpp
+  SceneQueryTreeLongTest.cpp
+  ShapeQueryRandomLongTest.cpp
+  StaticMeshShapeQueryTest.cpp
+  StaticMeshShapeRandomTest.cpp
+  TerrainContactTest.cpp
+  TerrainFormatTest.cpp
   TerrainGateTest.cpp
   TerrainMeasurementTest.cpp
   TerrainPhysicsTest.cpp
   TerrainPredictionTest.cpp
+  TerrainRaycastTest.cpp
+  TerrainRedistanceLongTest.cpp
   TerrainRestingTest.cpp
+  TerrainSamplingTest.cpp
   TerrainSeamNormalsTest.cpp
+  TextureThumbnailsTest.cpp
+  TriangleMeshLongTest.cpp
+  WelcomeSoundsTest.cpp
+  WireTruncationSweepTest.cpp
   DefaultTerrainTilesFixture.h
+  MeshOracleShapes.h
   PhysicsGenericRestingFixtures.h
+  ../ProcessCpuClock.h
 )
 
 # These are the long tests, so a parallel run starts them ahead of the unit suite.

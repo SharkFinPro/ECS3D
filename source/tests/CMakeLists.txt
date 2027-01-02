@@ -91,14 +91,12 @@ add_executable(${PROJECT_NAME}
   CapsuleRollingTest.cpp
   CapsuleSceneQueryTest.cpp
   CylinderColliderTest.cpp
-  CylinderFlushContactTest.cpp
   CylinderPenetrationTest.cpp
   CylinderGizmoTest.cpp
   CylinderNarrowPhaseTest.cpp
   CylinderPhysicsTest.cpp
   CylinderRollingTest.cpp
   CylinderSceneQueryTest.cpp
-  ComponentFiniteValuesTest.cpp
   ComponentLookupTest.cpp
   ChecksumScheduleTest.cpp
   CameraCutTest.cpp
@@ -114,12 +112,10 @@ add_executable(${PROJECT_NAME}
   AnimationAssetsTest.cpp
   BoneTransformTest.cpp
   PoseMathTest.cpp
-  HingeJointCartTest.cpp
   HingeJointFixtures.h
   KinematicFixtures.h
   HingeJointLimitsTest.cpp
   HingeJointRowsTest.cpp
-  HingeJointSolverTest.cpp
   HingeJointTest.cpp
   HingeJointEditorTest.cpp
   HingeJointInspectorTest.cpp
@@ -222,8 +218,6 @@ add_executable(${PROJECT_NAME}
   StaticMeshQueryTestHelpers.h
   StaticMeshRebuildTest.cpp
   StaticMeshSphereQueryTest.cpp
-  StaticMeshShapeQueryTest.cpp
-  StaticMeshShapeRandomTest.cpp
   StoredComponentTest.cpp
   TriangleMeshTest.cpp
   RotationConventionTest.cpp
@@ -252,8 +246,6 @@ add_executable(${PROJECT_NAME}
   RigidBodyAxisLockTest.cpp
   RigidBodyCenterOfMassTest.cpp
   RigidBodyDampingTest.cpp
-  RigidBodyKinematicSleepTest.cpp
-  RigidBodyKinematicTest.cpp
   ObjectHandlesTest.cpp
   LightRendererTest.cpp
   ParticleEmitterTest.cpp
@@ -329,7 +321,6 @@ add_executable(${PROJECT_NAME}
   ThumbnailImageTest.cpp
   ThumbnailStoreTest.cpp
   TexturePreviewTest.cpp
-  TextureThumbnailsTest.cpp
   ThumbnailAtlasTest.cpp
   ThumbnailDecoderTest.cpp
   AtlasPageWriterTest.cpp
@@ -456,31 +447,21 @@ add_executable(${PROJECT_NAME}
   TerrainChunkTest.cpp
   TerrainCodecTest.cpp
   TerrainComponentTest.cpp
-  TerrainContactTest.cpp
   MeshContactCasesTest.cpp
   MeshContactFixtures.h
   MeshContactTest.cpp
   MeshCutTest.cpp
   MeshFacesTest.cpp
-  MeshDropTest.cpp
-  MeshGapTest.cpp
   MeshFixtures.h
   MeshGeometry.h
   MeshPhysicsGroundTest.cpp
   MeshPhysicsLedgeTest.cpp
   MeshPhysicsTest.cpp
   MeshSideContactTest.cpp
-  MeshSeamTest.cpp
-  MeshLipTest.cpp
   MeshRimTest.cpp
-  MeshSmallBodyTest.cpp
-  MeshOracleShapes.cpp
-  MeshOracleShapes.h
-  MeshOracleTest.cpp
   MeshBodyTest.cpp
   MeshThrowTest.cpp
   MeshTouchTest.cpp
-  MeshValleyTest.cpp
   MeshWorld.h
   TerrainCreateFlowTest.cpp
   TerrainCreateHeightmapTest.cpp
@@ -497,7 +478,6 @@ add_executable(${PROJECT_NAME}
   TerrainEditTest.cpp
   TerrainFileRecoveryTest.cpp
   TerrainFilesTest.cpp
-  TerrainFormatTest.cpp
   TerrainGeneratorsTest.cpp
   TerrainMaterialRemapTest.cpp
   TerrainMaterialRestoreTest.cpp
@@ -510,7 +490,7 @@ add_executable(${PROJECT_NAME}
   TerrainPlaySnapshotTest.cpp
   TerrainProjectLoadTest.cpp
   TerrainProjectSaveTest.cpp
-  TerrainRaycastTest.cpp
+  TerrainRaycastLastLayerTest.cpp
   TerrainReadoutTest.cpp
   TerrainRedistanceTest.cpp
   TerrainRegionFormatTest.cpp
@@ -521,7 +501,6 @@ add_executable(${PROJECT_NAME}
   TerrainRestingFixtures.h
   TerrainReplicationTest.cpp
   TerrainRuntimeCreateTest.cpp
-  TerrainSamplingTest.cpp
   TerrainSceneQueryTest.cpp
   TerrainShadowVotesTest.cpp
   TerrainSideVotesTest.cpp
@@ -557,17 +536,10 @@ add_executable(${PROJECT_NAME}
   PhysicsSleepTest.cpp
   PhysicsFrictionHoldTest.cpp
   PhysicsMaterialAssetTest.cpp
-  PhysicsMaterialContactTest.cpp
   PhysicsMaterialEditsTest.cpp
   PhysicsMaterialUseTest.cpp
-  DefaultParticlesTest.cpp
-  DefaultProjectTest.cpp
   EmptyTemplateTest.cpp
   DefaultShapesTest.cpp
-  DefaultTerrainTest.cpp
-  ProcessCpuClock.h
-  DefaultWelcomeTest.cpp
-  WelcomeSoundsTest.cpp
   ShapeDropTest.cpp
   RuntimeComponentTest.cpp
   ScriptComponentOpsTest.cpp
@@ -631,7 +603,6 @@ add_executable(${PROJECT_NAME}
   PlayerSlotsTest.cpp
   PlayerVisibilityTest.cpp
   WireTypesTest.cpp
-  WireTruncationSweepTest.cpp
   WireTruncation.h
   WireTruncationFixtures.h
   MessageQueueTest.cpp
@@ -640,7 +611,6 @@ add_executable(${PROJECT_NAME}
   RenderComponentsTest.cpp
   RenderSceneCacheTest.cpp
   RetainedSubmissionsFixtures.h
-  RetainedSubmissionsRandomTest.cpp
   RetainedSubmissionsTest.cpp
   LiveObjectTrackerTest.cpp
   SubmissionBatchTest.cpp
@@ -660,6 +630,23 @@ add_executable(${PROJECT_NAME}
   TerrainFilesFixtures.h
   TerrainFormatFixtures.h
   TerrainStreamerFixtures.h
+  TerrainRaycastFixtures.h
+  MeshRimFixtures.h
+  ObjectClipboardFixtures.h
+  ShapeQueryRandomFixtures.h
+  MeshCutFixtures.h
+  MeshThrowFixtures.h
+  MeshPhysicsFixtures.h
+  BouncinessFixtures.h
+  CylinderPenetrationFixtures.h
+  ModelThumbnailFixtures.h
+  SceneQueryTreeFixtures.h
+  MeshCheckFixtures.h
+  RigidBodyAxisLockFixtures.h
+  ProjectCheckerFixtures.h
+  PhysicsCombinationFixtures.h
+  MeshSideContactFixtures.h
+  TerrainRedistanceFixtures.h
 
   # What is left here needs ImGui. Everything else headless is in the *Core libraries.
 
@@ -902,12 +889,13 @@ endif()
 
 # The managed (C#) test project, run through `dotnet test` rather than a native executable - registered
 # as its own CTest test so `check` (and CI) covers the managed assemblies the same way it covers the
-# native ones. Guarded on DOTNET_EXE (set by find_package(Dotnet REQUIRED), which every
-# managed-assembly-owning lib already pulls in via clrHost/cmake/loadCS.cmake by the time this directory
-# is processed - libs/ is added before tests/ in source/CMakeLists.txt) rather than unconditionally,
-# mirroring how the suite above is gated on BUILD_TESTING: a configure that somehow never reached the
-# managed toolchain skips this test instead of failing here on an unset DOTNET_EXE.
-if(DOTNET_EXE)
+# native ones. Registered only with the integration tests, since each entry is long. Guarded on DOTNET_EXE
+# (set by find_package(Dotnet REQUIRED), which every managed-assembly-owning lib already pulls in via
+# clrHost/cmake/loadCS.cmake by the time this directory is processed - libs/ is added before tests/ in
+# source/CMakeLists.txt) rather than unconditionally, mirroring how the suite above is gated on
+# BUILD_TESTING: a configure that somehow never reached the managed toolchain skips this test instead of
+# failing here on an unset DOTNET_EXE.
+if(DOTNET_EXE AND ECS3D_INTEGRATION_TESTS)
   set(ECS3D_MANAGED_TESTS_ROOT "${CMAKE_BINARY_DIR}/ECS3DManagedTests")
   set(ECS3D_MANAGED_TESTS_CSPROJ "${CMAKE_CURRENT_SOURCE_DIR}/managed/ECS3DManagedTests.csproj")
 
@@ -929,7 +917,7 @@ if(DOTNET_EXE)
   function(ecs3d_add_managed_test name)
     add_test(NAME ${name} COMMAND ${DOTNET_EXE} ${ARGN})
     set_tests_properties(${name} PROPERTIES
-      LABELS "managed"
+      LABELS "integration;managed"
       COST 1000
     )
   endfunction()
