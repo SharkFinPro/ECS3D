@@ -399,7 +399,7 @@ body that does not parse or load adds nothing, and so does a scene add for a uui
 already holds. A scene add whose name another scene or any registry path key (a prefab, say) already holds is
 renamed with a " (N)" suffix, and so is a scene loaded from a snapshot or file. Any other add (prefab, model,
 texture, audio, script) whose key belongs to a record of a different type is refused instead, with a warning
-(`applyAddAsset` returns false and the server logs the refusal); a same-type prefab, particle effect, physics material, skeleton or clip
+(`applyAddAsset` returns false and the server logs the refusal); a same-type prefab, particle effect, physics material, skeleton, clip or ragdoll
 updates its body.
 A reason is logged by `applyAddAsset` itself, or handed to the caller's `RefusalLog` when it passes one, as the server
 does ([apps.md](apps.md#bad-client-messages)). `applyAddAsset` also refuses, with a reason, a record `refuseAddedAssetReason` rejects: a nil uuid; a
@@ -419,7 +419,7 @@ The Assets panel also creates scenes, scripts and empty prefabs.
 It offers them from a "+" button and an empty-space context menu, not only the menu bar.
 Each prefills a unique default name (`AssetNaming.h`).
 The panel refuses a taken script name, and a taken scene or prefab name.
-Scenes, prefabs, particle effects, physics materials, skeletons and clips share one name space, because the registry
+Scenes, prefabs, particle effects, physics materials, skeletons, clips and ragdolls share one name space, because the registry
 keys them by path.
 A sound is a file-backed record like a texture: a uuid and a project-relative path, with the wire type `audio` and an
 `audio` array in the project file, which an older project may lack. Nothing decodes it.
