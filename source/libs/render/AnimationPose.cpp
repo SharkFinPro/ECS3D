@@ -254,11 +254,6 @@ std::shared_ptr<const BoundClip> RigPlayback::boundClip(const uuids::uuid& clip,
 {
   const auto asset = clip.is_nil() ? nullptr : assets.animationClip(clip);
 
-  if (!asset || !skeleton)
-  {
-    return nullptr;
-  }
-
   const auto isBound = [&](const Playing& last) {
     return last.clip && last.clip->clip == asset && last.clip->skeleton == skeleton;
   };
