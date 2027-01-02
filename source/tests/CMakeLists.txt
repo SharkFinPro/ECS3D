@@ -121,6 +121,7 @@ add_executable(${PROJECT_NAME}
   RagdollCodecTest.cpp
   RagdollStarterTest.cpp
   RagdollTest.cpp
+  RagdollAssetTest.cpp
   BoneTransformTest.cpp
   PoseMathTest.cpp
   HingeJointFixtures.h

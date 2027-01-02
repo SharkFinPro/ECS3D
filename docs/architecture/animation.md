@@ -6,7 +6,7 @@ rigged test models, and update it in the same change when that behavior moves.
 ## What exists
 
 Skeletal animation is so far data and math in `source/libs/data/animation/`, headless, the
-[asset records](#asset-records) that hold skeletons and clips, the [`Animator`](#animator) component and
+[asset records](#asset-records) that hold skeletons, clips and ragdolls, the [`Animator`](#animator) component and
 [ragdoll definitions](#ragdolls).
 [Importing a model](#importing-a-model) makes those records. A view [draws](#drawing) a model that has a skeleton as a
 rig, posed by what its `Animator` says ([playing a state in a view](#playing-a-state-in-a-view)); any other model is
@@ -226,30 +226,34 @@ build the input by hand.
 
 ## Asset records
 
-A skeleton and a clip are body-carrying assets (`AssetType::Skeleton`, `AssetType::AnimationClip`), with their code in
-`source/libs/data/assets/AnimationAssets.{h,cpp}`.
+A skeleton, a clip and a ragdoll are body-carrying assets (`AssetType::Skeleton`, `AssetType::AnimationClip`,
+`AssetType::Ragdoll`), with their code in `source/libs/data/assets/AnimationAssets.{h,cpp}`.
 
-- **Ids are derived:** a name-based (version 5) uuid with the model's uuid as namespace and the name `skeleton` or
-  `clip:<clip name>`, so the same model and clip name always give the same record.
-- **The registry key** (`AssetRecord::path`, `name` in a project) is `<model uuid>/skeleton` or
-  `<skeleton uuid>/<clip name>`. A clip name may hold `/`.
+- **Ids are derived:** a name-based (version 5) uuid with the model's uuid as namespace and the name `skeleton`,
+  `clip:<clip name>` or `ragdoll`, so the same model and clip name always give the same record.
+- **The registry key** (`AssetRecord::path`, `name` in a project) is `<model uuid>/skeleton`,
+  `<skeleton uuid>/<clip name>` or `<model uuid>/ragdoll`. A clip name may hold `/`.
+- **A skeleton has one ragdoll** (`ragdollForSkeleton`), so every object and model that uses the skeleton shares it.
+  Its model is the one in the skeleton's body, and it is not keyed under the skeleton, where a clip named `ragdoll`
+  would take the key. Importing a model or clips leaves it alone. No import or editor action makes one yet.
 - **Bodies** are the codec's JSON ([File format](#file-format)) plus `"model"` for a skeleton and `"skeleton"` for a
-  clip.
+  clip or a ragdoll.
 - **A model may name its skeleton** (`AssetRecord::skeleton`, the optional `"skeleton"` of a model), so that several
   models share one. Nil, the default, means the skeleton derived from the model. `skeletonForModel` reads a named one
   first and gives nothing when no skeleton record has it, without falling back. Only code sets it so far, through the
   `setModelSkeleton` message ([replication.md](replication.md#asset-mutations)).
 - **A record is refused** (`animationRecordProblem`) when its body or codec fails, the owner uuid is missing or nil, a
-  clip has no name or its skeleton is not registered, or its uuid or key is not the derived one. So is a clip
+  clip has no name, the skeleton of a clip or ragdoll is not registered, or its uuid or key is not the derived one. A
+  ragdoll body whose bone the skeleton lacks is not refused, and the project checker warns of it. So is a clip
   name too long for an `addAsset` (the key is at most `maxAssetNameLength` bytes). The registry, the add
   from an editor and the project checker all ask it. A skeleton whose model has no record is fine.
-- So a clip must be registered after its skeleton: a project load and a snapshot take skeletons first.
-- **The registry keeps what it parsed** (`AssetRegistry::skeleton` and `animationClip`), so reading one parses nothing.
-- **Deleting takes the rig along** (`assetsRemovedWith`): a skeleton takes its clips, and a model takes its named and
-  its derived skeleton, each with its clips, unless another model uses it. The editor sends one `removeAsset` per asset,
+- So a clip or ragdoll must be registered after its skeleton: a project load and a snapshot take skeletons first.
+- **The registry keeps what it parsed** (`AssetRegistry::skeleton`, `animationClip` and `ragdoll`), so reading one parses nothing.
+- **Deleting takes the rig along** (`assetsRemovedWith`): a skeleton takes its clips and ragdoll, and a model takes
+  its named and its derived skeleton, each with those, unless another model uses it. The editor sends one `removeAsset` per asset,
   the picked one last, as one undo step ([undo-redo.md](undo-redo.md#grouped-entries)). The registry and the server
-  remove only the asset a message names. Clips left without their skeleton are refused, and so dropped, on the next
-  load and by a view that takes a snapshot meanwhile.
+  remove only the asset a message names. Clips and ragdolls left without their skeleton are refused, and so dropped,
+  on the next load and by a view that takes a snapshot meanwhile.
 - A script's `string` field marked `[AnimationClipReference]` is drawn as a clip slot.
 
 `edits/RigEdits.{h,cpp}` plans what a model file's skeleton and clips change, and applies the plan as one undo step.
@@ -263,7 +267,7 @@ A skeleton and a clip are body-carrying assets (`AssetType::Skeleton`, `AssetTyp
 - A changed skeleton that other models name gives a warning. A record body over `maxRigBodyBytes` is not planned,
   since an edit server drops a connection that sends a message over 64 MiB.
 - Limits: that cap is per record, and all bodies together still have to fit one snapshot message (64 MiB). Undoing an
-  import removes the skeleton even when another editor has since attached clips or models to it.
+  import removes the skeleton even when another editor has since attached clips, a ragdoll or models to it.
 
 ## Importing a model
 

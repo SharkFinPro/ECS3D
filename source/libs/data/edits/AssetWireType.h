@@ -24,6 +24,7 @@ namespace edits {
     case AssetType::PhysicsMaterial: return "physicsMaterial";
     case AssetType::Skeleton: return "skeleton";
     case AssetType::AnimationClip: return "animationClip";
+    case AssetType::Ragdoll: return "ragdoll";
     default: return "";
   }
 }
@@ -83,6 +84,11 @@ namespace edits {
   if (type == "animationClip")
   {
     return AssetType::AnimationClip;
+  }
+
+  if (type == "ragdoll")
+  {
+    return AssetType::Ragdoll;
   }
 
   return AssetType::Unknown;

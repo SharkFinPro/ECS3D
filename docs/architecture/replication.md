@@ -382,7 +382,7 @@ dangle** — `removeAsset` drops the record; `GpuAssetCache`/`AssetRegistry` loo
 missing uuid so referencing slots just show "None" in the inspector and the viewport draws the missing-asset
 placeholder (a magenta and black checker; see `GpuAssetCache::getDrawnObject`). The editor warns before
 deleting by scanning its replicated scenes + prefab bodies for the uuid ("referenced by N objects", `editor/AssetReferences.{h,cpp}`, headless); no server-side refusal or
-cascade exists (a known gap, not yet scheduled). The skeletons and clips that go with a model or skeleton are one
+cascade exists (a known gap, not yet scheduled). The skeletons, clips and ragdolls that go with a model or skeleton are one
 `removeAsset` each from the editor ([animation.md](animation.md#asset-records)). A Scene record is regenerated from the `SceneManager` on every
 snapshot, so a display override on it would not survive; that is why a scene rename changes the name itself and a
 scene delete removes the scene from the `SceneManager`. Undoing a delete re-adds the whole
@@ -399,7 +399,7 @@ body that does not parse or load adds nothing, and so does a scene add for a uui
 already holds. A scene add whose name another scene or any registry path key (a prefab, say) already holds is
 renamed with a " (N)" suffix, and so is a scene loaded from a snapshot or file. Any other add (prefab, model,
 texture, audio, script) whose key belongs to a record of a different type is refused instead, with a warning
-(`applyAddAsset` returns false and the server logs the refusal); a same-type prefab, particle effect, physics material, skeleton or clip
+(`applyAddAsset` returns false and the server logs the refusal); a same-type prefab, particle effect, physics material, skeleton, clip or ragdoll
 updates its body.
 A reason is logged by `applyAddAsset` itself, or handed to the caller's `RefusalLog` when it passes one, as the server
 does ([apps.md](apps.md#bad-client-messages)). `applyAddAsset` also refuses, with a reason, a record `refuseAddedAssetReason` rejects: a nil uuid; a
@@ -419,15 +419,15 @@ The Assets panel also creates scenes, scripts and empty prefabs.
 It offers them from a "+" button and an empty-space context menu, not only the menu bar.
 Each prefills a unique default name (`AssetNaming.h`).
 The panel refuses a taken script name, and a taken scene or prefab name.
-Scenes, prefabs, particle effects, physics materials, skeletons and clips share one name space, because the registry
+Scenes, prefabs, particle effects, physics materials, skeletons, clips and ragdolls share one name space, because the registry
 keys them by path.
 A sound is a file-backed record like a texture: a uuid and a project-relative path, with the wire type `audio` and an
 `audio` array in the project file, which an older project may lack. Nothing decodes it.
 A particle effect is a name-keyed record like a prefab, with its JSON body inline and the wire type `particleEffect`; `AssetRegistry::particleEffect(uuid)` returns the parsed effect, cached against the body string. Projects save effects in a `particleEffects` array beside `prefabs`, and the snapshot carries them with the other flat assets. A project record whose effect body no longer loads is refused on load and so dropped on the next save, the same as a prefab.
 A physics material is carried the same way, with the wire type `physicsMaterial` and a `physicsMaterials` array, and
 its body is refused rather than clamped when a value is out of range.
-Skeletons and animation clips are carried the same way (wire types `skeleton` and `animationClip`), a snapshot writing
-every skeleton before any clip; their ids and refusals are in [animation.md](animation.md#asset-records).
+Skeletons, animation clips and ragdolls are carried the same way (wire types `skeleton`, `animationClip` and
+`ragdoll`), a snapshot writing every skeleton before any clip or ragdoll; their ids and refusals are in [animation.md](animation.md#asset-records).
 
 ## Project identity
 
