@@ -221,6 +221,11 @@ TEST(TimelineTracksTest, BadStepsAndTimesAreClamped)
   EXPECT_NEAR(advanceTimeline(9.0, 0.0, 5.0, false).time, 5.0, tolerance);
   EXPECT_NEAR(advanceTimeline(-3.0, 1.0, 5.0, false).time, 1.0, tolerance);
 
+  for (const bool loop : { false, true })
+  {
+    EXPECT_NEAR(advanceTimeline(static_cast<double>(notANumber), 1.0, 5.0, loop).time, 1.0, tolerance) << loop;
+  }
+
   // A clip that stopped at its end and then started to loop wraps at once.
   EXPECT_NEAR(advanceTimeline(5.0, 0.0, 5.0, true).time, 0.0, tolerance);
 

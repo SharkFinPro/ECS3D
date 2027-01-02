@@ -241,7 +241,7 @@ TimelineAdvance advanceTimeline(const double time, const double seconds, const d
     return { .time = 0.0, .finished = true, .spans = {} };
   }
 
-  double from = std::clamp(time, 0.0, duration);
+  double from = std::isfinite(time) ? std::clamp(time, 0.0, duration) : 0.0;
   double step = std::isfinite(seconds) && seconds > 0.0 ? seconds : 0.0;
 
   if (!loop)
