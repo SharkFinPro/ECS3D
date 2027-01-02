@@ -93,8 +93,9 @@ interpolated as it is. `inverse` needs a non-zero scale.
 
 ## Reading a model's rig
 
-`convertRig` turns what the renderer's `vke::readRiggedModelFile` read into a `Skeleton` and its clips. It is in
-`ECS3DRenderCore` and uses only the reader's structs, so tests build the input by hand.
+`convertRig` turns the bones, clips and warnings that the renderer's `vke::readRiggedModelFile` read into a `Skeleton`
+and its clips. It is in `ECS3DRenderCore` and needs only the renderer's `RigBones.h`, which has no Vulkan in it, so tests
+build the input by hand.
 
 - **Bones keep the file's order.** A repeated bone or clip name gets `_2`, `_3` and so on, never a name the file has,
   and bytes that are not UTF-8 are replaced. Match a file's bones to a skeleton through `rigBoneNames`.
