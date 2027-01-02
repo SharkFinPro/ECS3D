@@ -8,6 +8,7 @@
 #include <string>
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 // What a script field's entry says about how to draw it. A saved file is hand-editable, so a value of the wrong
 // kind counts as absent.
@@ -22,6 +23,27 @@
 {
   const auto hidden = field.find("hidden");
   return hidden != field.end() && hidden->is_boolean() && hidden->get<bool>();
+}
+
+// The members of an enum field; empty for an entry that lists none.
+[[nodiscard]] inline std::vector<std::string> scriptFieldOptions(const nlohmann::json& field)
+{
+  std::vector<std::string> names;
+  const auto options = field.find("options");
+  if (options == field.end() || !options->is_array())
+  {
+    return names;
+  }
+
+  for (const auto& option : *options)
+  {
+    if (option.is_string())
+    {
+      names.push_back(option.get<std::string>());
+    }
+  }
+
+  return names;
 }
 
 // The field's min and max, when both are numbers, in order and within `limit` of zero.

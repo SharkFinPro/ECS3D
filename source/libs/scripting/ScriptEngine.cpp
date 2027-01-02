@@ -81,12 +81,14 @@ void ScriptEngine::init(const std::string& bridgeDir,
   m_getFieldBool = reinterpret_cast<GetFieldBoolFn>(resolve("getFieldBool"));
   m_getFieldString = reinterpret_cast<GetFieldStringFn>(resolve("getFieldString"));
   m_getFieldVector3 = reinterpret_cast<GetFieldVector3Fn>(resolve("getFieldVector3"));
+  m_getFieldJson = reinterpret_cast<GetFieldStringFn>(resolve("getFieldJson"));
 
   m_setFieldFloat = reinterpret_cast<SetFieldFloatFn>(resolve("setFieldFloat"));
   m_setFieldInt = reinterpret_cast<SetFieldIntFn>(resolve("setFieldInt"));
   m_setFieldBool = reinterpret_cast<SetFieldBoolFn>(resolve("setFieldBool"));
   m_setFieldString = reinterpret_cast<SetFieldStringFn>(resolve("setFieldString"));
   m_setFieldVector3 = reinterpret_cast<SetFieldVector3Fn>(resolve("setFieldVector3"));
+  m_setFieldJson = reinterpret_cast<SetFieldStringFn>(resolve("setFieldJson"));
 
   registerBindings(assemblyPath, kBridgeType);
 
@@ -420,12 +422,27 @@ std::string ScriptEngine::getFieldString(const char* uuid,
                                          const char* className,
                                          const char* fieldName) const
 {
-  if (!m_getFieldString)
+  return readText(m_getFieldString, uuid, className, fieldName);
+}
+
+std::string ScriptEngine::getFieldJson(const char* uuid,
+                                       const char* className,
+                                       const char* fieldName) const
+{
+  return readText(m_getFieldJson, uuid, className, fieldName);
+}
+
+std::string ScriptEngine::readText(const GetFieldStringFn read,
+                                   const char* uuid,
+                                   const char* className,
+                                   const char* fieldName) const
+{
+  if (!read)
   {
     return {};
   }
 
-  char* raw = m_getFieldString(uuid, className, fieldName);
+  char* raw = read(uuid, className, fieldName);
   if (!raw)
   {
     return {};
@@ -503,5 +520,16 @@ void ScriptEngine::setFieldVector3(const char* uuid,
   if (m_setFieldVector3)
   {
     m_setFieldVector3(uuid, className, fieldName, x, y, z);
+  }
+}
+
+void ScriptEngine::setFieldJson(const char* uuid,
+                                const char* className,
+                                const char* fieldName,
+                                const char* json) const
+{
+  if (m_setFieldJson)
+  {
+    m_setFieldJson(uuid, className, fieldName, json);
   }
 }

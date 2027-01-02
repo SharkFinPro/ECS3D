@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Numerics;
 using System.Text.Json;
 using ScriptBridge;
@@ -48,6 +49,8 @@ public class BridgeFieldMarshallingTests
   [InlineData(typeof(bool), "bool")]
   [InlineData(typeof(string), "string")]
   [InlineData(typeof(Vector3), "vector3")]
+  [InlineData(typeof(Vector2), "vector2")]
+  [InlineData(typeof(Mode), "enum")]
   public void MapTypeName_MapsEverySupportedType(System.Type clrType, string expected)
   {
     Assert.Equal(expected, Bridge.MapTypeName(clrType));
@@ -59,6 +62,144 @@ public class BridgeFieldMarshallingTests
     // Positive control is MapTypeName_MapsEverySupportedType above: the mapped types round-trip, an
     // arbitrary unmapped one (double) does not.
     Assert.Null(Bridge.MapTypeName(typeof(double)));
+  }
+
+  private enum Mode { Patrol = 5, Idle = 1, Chase = 5 }
+
+  private enum ByteMode : byte { Low, High = 200 }
+  private enum SByteMode : sbyte { Low = -100, High }
+  private enum ShortMode : short { Low, High = 30000 }
+  private enum UShortMode : ushort { Low, High = 60000 }
+  private enum IntMode { Low = -5, High }
+  private enum UIntMode : uint { Low, High = 4000000000 }
+  private enum LongMode : long { Low = long.MinValue, High }
+  private enum ULongMode : ulong { Low, High = ulong.MaxValue }
+
+  [System.Flags]
+  private enum Sides { Left = 1, Right = 2 }
+
+  private enum Nothing { }
+
+  private static bool Read(System.Type type, string json, out object? value) =>
+    ScriptFieldJson.TryFromText(type, json, out value);
+
+  [Theory]
+  [InlineData(typeof(Sides))]
+  [InlineData(typeof(Nothing))]
+  public void MapTypeName_IgnoresAFlagsEnumAndAnEmptyOne(System.Type type)
+  {
+    Assert.Equal("enum", Bridge.MapTypeName(typeof(Mode)));
+    Assert.Null(Bridge.MapTypeName(type));
+    Assert.False(Read(type, "\"Left\"", out _));
+  }
+
+  [Theory]
+  [InlineData(typeof(ByteMode))]
+  [InlineData(typeof(SByteMode))]
+  [InlineData(typeof(ShortMode))]
+  [InlineData(typeof(UShortMode))]
+  [InlineData(typeof(IntMode))]
+  [InlineData(typeof(UIntMode))]
+  [InlineData(typeof(LongMode))]
+  [InlineData(typeof(ULongMode))]
+  public void AnEnumOfAnyUnderlyingTypeRoundTripsByName(System.Type type)
+  {
+    var high = System.Enum.Parse(type, "High");
+
+    var json = ScriptFieldJson.ToJson(type, high);
+
+    Assert.Equal("\"High\"", json);
+    Assert.True(Read(type, json, out var back));
+    Assert.Equal(high, back);
+  }
+
+  [Fact]
+  public void AnEnumValueWithNoMemberReadsAsItsNumberAndIsTakenBack()
+  {
+    var json = ScriptFieldJson.ToJson(typeof(Mode), (Mode)42);
+
+    Assert.Equal("\"42\"", json);
+    Assert.True(Read(typeof(Mode), json, out var back));
+    Assert.Equal((Mode)42, back);
+  }
+
+  [Theory]
+  [InlineData("\"Flee\"")]
+  [InlineData("\"Idle, Chase\"")]
+  [InlineData("\"idle\"")]
+  [InlineData("\"99999999999\"")]
+  [InlineData("1")]
+  [InlineData("null")]
+  [InlineData("not json")]
+  public void AnEnumRefusesWhatNamesNoMember(string json)
+  {
+    Assert.True(Read(typeof(Mode), "\"Idle\"", out _));
+    Assert.False(Read(typeof(Mode), json, out _));
+  }
+
+  [Theory]
+  [InlineData("\"Patrol\"")]
+  [InlineData("\"Chase\"")]
+  public void EitherNameOfASharedEnumValueIsReadAndTheListedOneIsWritten(string saved)
+  {
+    Assert.True(Read(typeof(Mode), saved, out var value));
+    Assert.Equal((Mode)5, value);
+
+    var written = JsonSerializer.Deserialize<string>(ScriptFieldJson.ToJson(typeof(Mode), value));
+
+    Assert.Contains(written, ScriptFieldJson.EnumOptions(typeof(Mode)));
+    Assert.Equal(2, ScriptFieldJson.EnumOptions(typeof(Mode)).Length);
+  }
+
+  [Fact]
+  public void AVector2ComponentIsWrittenAsTheDoubleTheFloatWidensTo()
+  {
+    using var doc = JsonDocument.Parse(ScriptFieldJson.ToJson(typeof(Vector2), new Vector2(0.1f, -0.3f)));
+
+    Assert.Equal((double)0.1f, doc.RootElement[0].GetDouble());
+    Assert.Equal((double)-0.3f, doc.RootElement[1].GetDouble());
+  }
+
+  [Fact]
+  public void AVector2RoundTripsAsTwoNumbers()
+  {
+    var json = ScriptFieldJson.ToJson(typeof(Vector2), new Vector2(1.5f, -2f));
+
+    Assert.Equal("[1.5,-2]", json);
+    Assert.True(Read(typeof(Vector2), json, out var back));
+    Assert.Equal(new Vector2(1.5f, -2f), back);
+    Assert.Equal("[null,0]", ScriptFieldJson.ToJson(typeof(Vector2), new Vector2(float.NaN, 0f)));
+  }
+
+  [Theory]
+  [InlineData("[1]")]
+  [InlineData("[1,2,3]")]
+  [InlineData("[1,\"2\"]")]
+  [InlineData("[null,0]")]
+  [InlineData("[1e999,0]")]
+  [InlineData("{}")]
+  public void AVector2RefusesWhatIsNotTwoNumbers(string json)
+  {
+    Assert.True(Read(typeof(Vector2), "[1,2]", out _));
+    Assert.False(Read(typeof(Vector2), json, out _));
+  }
+
+  private class JsonFields
+  {
+    [ExposeToEditor] public Mode mode = Mode.Idle;
+  }
+
+  [Fact]
+  public void BuildExposedFieldsJson_ListsEnumOptionsInDeclaredOrder()
+  {
+    var mode = Described(new JsonFields())["mode"];
+
+    Assert.Equal("enum", mode.GetProperty("type").GetString());
+    // Patrol and Chase share a value, so only the name it reads back as is listed.
+    var shared = System.Enum.GetName(typeof(Mode), (Mode)5);
+    Assert.Equal(new[] { "Patrol", "Idle", "Chase" }.Where(name => name == "Idle" || name == shared),
+                 mode.GetProperty("options").EnumerateArray().Select(option => option.GetString()!));
+    Assert.False(Described(new SampleFields())["count"].TryGetProperty("options", out _));
   }
 
   [Fact]

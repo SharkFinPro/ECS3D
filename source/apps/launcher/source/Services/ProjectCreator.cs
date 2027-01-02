@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Encodings.Web;
@@ -192,27 +193,105 @@ public sealed class ProjectCreator
             throw new InvalidDataException("project.ecs3d has no scenes list.");
         }
 
+        var renamed = new Dictionary<Guid, string>();
         foreach (var scene in scenes.OfType<JsonObject>())
         {
-            RewriteObjects(scene["objects"], newUuid);
+            RewriteObjects(scene["objects"], newUuid, renamed, []);
         }
 
+        foreach (var item in scenes.OfType<JsonObject>().SelectMany(scene => ObjectsIn(scene["objects"])))
+        {
+            RewriteReferences(item, old => renamed.GetValueOrDefault(old));
+        }
+
+        RewritePrefabReferences(project["assets"]?["prefabs"], renamed);
         return project.ToJsonString(WriteOptions);
     }
 
-    private static void RewriteObjects(JsonNode? list, Func<Guid> newUuid)
+    // Scenes holding the same uuid get the same new one, so that a prefab naming it resolves in each. A second use
+    // within a scene gets its own, and references keep to the first object, as the engine's lookup does.
+    private static void RewriteObjects(
+        JsonNode? list,
+        Func<Guid> newUuid,
+        Dictionary<Guid, string> renamed,
+        HashSet<Guid> inScene)
     {
-        if (list is not JsonArray objects)
+        foreach (var item in ObjectsIn(list))
         {
-            return;
-        }
+            var first = TryReadUuid(item["uuid"], out var old) && inScene.Add(old);
+            var fresh = first && renamed.TryGetValue(old, out var known) ? known : newUuid().ToString("D");
+            if (first)
+            {
+                renamed[old] = fresh;
+            }
 
-        foreach (var item in objects.OfType<JsonObject>())
-        {
-            item["uuid"] = newUuid().ToString("D");
-            RewriteObjects(item["children"], newUuid);
+            item["uuid"] = fresh;
+            RewriteObjects(item["children"], newUuid, renamed, inScene);
         }
     }
+
+    // A prefab body keeps its own uuids, so only what it names outside itself is renamed.
+    private static void RewritePrefabReferences(JsonNode? prefabs, Dictionary<Guid, string> renamed)
+    {
+        foreach (var prefab in ObjectsIn(prefabs))
+        {
+            if (prefab["body"] is not JsonObject body)
+            {
+                continue;
+            }
+
+            var own = new HashSet<Guid>();
+            CollectUuids(body, own);
+            RewriteReferences(body, old => own.Contains(old) ? null : renamed.GetValueOrDefault(old));
+        }
+    }
+
+    private static void CollectUuids(JsonObject item, HashSet<Guid> uuids)
+    {
+        if (TryReadUuid(item["uuid"], out var uuid))
+        {
+            uuids.Add(uuid);
+        }
+
+        foreach (var child in ObjectsIn(item["children"]))
+        {
+            CollectUuids(child, uuids);
+        }
+    }
+
+    // The components that name objects by uuid, as ObjectManager rewrites them for a copied subtree.
+    private static void RewriteReferences(JsonObject item, Func<Guid, string?> renamed)
+    {
+        foreach (var component in ObjectsIn(item["components"]))
+        {
+            var type = StringOf(component["type"]);
+            if (type is "HingeJoint" or "FixedJoint")
+            {
+                Retarget(component, "connectedObject", renamed);
+            }
+        }
+
+        foreach (var child in ObjectsIn(item["children"]))
+        {
+            RewriteReferences(child, renamed);
+        }
+    }
+
+    private static void Retarget(JsonObject holder, string name, Func<Guid, string?> renamed)
+    {
+        if (TryReadUuid(holder[name], out var old) && renamed(old) is { } fresh)
+        {
+            holder[name] = fresh;
+        }
+    }
+
+    private static IEnumerable<JsonObject> ObjectsIn(JsonNode? list) =>
+        list is JsonArray array ? array.OfType<JsonObject>() : [];
+
+    private static string? StringOf(JsonNode? node) =>
+        node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
+
+    private static bool TryReadUuid(JsonNode? node, out Guid uuid) => Guid.TryParse(StringOf(node), out uuid);
 
     private static bool IsUsablePath(string? path) => !string.IsNullOrWhiteSpace(path) && !path.Contains('\0');
 

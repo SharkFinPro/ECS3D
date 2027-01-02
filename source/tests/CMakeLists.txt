@@ -540,6 +540,7 @@ add_executable(${PROJECT_NAME}
   TerrainWholeTerrainTest.cpp
   TerrainVolumeSourceTest.cpp
   TerrainVolumeTest.cpp
+  TimelineCodecTest.cpp
   TimelineTracksTest.cpp
   ProjectCheckerTest.cpp
   ProjectChecksumTest.cpp

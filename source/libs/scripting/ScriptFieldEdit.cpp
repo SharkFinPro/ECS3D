@@ -9,9 +9,9 @@
 #include <limits>
 
 namespace {
-  bool isVector3Value(const nlohmann::json& value)
+  bool isVectorValue(const nlohmann::json& value, const std::size_t size)
   {
-    if (!value.is_array() || value.size() != 3)
+    if (!value.is_array() || value.size() != size)
     {
       return false;
     }
@@ -153,7 +153,7 @@ namespace scripting {
 
       matches = value.is_number_integer();
     }
-    else if (tag == "string")
+    else if (tag == "string" || tag == "enum")
     {
       matches = value.is_string();
     }
@@ -163,7 +163,11 @@ namespace scripting {
     }
     else if (tag == "vector3")
     {
-      matches = isVector3Value(value);
+      matches = isVectorValue(value, 3);
+    }
+    else if (tag == "vector2")
+    {
+      matches = isVectorValue(value, 2);
     }
     else
     {

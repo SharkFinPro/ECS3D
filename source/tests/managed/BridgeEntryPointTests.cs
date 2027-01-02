@@ -71,6 +71,8 @@ public sealed unsafe class BridgeEntryPointTests : IDisposable
     public override void onPlayerJoined(int slot) => Events.Add("joined:" + slot);
   }
 
+  private enum Mode { Idle, Chase }
+
   private class Exposed : ScriptBase
   {
     [ExposeToEditor] public float Speed;
@@ -78,6 +80,8 @@ public sealed unsafe class BridgeEntryPointTests : IDisposable
     [ExposeToEditor] public bool Flag;
     [ExposeToEditor] public string Label = "";
     [ExposeToEditor] public Vector3 Offset;
+    [ExposeToEditor] public Vector2 Cell;
+    [ExposeToEditor] public Mode State;
     public int Hidden = 5;
   }
 
@@ -389,8 +393,8 @@ public sealed unsafe class BridgeEntryPointTests : IDisposable
     }
 
     summary.Sort(StringComparer.Ordinal);
-    Assert.Equal(new[] { "Flag|Flag|bool", "Label|Label|string", "Number|Count|int", "Offset|Offset|vector3",
-                         "Speed|Speed|float" }, summary);
+    Assert.Equal(new[] { "Cell|Cell|vector2", "Flag|Flag|bool", "Label|Label|string", "Number|Count|int",
+                         "Offset|Offset|vector3", "Speed|Speed|float", "State|State|enum" }, summary);
     Assert.Equal("[]", missing);
   }
 
@@ -458,6 +462,34 @@ public sealed unsafe class BridgeEntryPointTests : IDisposable
 
     Assert.Equal(new Vector3(1f, 2f, 3f), script.Offset);
     Assert.Equal(new Vector3(1f, 2f, 3f), new Vector3(x, y, z));
+  }
+
+  [Fact]
+  public void JsonFields_RoundTripThroughTheEntryPoints()
+  {
+    var script = Seed<Exposed>("Exposed");
+    delegate* unmanaged<IntPtr, IntPtr, IntPtr, IntPtr, void> setJson = &Bridge.setFieldJson;
+    delegate* unmanaged<IntPtr, IntPtr, IntPtr, IntPtr> getJson = &Bridge.getFieldJson;
+    using var u = new NativeUtf8(Uuid);
+    using var c = new NativeUtf8("Exposed");
+    using var cell = new NativeUtf8("Cell");
+    using var state = new NativeUtf8("State");
+    using var pair = new NativeUtf8("[1,2]");
+    using var chase = new NativeUtf8("\"Chase\"");
+    using var removed = new NativeUtf8("\"Flee\"");
+
+    setJson(u.Ptr, c.Ptr, cell.Ptr, pair.Ptr);
+    setJson(u.Ptr, c.Ptr, state.Ptr, chase.Ptr);
+    setJson(u.Ptr, c.Ptr, state.Ptr, removed.Ptr);
+
+    Assert.Equal(new Vector2(1f, 2f), script.Cell);
+    Assert.Equal(Mode.Chase, script.State);
+    Assert.Equal(1, Healthy("Exposed"));
+    Assert.Equal("[1,2]", TakeString(getJson(u.Ptr, c.Ptr, cell.Ptr)));
+    Assert.Equal("\"Chase\"", TakeString(getJson(u.Ptr, c.Ptr, state.Ptr)));
+
+    using var missing = new NativeUtf8("Missing");
+    Assert.Equal("", TakeString(getJson(u.Ptr, missing.Ptr, cell.Ptr)));
   }
 
   [Fact]

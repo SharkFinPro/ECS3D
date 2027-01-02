@@ -249,7 +249,7 @@ Goes in an object's `scripts` list, or a scene's.
 | Field | Type | Unit | Default | Notes |
 |-------|------|------|---------|-------|
 | `className` | string | | | The C# class. |
-| `fields` | array | | `[]` | `{ "name", "type", "value" }`, where `type` is `float`, `int`, `bool`, `string` or `vector3`. |
+| `fields` | array | | `[]` | `{ "name", "type", "value" }`, where `type` is `float`, `int`, `bool`, `string`, `vector2`, `vector3` or `enum`. A `vector2` value is `[x, y]` and an `enum` value is the member's name. |
 
 ### PlayerController
 

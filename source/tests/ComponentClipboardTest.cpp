@@ -245,6 +245,29 @@ TEST(ComponentClipboard, AScriptFieldTakesOnlyWhatItsDeclaredTypeHolds)
   EXPECT_EQ(pastedState(target, source, ownerId), expected);
 }
 
+TEST(ComponentClipboard, VectorTwoAndEnumScriptFieldsTakeOnlyWhatTheyHold)
+{
+  auto mode = field("mode", "enum", "Idle");
+  mode["options"] = { "Idle", "Chase" };
+  auto stale = mode;
+  stale["name"] = "stale";
+  const auto target = scriptState({ mode, stale, field("cell", "vector2", { 0, 0 }),
+                                    field("long", "vector2", { 0, 0 }) });
+
+  auto sourceMode = mode;
+  sourceMode["value"] = "Chase";
+  auto sourceStale = stale;
+  sourceStale["value"] = "Flee";
+  const auto source = scriptState({ sourceMode, sourceStale, field("cell", "vector2", { 1.5, 2 }),
+                                    field("long", "vector2", { 1, 2, 3 }) });
+
+  auto expected = target;
+  expected["fields"][0]["value"] = "Chase";
+  expected["fields"][2]["value"] = { 1.5, 2 };
+
+  EXPECT_EQ(pastedState(target, source, ownerId), expected);
+}
+
 TEST(ComponentClipboard, ANumberThatDoesNotFitIsReported)
 {
   const nlohmann::json target = { { "layer", 1u }, { "slot", -1 }, { "mass", 1.0 }, { "position", { 0.0, 0.0 } },

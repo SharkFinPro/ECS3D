@@ -2,6 +2,8 @@
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
 #include <limits>
+#include <string>
+#include <vector>
 
 namespace {
   using nlohmann::json;
@@ -23,6 +25,15 @@ namespace {
     EXPECT_EQ(ints->first, 1);
     EXPECT_EQ(ints->second, 3);
     EXPECT_TRUE(scriptFieldRange<int>(bounds(2, 2)).has_value());
+  }
+
+  TEST(ScriptFieldDescription, ReadsTheOptionsThatAreText)
+  {
+    const auto options = scriptFieldOptions({ { "options", json::array({ "A", 2, "B" }) } });
+
+    EXPECT_EQ(options, (std::vector<std::string>{ "A", "B" }));
+    EXPECT_TRUE(scriptFieldOptions({ { "options", "A" } }).empty());
+    EXPECT_TRUE(scriptFieldOptions(json::object()).empty());
   }
 
   TEST(ScriptFieldDescription, UnusableBoundsAreNoRange)
