@@ -285,8 +285,8 @@ A `list` or `struct` script field draws as a tree node whose elements and member
 fields, each given the description and value it draws. A list's Up, Down, Remove and Add buttons are applied after
 its elements are drawn (`components/ScriptFieldList.h`). Add copies the last element, with 0 for each number that is
 not finite. Each change edits the whole field, so it is one undo entry.
-One that differs across a multi-selection shows "(multiple values)" and is not editable. A number that is not finite shows as text with a
-Reset button ([scripting.md](scripting.md)).
+One that differs across a multi-selection shows "(multiple values)" and is not editable. A number that is not
+finite shows as text with a Reset button ([scripting.md](scripting.md)).
 
 The Particle Emitter section (`components/ParticleEmitterEditor.cpp`) has an Effect asset slot (drop a particle effect; a
 Clear button resets it to none), Play On Start, Speed and Destroy When Finished. Playing is shown read-only: it is live
