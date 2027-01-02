@@ -16,6 +16,7 @@
 #include <nlohmann/json.hpp>
 #include <uuid.h>
 #include <imgui.h>
+#include <cstddef>
 #include <memory>
 #include <string>
 #include <utility>
@@ -164,37 +165,79 @@ namespace {
     return false;
   }
 
+  bool drawVector2Field(const FieldRow& row)
+  {
+    const auto& value = row.field.at("value");
+    // Null stands for a number JSON cannot hold.
+    const auto component = [&value](const std::size_t i)
+    {
+      return value.is_array() && value.size() == 2 && value.at(i).is_number() ? value.at(i).get<float>() : 0.0f;
+    };
+    float vec[2] = { component(0), component(1) };
+    const float previous[2] = { vec[0], vec[1] };
+    ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, row.isMixed());
+    const bool changed = ImGui::DragFloat2(row.label.c_str(), vec, 0.1f);
+    ImGui::PopItemFlag();
+    if (changed && gc::acceptFinite(row.name.c_str(), &vec[0], previous[0])
+        && gc::acceptFinite(row.name.c_str(), &vec[1], previous[1]))
+    {
+      row.field["value"] = { vec[0], vec[1] };
+      return row.edited();
+    }
+
+    return false;
+  }
+
+  bool drawEnumField(const FieldRow& row)
+  {
+    const auto& value = row.field.at("value");
+    const std::string current = value.is_string() ? value.get<std::string>() : std::string();
+    const bool fieldMixed = row.isMixed();
+    ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, fieldMixed);
+    const bool open = ImGui::BeginCombo(row.label.c_str(), current.c_str());
+    ImGui::PopItemFlag();
+    if (!open)
+    {
+      return false;
+    }
+
+    bool edited = false;
+    for (const auto& option : scriptFieldOptions(row.field))
+    {
+      const bool picked = ImGui::Selectable(option.c_str(), option == current && !fieldMixed);
+      const bool chosen = picked && row.mixed.picked(row.key, option != current);
+      if (chosen)
+      {
+        row.field["value"] = option;
+      }
+      edited |= chosen;
+    }
+
+    ImGui::EndCombo();
+    return edited;
+  }
+
   bool drawFieldValue(const FieldRow& row, const AssetRegistry* registry, const std::shared_ptr<GpuAssetCache>& cache)
   {
-    const std::string type = row.field.at("type");
-    if (type == "float")
-    {
-      return drawFloatField(row);
-    }
-
-    if (type == "int")
-    {
-      return drawIntField(row);
-    }
-
-    if (type == "bool")
-    {
-      return drawBoolField(row);
-    }
-
+    // Only a string field can be an asset reference, so this goes ahead of the widget for its type.
     if (const auto assetType = scriptFieldAssetType(row.field))
     {
       return drawAssetField(row, *assetType, registry, cache);
     }
 
-    if (type == "string")
-    {
-      return drawStringField(row);
-    }
+    static constexpr std::pair<const char*, bool(*)(const FieldRow&)> widgets[] = {
+      { "float", drawFloatField }, { "int", drawIntField }, { "bool", drawBoolField },
+      { "string", drawStringField }, { "vector2", drawVector2Field }, { "vector3", drawVector3Field },
+      { "enum", drawEnumField }
+    };
 
-    if (type == "vector3")
+    const std::string type = row.field.at("type");
+    for (const auto& [widgetType, draw] : widgets)
     {
-      return drawVector3Field(row);
+      if (type == widgetType)
+      {
+        return draw(row);
+      }
     }
 
     const auto& value = row.field.at("value");

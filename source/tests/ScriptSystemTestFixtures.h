@@ -75,6 +75,7 @@ namespace scriptSystemFixtures {
     std::map<std::string, bool> bools;
     std::map<std::string, std::string> strings;
     std::map<std::string, glm::vec3> vectors;
+    std::map<std::string, std::string> jsons;
     bool reloadThrows = false;
     bool reloadReplaces = true;
     std::optional<std::vector<ScriptClassInfo>> classNames;
@@ -289,6 +290,17 @@ namespace scriptSystemFixtures {
       x = value.x;
       y = value.y;
       z = value.z;
+    }
+
+    [[nodiscard]] std::string getFieldJson(const char*, const char*, const char* fieldName) const override
+    {
+      return m_state.jsons[fieldName];
+    }
+
+    void setFieldJson(const char*, const char*, const char* fieldName, const char* json) const override
+    {
+      m_state.calls.push_back(std::string("setJson|") + fieldName);
+      m_state.jsons[fieldName] = json;
     }
 
     void setFieldFloat(const char*, const char*, const char* fieldName, float value) const override

@@ -121,6 +121,7 @@ add_executable(${PROJECT_NAME}
   RagdollCodecTest.cpp
   RagdollStarterTest.cpp
   RagdollTest.cpp
+  RagdollAssetTest.cpp
   BoneTransformTest.cpp
   PoseMathTest.cpp
   HingeJointFixtures.h
@@ -538,6 +539,7 @@ add_executable(${PROJECT_NAME}
   TerrainWholeTerrainTest.cpp
   TerrainVolumeSourceTest.cpp
   TerrainVolumeTest.cpp
+  TimelineCodecTest.cpp
   TimelineTracksTest.cpp
   ProjectCheckerTest.cpp
   ProjectChecksumTest.cpp

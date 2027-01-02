@@ -93,8 +93,15 @@ namespace {
   }
 
   // Whether a script field of the declared `type` can read `value`: clipboard text can be edited by hand.
-  bool fitsField(const nlohmann::json& type, const nlohmann::json& current, const nlohmann::json& value)
+  bool fitsField(const nlohmann::json& field, const nlohmann::json& value)
   {
+    const auto type = member(field, "type");
+    if (type == "enum")
+    {
+      const auto options = member(field, "options");
+      return options.is_array() && std::find(options.begin(), options.end(), value) != options.end();
+    }
+
     if (type == "float")
     {
       return fitsFloat(value);
@@ -105,12 +112,13 @@ namespace {
       return fitsInt32(value);
     }
 
-    if (type == "vector3")
+    if (type == "vector2" || type == "vector3")
     {
-      return value.is_array() && value.size() == 3 && std::ranges::all_of(value, fitsFloat);
+      const std::size_t size = type == "vector2" ? 2 : 3;
+      return value.is_array() && value.size() == size && std::ranges::all_of(value, fitsFloat);
     }
 
-    return current.type() == value.type();
+    return member(field, "value").type() == value.type();
   }
 
   // The source's value for a script field of the same name and declared type, if it has one.
@@ -122,7 +130,7 @@ namespace {
     });
 
     if (match != sourceFields.end() && field.contains("value") && match->contains("value")
-        && fitsField(member(field, "type"), field["value"], (*match)["value"]))
+        && fitsField(field, (*match)["value"]))
     {
       field["value"] = (*match)["value"];
     }

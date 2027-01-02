@@ -1,5 +1,10 @@
 #include "ScriptSystemTestFixtures.h"
 #include "ComponentRegistry.h"
+#include "Replication.h"
+#include "edits/EditCommand.h"
+#include "edits/EditHistory.h"
+#include "edits/RecordEdits.h"
+#include "scenes/SceneScriptEdits.h"
 
 #include "scenes/SceneAsset.h"
 
@@ -571,6 +576,88 @@ namespace {
     ASSERT_EQ(director->getFields().size(), 1u);
     EXPECT_EQ(director->getFields().at(0).at("name"), "velocity");
     EXPECT_EQ(director->getFields().at(0).at("tooltip"), "t");
+  }
+
+  constexpr auto jsonFieldsJson =
+    R"([{"name":"cell","type":"vector2"},{"name":"mode","type":"enum","options":["Idle","Chase"]}])";
+
+  TEST_F(ScriptSystemTest, VectorTwoAndEnumFieldsRoundTripAsJson)
+  {
+    state.exposedByClass["Mover"] = jsonFieldsJson;
+    const auto a = fixtures::addObject(scene, "A");
+    const auto script = addScript(a, "Mover", {
+      { { "name", "cell" }, { "type", "vector2" }, { "value", nlohmann::json::array({ 1.5, -2.0 }) } },
+      { { "name", "mode" }, { "type", "enum" }, { "value", "Chase" } }
+    });
+
+    scriptSystem.start(manager());
+
+    EXPECT_EQ(count("setJson|cell"), 1);
+    EXPECT_EQ(state.jsons["cell"], "[1.5,-2.0]");
+    EXPECT_EQ(state.jsons["mode"], "\"Chase\"");
+
+    state.jsons["cell"] = "[3.0,4.0]";
+    state.jsons["mode"] = "\"Idle\"";
+    scriptSystem.syncFieldsToData(manager());
+
+    EXPECT_EQ(findField(script, "cell").at("value"), nlohmann::json::array({ 3.0, 4.0 }));
+    EXPECT_EQ(findField(script, "mode").at("value"), "Idle");
+    EXPECT_EQ(findField(script, "mode").at("options"), nlohmann::json::array({ "Idle", "Chase" }));
+
+    // Text the runtime could not produce leaves the empty fallback.
+    state.jsons["cell"] = "";
+    scriptSystem.syncFieldsToData(manager());
+
+    EXPECT_EQ(findField(script, "cell").at("value"), "");
+    EXPECT_EQ(findField(script, "mode").at("value"), "Idle");
+  }
+
+  // The edit carries floats widened to double, so the runtime has to report the same doubles.
+  TEST_F(ScriptSystemTest, AVectorTwoEditCanStillBeUndoneAfterASnapshotSync)
+  {
+    state.exposedByClass["Director"] = jsonFieldsJson;
+    const auto sceneAsset = std::make_shared<SceneAsset>(
+      uuids::uuid::from_string("99999999-9999-9999-9999-999999999999").value(), "S", scene.componentRegistry);
+    const auto director = std::make_shared<Script>("Director");
+    ASSERT_TRUE(sceneAsset->addScript(director));
+    scriptSystem.start(*sceneAsset);
+    state.jsons["cell"] = "[1.0,2.0]";
+    state.jsons["mode"] = "\"Idle\"";
+    scriptSystem.syncFieldsToData(*sceneAsset);
+    auto fields = director->getFields();
+    fields.at(0)["value"] = { 0.1f, 0.0f };
+    const auto edit = replication::buildSetSceneScriptFields("Director", fields);
+
+    edits::EditHistory history;
+    const auto command = edits::commandForSceneEdit(edit, *sceneAsset->getObjectManager(), nullptr, sceneAsset.get());
+    ASSERT_TRUE(command.has_value());
+    history.record(*command);
+    ASSERT_EQ(replication::applySceneScriptEdit(*sceneAsset, edit), replication::SceneEditResult::applied);
+    scriptSystem.applySceneScriptFieldEdit(sceneAsset->getUUID(), "Director", fields);
+    state.jsons["cell"] = "[0.10000000149011612,0.0]";
+    scriptSystem.syncFieldsToData(*sceneAsset);
+
+    EXPECT_TRUE(history.undo(*sceneAsset->getObjectManager(), nullptr, sceneAsset.get()).ok());
+  }
+
+  TEST_F(ScriptSystemHotReloadTest, VectorTwoAndEnumValuesSurviveAReload)
+  {
+    state.exposedByClass["Mover"] = jsonFieldsJson;
+    writeScript("Existing.cs");
+    const auto a = fixtures::addObject(scene, "A");
+    addScript(a, "Mover");
+    reloading.start(manager());
+    state.jsons["cell"] = "[5.0,6.0]";
+    state.jsons["mode"] = "\"Chase\"";
+    const auto writes = count("setJson|mode");
+    writeScript("Added.cs");
+
+    reloading.fixedUpdate(manager(), 0.6f);
+
+    ASSERT_EQ(count("reload"), 1);
+    EXPECT_GT(count("setJson|mode"), writes);
+    EXPECT_EQ(state.jsons["cell"], "[5.0,6.0]");
+    EXPECT_EQ(state.jsons["mode"], "\"Chase\"");
   }
 
   TEST_F(ScriptSystemHotReloadTest, AFieldRenamedByAReloadKeepsItsValue)

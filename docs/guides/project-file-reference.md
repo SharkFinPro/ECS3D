@@ -25,6 +25,7 @@ lists:
 | `physicsMaterials` | `uuid`, `name`, `body` (`{ "friction", "bounciness" }`: friction 0 to 1000, bounciness 0 to 1), `displayName` |
 | `skeletons` | `uuid` (derived from the model), `name` (`<model uuid>/skeleton`), `body` (the model's uuid and its bones), `displayName` |
 | `animationClips` | `uuid` (derived from the model and clip name), `name` (`<skeleton uuid>/<clip name>`), `body` (the skeleton's uuid and the samples), `displayName` |
+| `ragdolls` | `uuid` (derived from the skeleton's model), `name` (`<model uuid>/ragdoll`), `body` (the skeleton's uuid and its bodies), `displayName` |
 
 The schema of an effect `body` is not listed here. The easiest way to get one is to create the effect in the
 editor, save, and copy its `body`.
@@ -248,7 +249,7 @@ Goes in an object's `scripts` list, or a scene's.
 | Field | Type | Unit | Default | Notes |
 |-------|------|------|---------|-------|
 | `className` | string | | | The C# class. |
-| `fields` | array | | `[]` | `{ "name", "type", "value" }`, where `type` is `float`, `int`, `bool`, `string` or `vector3`. |
+| `fields` | array | | `[]` | `{ "name", "type", "value" }`, where `type` is `float`, `int`, `bool`, `string`, `vector2`, `vector3` or `enum`. A `vector2` value is `[x, y]` and an `enum` value is the member's name. |
 
 ### PlayerController
 

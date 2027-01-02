@@ -1352,6 +1352,11 @@ void ScriptSystem::writeFieldsToInstance(const uuids::uuid& uuid,
           value.at(0).get<float>(), value.at(1).get<float>(), value.at(2).get<float>());
       }
     }
+    else
+    {
+      const auto json = field.at("value").dump();
+      m_engine->setFieldJson(uuidStr.c_str(), className.c_str(), fieldName, json.c_str());
+    }
   }
 }
 
@@ -1396,6 +1401,15 @@ nlohmann::json ScriptSystem::readFieldsFromInstance(const uuids::uuid& uuid,
       float x = 0.0f, y = 0.0f, z = 0.0f;
       m_engine->getFieldVector3(uuidStr.c_str(), className.c_str(), fieldName, x, y, z);
       entry["value"] = { x, y, z };
+    }
+    else
+    {
+      const auto text = m_engine->getFieldJson(uuidStr.c_str(), className.c_str(), fieldName);
+      const auto value = nlohmann::json::parse(text, nullptr, false);
+      if (!value.is_discarded())
+      {
+        entry["value"] = value;
+      }
     }
 
     fields.push_back(std::move(entry));

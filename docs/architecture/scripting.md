@@ -93,9 +93,14 @@ Scripts panel draw that as that type's `AssetSlot`, and the value stays the uuid
 its value stays the three floats. Script field edits are
 validated (`ScriptFieldEdit.h`) against the instance's exposed fields before any setter runs; a mismatched field is
 refused with a warning (handed to the server's `RefusalLog` for an editor's edit, see
-[apps.md](apps.md#bad-client-messages)) and does not fault the script. Exposed fields may be float, int, bool, string or
-vector3: each type has a `getField*`/`setField*` export, and a string crosses as 8-bit Unicode text that the
-native side frees with `freeString`. `TryConvertFieldValue` takes a string only for a string field and refuses one for
+[apps.md](apps.md#bad-client-messages)) and does not fault the script. Exposed fields may be float, int, bool, string,
+vector2, vector3 or enum. float, int, bool, string and vector3 have a `getField*`/`setField*` export each, and a string
+crosses as 8-bit Unicode text that the native side frees with `freeString`. Every other type crosses as
+JSON text through `getFieldJson`/`setFieldJson`, converted by `ScriptFieldJson.cs`, which a new type should use too.
+A vector2 is `[x, y]`. An enum is its member's name, with the names in declared order under `options`, so a saved
+value survives reordering. Of two names for one value only the one it reads back as is listed, though a saved value
+may use either; a value with no member reads as its number in text. `[Flags]` enums are not supported. An
+unknown name is refused by the bridge with a warning and the field keeps its value. `TryConvertFieldValue` takes a string only for a string field and refuses one for
 every other type, and the Inspector draws a string field as a text box.
 
 A field entry may also carry `min` and `max` (`[Range]` on a float or int field), `tooltip`, `header` and `hidden`.

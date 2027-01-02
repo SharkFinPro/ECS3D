@@ -51,6 +51,7 @@ public:
   void stop(float blendSeconds, std::uint64_t tick);
   void setSpeed(float speed, std::uint64_t tick, float tickSeconds, float duration);
   void setPhase(float phase, float seconds, std::uint64_t tick);
+  void setLoop(bool loop, std::uint64_t tick, float tickSeconds, float duration);
   // The server has packed the state for every view, so later changes may replace its fade or glide time.
   void markStateSent();
 

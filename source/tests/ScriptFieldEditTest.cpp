@@ -31,6 +31,18 @@ namespace {
     EXPECT_EQ(reject(makeField("label", "string", "hello"), "string"), "");
   }
 
+  TEST(ScriptFieldEditTest, ChecksTheShapeOfVectorTwoAndEnumValues)
+  {
+    EXPECT_EQ(reject(makeField("cell", "vector2", nlohmann::json::array({ 1, 2.5 })), "vector2"), "");
+    EXPECT_EQ(reject(makeField("mode", "enum", "Chase"), "enum"), "");
+
+    EXPECT_EQ(reject(makeField("cell", "vector2", nlohmann::json::array({ 1, 2, 3 })), "vector2"),
+              "field 'cell' value does not match type vector2");
+    EXPECT_EQ(reject(makeField("cell", "vector2", nlohmann::json::array({ 1, nullptr })), "vector2"),
+              "field 'cell' value does not match type vector2");
+    EXPECT_EQ(reject(makeField("mode", "enum", 1), "enum"), "field 'mode' value does not match type enum");
+  }
+
   TEST(ScriptFieldEditTest, AcceptsAnIntegralNumberForFloat)
   {
     EXPECT_EQ(reject(makeField("speed", "float", 2), "float"), "");

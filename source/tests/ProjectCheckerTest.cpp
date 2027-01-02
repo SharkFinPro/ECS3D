@@ -244,6 +244,32 @@ TEST(ProjectChecker, AcceptsTheKeysThatDescribeAScriptField)
   EXPECT_TRUE(reports(problems, "fields[0].formerNames", "unknown key")) << describe(problems);
 }
 
+TEST(ProjectChecker, AcceptsVectorTwoAndEnumScriptFields)
+{
+  json document = projectWith(json::array());
+  const json cell = { { "name", "m_cell" }, { "type", "vector2" }, { "value", json::array({ 1, 2 }) } };
+  const json mode = { { "name", "m_mode" }, { "type", "enum" }, { "value", "Idle" },
+                      { "options", json::array({ "Idle" }) } };
+  document["assets"]["scenes"][0]["scripts"] = json::array(
+    { { { "className", "A" }, { "fields", json::array({ cell, mode }) } } });
+
+  const auto accepted = check(document);
+  EXPECT_TRUE(std::ranges::none_of(accepted, [](const ProjectProblem& problem) {
+    return problem.path.find("scripts[0].fields") != std::string::npos;
+  })) << describe(accepted);
+
+  for (const auto& wrong : { json::array(), json::array({ 1 }), json::array({ 1, 2, 3 }) })
+  {
+    document["assets"]["scenes"][0]["scripts"][0]["fields"][0]["value"] = wrong;
+    const auto misshapen = check(document);
+    EXPECT_TRUE(reports(misshapen, "fields[0].value", "expected 2 numbers")) << wrong.dump() << describe(misshapen);
+  }
+
+  document["assets"]["scenes"][0]["scripts"][0]["fields"][1]["value"] = 1;
+  const auto problems = check(document);
+  EXPECT_TRUE(reports(problems, "fields[1].value", "")) << describe(problems);
+}
+
 TEST(ProjectChecker, ReportsTextThatIsNoUuidInEveryUuidField)
 {
   json model = component("ModelRenderer");

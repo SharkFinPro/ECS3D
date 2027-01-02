@@ -45,6 +45,16 @@ internal static unsafe class FakeAnimatorNatives
   }
 
   [UnmanagedCallersOnly]
+  private static void SetLoop(IntPtr u, byte loop) => Rec("Animator.setLoop", u, loop);
+
+  [UnmanagedCallersOnly]
+  private static byte GetLoop(IntPtr u)
+  {
+    Rec("Animator.getLoop", u);
+    return Flag("Animator.getLoop");
+  }
+
+  [UnmanagedCallersOnly]
   private static IntPtr GetClipName(IntPtr u)
   {
     Rec("Animator.getClipName", u);
@@ -77,6 +87,8 @@ internal static unsafe class FakeAnimatorNatives
     getSpeed = &GetSpeed,
     setPhase = &SetPhase,
     getPhase = &GetPhase,
+    setLoop = (delegate* unmanaged<IntPtr, bool, void>)(void*)(delegate* unmanaged<IntPtr, byte, void>)&SetLoop,
+    getLoop = (delegate* unmanaged<IntPtr, bool>)(void*)(delegate* unmanaged<IntPtr, byte>)&GetLoop,
     getClipName = &GetClipName,
     isFinished = (delegate* unmanaged<IntPtr, bool>)(void*)(delegate* unmanaged<IntPtr, byte>)&IsFinished,
     has = (delegate* unmanaged<IntPtr, bool>)(void*)(delegate* unmanaged<IntPtr, byte>)&Has

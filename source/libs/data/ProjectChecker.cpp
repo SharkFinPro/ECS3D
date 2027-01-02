@@ -78,7 +78,8 @@ namespace {
   [[nodiscard]] json sampleFieldValue(const json& type)
   {
     static const json samples = { { "float", 0.5 }, { "int", -1 }, { "bool", true }, { "string", "" },
-                                  { "vector3", { 0.5, 0.5, 0.5 } } };
+                                  { "vector3", { 0.5, 0.5, 0.5 } }, { "vector2", { 0.5, 0.5 } },
+                                  { "enum", "" } };
 
     return type.is_string() ? samples.value(type.get<std::string>(), json()) : json();
   }
@@ -470,7 +471,7 @@ void ProjectChecker::checkScript(const json& script, const std::string& path, st
 void ProjectChecker::checkScriptField(const json& field, const std::string& path)
 {
   if (!checkMembers(field, { "name", "type", "value" },
-                    { "displayName", "asset", "color", "min", "max", "tooltip", "header", "hidden" }, path)
+                    { "displayName", "asset", "color", "options", "min", "max", "tooltip", "header", "hidden" }, path)
       || !field.contains("type") || !field.contains("value"))
   {
     return;
@@ -481,13 +482,19 @@ void ProjectChecker::checkScriptField(const json& field, const std::string& path
   const json sample = sampleFieldValue(field.at("type"));
   if (sample.is_null())
   {
-    error(childPath(path, "type"), "expected float, int, bool, string or vector3");
+    error(childPath(path, "type"), "expected float, int, bool, string, vector2, vector3 or enum");
     return;
   }
 
   checkMember(field, "value", sample, path);
 
   const json& value = field.at("value");
+  // checkShape only knows the length of a three-component vector.
+  if (field.at("type") == "vector2" && value.is_array() && value.size() != 2)
+  {
+    error(childPath(path, "value"), "expected 2 numbers, got " + std::to_string(value.size()));
+  }
+
   if (field.at("type") == "int" && isBeyondInt(value))
   {
     error(childPath(path, "value"), describe(value) + " is beyond the range of an int");

@@ -228,6 +228,24 @@ void Animator::markStateSent()
   m_glideUnsent = false;
 }
 
+void Animator::setLoop(const bool loop, const std::uint64_t tick, const float tickSeconds, const float duration)
+{
+  auto state = m_state.get();
+  float phase = phaseAt(state, static_cast<double>(tick), tickSeconds, duration);
+
+  // Looping wraps 1 to 0 and rounding picks a side, so on that boundary a new lap begins the way the clip plays.
+  const bool atBoundary = phase <= phaseEndTolerance || phase >= 1.0 - phaseEndTolerance;
+
+  if (state.loop && !loop && state.speed != 0.0f && atBoundary)
+  {
+    phase = state.speed > 0.0f ? 0.0f : 1.0f;
+  }
+
+  state.loop = loop;
+
+  adjust(state, phase, 0.0f, tick);
+}
+
 void Animator::raise(AnimationState state, const float startPhase, const float blendSeconds, const std::uint64_t tick)
 {
   state.startTick = tick;

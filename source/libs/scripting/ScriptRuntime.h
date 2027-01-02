@@ -119,6 +119,11 @@ public:
                                const char* fieldName,
                                float& x, float& y, float& z) const = 0;
 
+  // The field kinds with no accessors of their own, as JSON text. Empty when the field cannot be read.
+  [[nodiscard]] virtual std::string getFieldJson(const char* uuid,
+                                                 const char* className,
+                                                 const char* fieldName) const = 0;
+
   virtual void setFieldFloat(const char* uuid,
                              const char* className,
                              const char* fieldName,
@@ -143,6 +148,11 @@ public:
                                const char* className,
                                const char* fieldName,
                                float x, float y, float z) const = 0;
+
+  virtual void setFieldJson(const char* uuid,
+                            const char* className,
+                            const char* fieldName,
+                            const char* json) const = 0;
 };
 
 #endif //SCRIPTRUNTIME_H
