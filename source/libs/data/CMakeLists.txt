@@ -79,7 +79,11 @@ add_library(${PROJECT_NAME}
   animation/AnimationClip.h
   animation/AnimationCodec.cpp
   animation/AnimationCodec.h
+  animation/BoneSampling.cpp
+  animation/BoneSampling.h
   animation/BoneTransform.h
+  animation/ClipBindings.cpp
+  animation/ClipBindings.h
   animation/JsonBody.h
   animation/PoseMath.cpp
   animation/PoseMath.h

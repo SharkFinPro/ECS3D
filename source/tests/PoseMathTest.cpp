@@ -3,12 +3,14 @@
 #include "TestScene.h"
 
 #include "animation/AnimationClip.h"
+#include "animation/BoneSampling.h"
 #include "animation/PoseMath.h"
 #include "animation/Skeleton.h"
 
 #include <glm/gtc/constants.hpp>
 #include <cmath>
 #include <limits>
+#include <memory>
 #include <utility>
 #include <vector>
 
@@ -244,4 +246,96 @@ TEST(PoseMath, ResolvesBonesThroughTheirParents)
 
   resolveModelPose(skeleton, Pose(local.begin(), local.begin() + 2), model);
   EXPECT_EQ(model.size(), 2u);
+}
+
+namespace {
+  // Two roots, one with a chain of bones below it, and a clip that leaves some of them without a track.
+  std::shared_ptr<const BoundClip> makeKick()
+  {
+    const auto skeleton = std::make_shared<const SkeletonAsset>(SkeletonAsset{
+      .model = {},
+      .skeleton = makeSkeleton({
+        {.name = "hip", .parent = -1, .rest = {.translation = {1.0f, 0.0f, 0.0f}}},
+        {.name = "prop", .parent = -1, .rest = {.rotation = quarterZ, .translation = {4.0f, 5.0f, 6.0f}}},
+        {.name = "knee", .parent = 0, .rest = {.rotation = quarterY, .translation = {0.0f, 2.0f, 0.0f}, .scale = 2.0f}},
+        {.name = "foot", .parent = 2, .rest = {.translation = {0.0f, 0.0f, 1.0f}}},
+        {.name = "toe", .parent = 3, .rest = {.translation = {0.5f, 0.0f, 0.0f}}}
+      })
+    });
+    const auto clip = std::make_shared<const AnimationClipAsset>(AnimationClipAsset{
+      .skeleton = {},
+      .clip = {.name = "kick",
+               .duration = 0.05f,
+               .sampleRate = 30.0f,
+               .tracks = {{.bone = "foot",
+                           .rotations = {identity, quarterZ, quarterY},
+                           .translations = {{0.0f, 0.0f, 1.0f}, {0.0f, 1.0f, 1.0f}, {2.0f, 1.0f, 1.0f}},
+                           .scales = {1.0f, 2.0f, 0.5f}},
+                          {.bone = "hip",
+                           .rotations = {identity, quarterY, quarterZ},
+                           .translations = {{0.0f, 0.0f, 0.0f}, {10.0f, 0.0f, 0.0f}, {20.0f, 0.0f, 0.0f}},
+                           .scales = {3.0f}},
+                          {.bone = "toe", .rotations = {quarterZ}, .translations = {}, .scales = {}}}}
+    });
+
+    return ClipBindings().get(clip, skeleton);
+  }
+
+  // What a view draws: every bone sampled, then placed through its parents.
+  std::vector<BoneTransform> wholePose(const BoundClip& bound, const bool playing, const AnimationState& state,
+                                       const double tick, const float tickSeconds)
+  {
+    const auto& clip = bound.clip->clip;
+    const auto& skeleton = bound.skeleton->skeleton;
+
+    Pose local;
+    if (playing)
+    {
+      const float phase = phaseAt(state, tick, tickSeconds, clip.duration);
+      samplePose(clip, bound.binding, phase * clip.duration, state.loop, local);
+    }
+    else
+    {
+      for (const auto& bone : skeleton.getBones())
+      {
+        local.push_back(bone.rest);
+      }
+    }
+
+    std::vector<BoneTransform> model;
+    resolveModelPose(skeleton, local, model);
+    return model;
+  }
+}
+
+TEST(PoseMath, OneBoneMatchesTheWholePose)
+{
+  const auto bound = makeKick();
+  const auto& skeleton = bound->skeleton->skeleton;
+  const auto& bones = skeleton.getBones();
+  const float tickSeconds = 1.0f / 60.0f;
+
+  // Inside each interval, past the end, and before the start.
+  for (const bool playing : {true, false})
+  {
+    for (const bool loop : {true, false})
+    {
+      for (const double tick : {90.0, 100.0, 100.5, 101.0, 102.5, 103.0, 104.0, 130.0})
+      {
+        SCOPED_TRACE(testing::Message() << "playing " << playing << " loop " << loop << " tick " << tick);
+        const AnimationState state{.startTick = 100, .startPhase = 0.1f, .loop = loop};
+        const auto model = wholePose(*bound, playing, state, tick, tickSeconds);
+        ASSERT_EQ(model.size(), bones.size());
+
+        for (std::size_t bone = 0; bone < bones.size(); ++bone)
+        {
+          SCOPED_TRACE(bones[bone].name);
+          const auto* played = playing ? bound.get() : nullptr;
+          expectTransform(boneAt(skeleton, played, state, tick, tickSeconds, bone), model[bone]);
+        }
+      }
+    }
+  }
+
+  expectTransform(boneAt(skeleton, bound.get(), {}, 0.0, tickSeconds, bones.size()), {});
 }

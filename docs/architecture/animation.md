@@ -20,7 +20,9 @@ one mesh with its node transforms baked into the vertices. The [server](#server)
 | `Bone`, `Skeleton` | `Skeleton.{h,cpp}` | the named bones, their parents and their rest transforms |
 | `skeletonToJSON`, `clipFromJSON` and their kin | `AnimationCodec.{h,cpp}` | the JSON bodies of a skeleton and a clip |
 | `AnimationClip`, `BoneTrack`, `clipProblem` | `AnimationClip.{h,cpp}` | the samples over time, and the test of whether they can be used |
-| `ClipBinding`, `samplePose`, `blendPoses`, `resolveModelPose` | `PoseMath.{h,cpp}` | sampling, blending and placing bones in model space |
+| `ClipBinding`, `samplePose`, `sampleModelBone`, `blendPoses`, `resolveModelPose` | `PoseMath.{h,cpp}` | sampling, blending and placing bones in model space |
+| `BoundClip`, `ClipBindings` | `ClipBindings.{h,cpp}` | one binding kept per clip and skeleton |
+| `boneAt` | `BoneSampling.{h,cpp}` | one bone in model space at a tick |
 | `bonesMatch`, `bonesMissing` | `SkeletonMatch.{h,cpp}` | whether two skeletons are the same rig, and what a clip moves that one lacks |
 | `RagdollDefinition`, `ragdollProblem`, `bindRagdoll` | `Ragdoll.{h,cpp}` | a character's [ragdoll](#ragdolls), whether it can be used, and where it sits on a skeleton |
 | `ragdollToJSON`, `ragdollFromJSON` | `RagdollCodec.{h,cpp}` | the JSON body of a ragdoll |
@@ -29,7 +31,7 @@ one mesh with its node transforms baked into the vertices. The [server](#server)
 | `convertRig`, `rigBoneNames` | `../../render/RigImport.{h,cpp}` | a model file's rig as a skeleton and clips |
 | `AnimationTimeline` | `../../render/AnimationTimeline.h` | which state of an object shows at a tick |
 | `AnimationTransition` | `../../render/AnimationTransition.{h,cpp}` | the cross-fade and glide from one state to the next |
-| `RigPlayback`, `ClipBindings`, `matchRigSkeleton` | `../../render/AnimationPose.{h,cpp}` | the pose a rigged model is drawn in |
+| `RigPlayback`, `matchRigSkeleton` | `../../render/AnimationPose.{h,cpp}` | the pose a rigged model is drawn in |
 
 ## Playback state
 
@@ -192,6 +194,8 @@ interpolated as it is. `inverse` needs a non-zero scale.
 
 - `bindClip` matches names once per clip and skeleton; `samplePose` then takes the binding made from that clip. It stays
   in range even for a clip `clipProblem` refuses.
+- `sampleModelBone` gives one bone of the resolved pose and reads only it and its ancestors, without allocating.
+  `boneAt` calls it at the state's phase, with no fade or glide.
 - A looping time wraps, also below 0; any other time is clamped to the clip.
 - **Stored rotations may be off unit length**, so the sampler normalizes every one it returns. It interpolates them by
   nlerp, the shorter way round.
