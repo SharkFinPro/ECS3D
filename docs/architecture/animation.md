@@ -159,6 +159,7 @@ A skeleton and a clip are body-carrying assets (`AssetType::Skeleton`, `AssetTyp
   the picked one last, as one undo step ([undo-redo.md](undo-redo.md#grouped-entries)). The registry and the server
   remove only the asset a message names. Clips left without their skeleton are refused, and so dropped, on the next
   load and by a view that takes a snapshot meanwhile.
+- A script's `string` field marked `[AnimationClipReference]` is drawn as a clip slot.
 
 `edits/RigEdits.{h,cpp}` plans what a model file's skeleton and clips change, and applies the plan as one undo step.
 

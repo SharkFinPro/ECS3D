@@ -28,10 +28,10 @@
     return std::nullopt;
   }
 
-  static constexpr std::array<std::pair<std::string_view, AssetType>, 6> kinds{{
+  static constexpr std::array<std::pair<std::string_view, AssetType>, 7> kinds{{
     { "prefab", AssetType::Prefab }, { "model", AssetType::Model }, { "texture", AssetType::Texture },
     { "particleEffect", AssetType::ParticleEffect }, { "audio", AssetType::Audio },
-    { "physicsMaterial", AssetType::PhysicsMaterial }
+    { "physicsMaterial", AssetType::PhysicsMaterial }, { "animationClip", AssetType::AnimationClip }
   }};
 
   const auto kind = asset->get<std::string>();
