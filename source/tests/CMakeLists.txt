@@ -242,6 +242,7 @@ add_executable(${PROJECT_NAME}
   TransformRigidBodyBindingsTest.cpp
   PhysicsCombinationTest.cpp
   RiggedModelAssetsTest.cpp
+  RigEditsTest.cpp
   RigidBodyAxisLockDataTest.cpp
   RigidBodyAxisLockTest.cpp
   RigidBodyCenterOfMassTest.cpp

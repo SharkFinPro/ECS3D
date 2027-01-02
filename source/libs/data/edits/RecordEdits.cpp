@@ -648,7 +648,8 @@ std::optional<EditCommand> commandForAddAsset(const nlohmann::json& asset, const
   }
 
   return EditCommand::addAsset(assetUUID.value(), type, path, className, body, std::nullopt,
-                               type == AssetType::Model ? skeletonOf(asset) : uuids::uuid{});
+                               type == AssetType::Model ? skeletonOf(asset) : uuids::uuid{},
+                               stringField(asset, "displayName"));
 }
 
 std::optional<EditCommand> commandForRenameAsset(const nlohmann::json& op, const AssetRegistry& view)
