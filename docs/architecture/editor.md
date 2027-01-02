@@ -283,8 +283,11 @@ Clear button resets it to none), Play On Start, Speed and Destroy When Finished.
 runtime state whose authored value must follow Play On Start (an edit while stopped would make the object start paused,
 contrary to the file), and serialize-based undo records and multi-select deltas do not see it.
 
-The Animator section (`components/AnimatorEditor.cpp`) is only a header and a line saying that its fields cannot be
-edited yet.
+The Animator section (`components/AnimatorEditor.cpp`) edits the authored fields only: a Clip asset slot with a
+Choose... list and Clear, Play On Start, Loop and Speed. The section assigns a clip only if it is of the
+skeleton of the edited model, which the headless `AnimatorClipChoices.h` works out: for a multi-selection, every
+selected object with an Animator needs a model with that same skeleton. Otherwise a warning says why, Choose... is
+disabled and the slot refuses a drop (`AssetSlotStyle::accepts`), while Clear still works.
 
 The Audio Source section (`components/AudioSourceEditor.cpp`) has a Clip asset slot (drop a sound; Clear resets it to
 none), a Group combo, Play On Start, a read-only Playing box as on the emitter, Loop, Volume, Pitch, Spatial, and Min
