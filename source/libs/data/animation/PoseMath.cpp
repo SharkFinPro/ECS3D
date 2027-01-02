@@ -95,6 +95,21 @@ namespace {
       out.scale = glm::mix(track.scales[at.first], track.scales[at.second], at.fraction);
     }
   }
+
+  // The bone on its parent, at a time already within the clip.
+  BoneTransform sampleBone(const AnimationClip& clip, const ClipBinding& binding, const double seconds,
+                           const std::size_t bone)
+  {
+    BoneTransform local = binding.rest[bone];
+
+    const int32_t track = binding.trackOfBone[bone];
+    if (track >= 0)
+    {
+      sampleTrack(clip, clip.tracks[static_cast<std::size_t>(track)], seconds, local);
+    }
+
+    return local;
+  }
 }
 
 ClipBinding bindClip(const AnimationClip& clip, const Skeleton& skeleton)
@@ -121,14 +136,33 @@ void samplePose(const AnimationClip& clip, const ClipBinding& binding, const flo
 
   for (std::size_t bone = 0; bone < out.size(); ++bone)
   {
-    out[bone] = binding.rest[bone];
-
-    const int32_t track = binding.trackOfBone[bone];
-    if (track >= 0)
-    {
-      sampleTrack(clip, clip.tracks[static_cast<std::size_t>(track)], time, out[bone]);
-    }
+    out[bone] = sampleBone(clip, binding, time, bone);
   }
+}
+
+BoneTransform sampleModelBone(const Skeleton& skeleton, const AnimationClip* clip, const ClipBinding* binding,
+                              const float seconds, const bool loop, const std::size_t bone)
+{
+  const auto& bones = skeleton.getBones();
+  if (bone >= bones.size())
+  {
+    return {};
+  }
+
+  const bool playing = clip && binding;
+  const double time = playing ? clipSeconds(*clip, seconds, loop) : 0.0;
+
+  const auto local = [&](const std::size_t index) {
+    return playing ? sampleBone(*clip, *binding, time, index) : bones[index].rest;
+  };
+
+  BoneTransform model = local(bone);
+  for (int16_t parent = bones[bone].parent; parent >= 0; parent = bones[static_cast<std::size_t>(parent)].parent)
+  {
+    model = compose(local(static_cast<std::size_t>(parent)), model);
+  }
+
+  return model;
 }
 
 void blendPoses(const Pose& a, const Pose& b, const float weight, Pose& out)
