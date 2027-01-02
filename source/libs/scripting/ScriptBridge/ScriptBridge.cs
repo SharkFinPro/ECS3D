@@ -670,26 +670,34 @@ public static class Bridge
     private static object DescribeField(FieldInfo field, string type)
     {
         var (min, max) = RangeBounds(field, type);
-        var formerNames = field.GetCustomAttributes<FormerNameAttribute>()
-            .Select(a => a.Name)
-            .Where(n => !string.IsNullOrEmpty(n))
-            .ToArray();
-
         return new
         {
             name        = field.Name,
             displayName = field.GetCustomAttribute<ExposeToEditorAttribute>()!.DisplayName ?? field.Name,
             type,
-            asset       = type == "string"
-                          ? field.GetCustomAttributes<AssetReferenceAttribute>().FirstOrDefault()?.Asset : null,
-            color       = type == "vector3" && field.IsDefined(typeof(ColorAttribute)) ? true : (bool?)null,
+            asset       = AssetKind(field, type),
+            color       = TrueOrNull(type == "vector3" && field.IsDefined(typeof(ColorAttribute))),
             min,
             max,
             tooltip     = NullIfEmpty(field.GetCustomAttribute<TooltipAttribute>()?.Text),
             header      = NullIfEmpty(field.GetCustomAttribute<HeaderAttribute>()?.Text),
-            hidden      = field.IsDefined(typeof(HideInInspectorAttribute)) ? true : (bool?)null,
-            formerNames = formerNames.Length > 0 ? formerNames : null
+            hidden      = TrueOrNull(field.IsDefined(typeof(HideInInspectorAttribute))),
+            formerNames = FormerNames(field)
         };
+    }
+
+    private static string? AssetKind(FieldInfo field, string type) =>
+        type == "string" ? field.GetCustomAttributes<AssetReferenceAttribute>().FirstOrDefault()?.Asset : null;
+
+    private static bool? TrueOrNull(bool value) => value ? true : null;
+
+    private static string[]? FormerNames(FieldInfo field)
+    {
+        var names = field.GetCustomAttributes<FormerNameAttribute>()
+            .Select(a => a.Name)
+            .Where(n => !string.IsNullOrEmpty(n))
+            .ToArray();
+        return names.Length > 0 ? names : null;
     }
 
     private static string? NullIfEmpty(string? text) => string.IsNullOrEmpty(text) ? null : text;

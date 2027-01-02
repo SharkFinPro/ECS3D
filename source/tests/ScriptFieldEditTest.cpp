@@ -137,6 +137,24 @@ namespace {
     EXPECT_EQ(result, nlohmann::json::array({ makeField("velocity", "float", 1.0) }));
   }
 
+  TEST(ScriptFieldEditTest, ANameStillInUseDoesNotOutrankAnotherFieldsFormerName)
+  {
+    const auto result = scripting::renameFormerFields(
+      nlohmann::json::array({ makeField("speed", "float", 9.0), makeField("pace", "float", 5.0) }),
+      { { "speed", {} }, { "x", { "speed", "pace" } } });
+
+    EXPECT_EQ(result, nlohmann::json::array({ makeField("speed", "float", 9.0), makeField("x", "float", 5.0) }));
+  }
+
+  TEST(ScriptFieldEditTest, AFormerNameAnEarlierFieldTakesDoesNotOutrankALaterFields)
+  {
+    const auto result = scripting::renameFormerFields(
+      nlohmann::json::array({ makeField("a", "float", 1.0), makeField("b", "float", 2.0) }),
+      { { "x", { "a" } }, { "y", { "a", "b" } } });
+
+    EXPECT_EQ(result, nlohmann::json::array({ makeField("x", "float", 1.0), makeField("y", "float", 2.0) }));
+  }
+
   TEST(ScriptFieldEditTest, RejectsAMisshapenVector3)
   {
     EXPECT_EQ(reject(makeField("offset", "vector3", nlohmann::json::array({ 1.0, 2.0 })), "vector3"),

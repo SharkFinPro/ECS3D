@@ -24,13 +24,10 @@
   return hidden != field.end() && hidden->is_boolean() && hidden->get<bool>();
 }
 
-// The slider bounds of a float or int field. Empty for bounds an ImGui slider cannot take: it asserts past half
-// the range of the type.
-template <typename T>
-[[nodiscard]] std::optional<std::pair<T, T>> scriptFieldRange(const nlohmann::json& field)
+// The field's min and max, when both are numbers, in order and within `limit` of zero.
+[[nodiscard]] inline std::optional<std::pair<double, double>> scriptFieldBounds(const nlohmann::json& field,
+                                                                                const double limit)
 {
-  static_assert(std::is_same_v<T, float> || std::is_same_v<T, int>);
-
   const auto min = field.find("min");
   const auto max = field.find("max");
   if (min == field.end() || max == field.end() || !min->is_number() || !max->is_number())
@@ -38,15 +35,31 @@ template <typename T>
     return std::nullopt;
   }
 
-  const auto low = min->template get<double>();
-  const auto high = max->template get<double>();
-  constexpr double limit = static_cast<double>(std::numeric_limits<T>::max() / 2);
+  const auto low = min->get<double>();
+  const auto high = max->get<double>();
   // Written so that NaN fails too.
   if (!(low <= high && low >= -limit && high <= limit))
   {
     return std::nullopt;
   }
 
+  return std::pair{ low, high };
+}
+
+// The slider bounds of a float or int field. Empty for bounds an ImGui slider cannot take: it asserts past half
+// the range of the type.
+template <typename T>
+[[nodiscard]] std::optional<std::pair<T, T>> scriptFieldRange(const nlohmann::json& field)
+{
+  static_assert(std::is_same_v<T, float> || std::is_same_v<T, int>);
+
+  const auto bounds = scriptFieldBounds(field, static_cast<double>(std::numeric_limits<T>::max() / 2));
+  if (!bounds)
+  {
+    return std::nullopt;
+  }
+
+  const auto [low, high] = *bounds;
   if constexpr (std::is_same_v<T, int>)
   {
     if (std::ceil(low) > std::floor(high))

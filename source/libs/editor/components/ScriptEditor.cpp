@@ -10,6 +10,7 @@
 #include "ScriptFieldColor.h"
 #include "ScriptFieldDescription.h"
 #include "ScriptFieldLabel.h"
+#include "ScriptFieldSlider.h"
 #include "ScriptFieldString.h"
 #include <objects/components/Script.h>
 #include <nlohmann/json.hpp>
@@ -40,10 +41,10 @@ namespace {
     float value = row.field.at("value");
     const float previous = value;
     const auto range = scriptFieldRange<float>(row.field);
-    ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, row.isMixed());
+    const bool fieldMixed = row.isMixed();
+    ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, fieldMixed);
     const bool changed = range
-      ? ImGui::SliderFloat(row.label.c_str(), &value, range->first, range->second, "%.3f",
-                           ImGuiSliderFlags_AlwaysClamp)
+      ? drawScriptFieldSlider(row.label.c_str(), value, *range, fieldMixed)
       : ImGui::DragFloat(row.label.c_str(), &value, 0.1f);
     ImGui::PopItemFlag();
     if (changed && gc::acceptFinite(row.name.c_str(), &value, previous))
@@ -59,9 +60,10 @@ namespace {
   {
     int value = row.field.at("value");
     const auto range = scriptFieldRange<int>(row.field);
-    ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, row.isMixed());
+    const bool fieldMixed = row.isMixed();
+    ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, fieldMixed);
     const bool changed = range
-      ? ImGui::SliderInt(row.label.c_str(), &value, range->first, range->second, "%d", ImGuiSliderFlags_AlwaysClamp)
+      ? drawScriptFieldSlider(row.label.c_str(), value, *range, fieldMixed)
       : ImGui::DragInt(row.label.c_str(), &value);
     ImGui::PopItemFlag();
     if (changed)

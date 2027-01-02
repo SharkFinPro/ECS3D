@@ -77,15 +77,16 @@ namespace {
     return nullptr;
   }
 
-  // Whether another entry takes `target` ahead of the former name at `rank`.
-  bool isOutranked(const nlohmann::json& fields, const scripting::FieldNames& target, const std::size_t rank)
+  // Whether another entry that reaches `target` takes it ahead of the former name at `rank`.
+  bool isOutranked(const nlohmann::json& fields, const std::vector<scripting::FieldNames>& exposed,
+                   const scripting::FieldNames& target, const std::size_t rank)
   {
-    return std::any_of(fields.begin(), fields.end(), [&target, rank](const nlohmann::json& other)
+    return std::any_of(fields.begin(), fields.end(), [&exposed, &target, rank](const nlohmann::json& other)
     {
       const auto name = entryName(other);
-      const auto end = target.formerNames.begin() + static_cast<std::ptrdiff_t>(rank);
+      std::size_t otherRank = 0;
 
-      return name == target.name || std::find(target.formerNames.begin(), end, name) != end;
+      return name == target.name || (renamedField(name, exposed, otherRank) == &target && otherRank < rank);
     });
   }
 }
@@ -104,7 +105,7 @@ namespace scripting {
       {
         renamed.push_back(field);
       }
-      else if (!isOutranked(fields, *target, rank))
+      else if (!isOutranked(fields, exposed, *target, rank))
       {
         renamed.push_back(field);
         renamed.back()["name"] = target->name;
