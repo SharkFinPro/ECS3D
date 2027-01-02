@@ -190,7 +190,7 @@ public:
   [[nodiscard]] static EditCommand addAsset(const uuids::uuid& assetUUID, AssetType type,
                                             std::string path, std::string className, std::string body,
                                             std::optional<TerrainRestore> terrain = std::nullopt,
-                                            const uuids::uuid& skeleton = {});
+                                            const uuids::uuid& skeleton = {}, std::string displayName = {});
 
   // Re-registering an existing uuid with a new record: a prefab body edit, or "Save as Prefab" over a
   // name that already exists. Distinct from addAsset because addAsset's reverse is a removeAsset, which
@@ -253,6 +253,9 @@ public:
                                                        TerrainPaletteRemap palette);
 
   [[nodiscard]] CommandKind kind() const;
+
+  // The type of the asset an asset command acts on; nullopt for every other kind and for a rename, which holds none.
+  [[nodiscard]] std::optional<AssetType> assetType() const;
 
   // The recorded chunks of a terrainStroke; null for every other kind.
   [[nodiscard]] const std::vector<TerrainStrokeChunk>* terrainStrokeChunks() const;
@@ -482,6 +485,7 @@ private:
     std::string body;      // prefabs only
     std::optional<TerrainRestore> terrain;
     uuids::uuid skeleton;  // models only
+    std::string displayName;
 
     friend bool operator==(const AddAssetData&, const AddAssetData&) = default;
   };

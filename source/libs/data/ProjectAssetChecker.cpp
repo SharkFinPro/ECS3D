@@ -41,7 +41,10 @@ namespace {
 
     const BoneTrack track{ "Sample", { glm::quat(1.0f, 0.0f, 0.0f, 0.0f) }, { glm::vec3(0.0f) }, { 1.0f } };
 
-    return makeClipRecord(model, { .name = "Sample", .duration = 1.0f, .tracks = { track } });
+    auto record = makeClipRecord(model, { .name = "Sample", .duration = 1.0f, .tracks = { track } });
+    markSeparateClip(record);
+
+    return record;
   }
 
   // One record of every asset list, as the registry writes it.

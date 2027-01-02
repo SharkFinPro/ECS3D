@@ -38,6 +38,11 @@ struct ParsedAnimationAsset {
 
 [[nodiscard]] AssetRecord makeClipRecord(const uuids::uuid& model, const AnimationClip& clip);
 
+// A separate clip was not imported from its skeleton's own model file, so importing that file again keeps it.
+void markSeparateClip(AssetRecord& record);
+
+[[nodiscard]] bool isSeparateClip(const AssetRecord& record);
+
 // What to show for a record without a display name; path is its registry key.
 [[nodiscard]] std::string animationAssetLabel(AssetType type, const std::string& path);
 

@@ -667,7 +667,7 @@ nlohmann::json EditCommand::buildSubtreeJSON(const bool forUndo) const
 
 EditCommand EditCommand::addAsset(const uuids::uuid& assetUUID, const AssetType type, std::string path,
                                   std::string className, std::string body, std::optional<TerrainRestore> terrain,
-                                  const uuids::uuid& skeleton)
+                                  const uuids::uuid& skeleton, std::string displayName)
 {
   if (terrain && terrain->description.uuid != assetUUID)
   {
@@ -683,7 +683,8 @@ EditCommand EditCommand::addAsset(const uuids::uuid& assetUUID, const AssetType 
     .className = std::move(className),
     .body = std::move(body),
     .terrain = std::move(terrain),
-    .skeleton = skeleton
+    .skeleton = skeleton,
+    .displayName = std::move(displayName)
   };
   return command;
 }
@@ -855,6 +856,18 @@ bool EditCommand::isReversible() const
 {
   // Every kind undoes today - see the header's comment on why this stays a real check.
   return true;
+}
+
+std::optional<AssetType> EditCommand::assetType() const
+{
+  switch (m_kind)
+  {
+    case CommandKind::addAsset: return std::get<AddAssetData>(m_data).type;
+    case CommandKind::replaceAsset: return std::get<ReplaceAssetData>(m_data).type;
+    case CommandKind::setModelSkeleton: return AssetType::Model;
+    case CommandKind::removeAsset: return std::get<RemoveAssetData>(m_data).type;
+    default: return std::nullopt;
+  }
 }
 
 uuids::uuid EditCommand::primaryUUID() const
@@ -1738,6 +1751,12 @@ Validation EditCommand::validateForRedo(const ObjectManager& objectManager,
         return { ValidationFailure::targetChanged, data.assetUUID };
       }
 
+      if (!data.skeleton.is_nil() &&
+          !(assetRegistry && assetRegistry->getByUUIDOfType(data.skeleton, AssetType::Skeleton)))
+      {
+        return { ValidationFailure::targetMissing, data.skeleton };
+      }
+
       return data.terrain ? validateTerrainReAdd(data.assetUUID, terrains) : Validation{};
     }
     case CommandKind::replaceAsset:
@@ -2063,7 +2082,8 @@ net::Message EditCommand::buildRedoMessage(const ObjectManager& objectManager) c
       }
 
       return replication::packAddAsset(
-        buildAddAssetJSON(data.assetUUID, data.type, data.path, data.className, data.body, {}, data.skeleton));
+        buildAddAssetJSON(data.assetUUID, data.type, data.path, data.className, data.body, data.displayName,
+                          data.skeleton));
     }
     case CommandKind::replaceAsset:
     {

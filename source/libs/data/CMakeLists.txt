@@ -115,6 +115,8 @@ add_library(${PROJECT_NAME}
   edits/RecordEdits.h
   edits/RecordTerrainEdits.cpp
   edits/RecordTerrainEdits.h
+  edits/RigEdits.cpp
+  edits/RigEdits.h
   edits/StoredComponent.cpp
   edits/StoredComponent.h
   edits/TerrainRestore.cpp
