@@ -203,7 +203,6 @@ TEST(AnimationPlayback, StateSurvivesTheWire)
 
   EXPECT_EQ(read, state);
   EXPECT_EQ(reader.remaining(), 0u);
-  EXPECT_EQ(message.bytes()[0], 1);
 
   const net::Message again = packed(read);
   EXPECT_TRUE(std::ranges::equal(again.bytes(), message.bytes()));
@@ -231,18 +230,9 @@ TEST(AnimationPlayback, RefusesStatesOutOfBounds)
   }
 }
 
-TEST(AnimationPlayback, RefusesAnotherLayerCountAndAShortPayload)
+TEST(AnimationPlayback, RefusesAShortPayload)
 {
   const net::Message valid = packed(everyFieldSet());
-
-  for (const uint8_t layers : {0, 2})
-  {
-    std::vector<uint8_t> bytes(valid.bytes().begin(), valid.bytes().end());
-    bytes[0] = layers;
-    const net::Message message(net::MessageType::undefined, bytes);
-    net::MessageReader reader(message);
-    EXPECT_THROW((void)unpackAnimationState(reader), RefusedPayload) << static_cast<int>(layers);
-  }
 
   const net::Message cut(net::MessageType::undefined, valid.bytes().first(valid.size() - 1));
   net::MessageReader reader(cut);

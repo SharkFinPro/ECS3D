@@ -289,7 +289,7 @@ TEST(LiveComponentFields, WritingOwnValuesChangesNothing)
     Values values;
     for (const auto& [key, value] : data.items())
     {
-      const bool isRefused = name == "Animator" && (key == "clip" || key == "speed" || key == "loop");
+      const bool isRefused = name == "Animator" && (key == "clip" || key == "speed" || key == "loop" || key == "layers");
       if (key != "type" && key != "subType" && !isRefused)
       {
         values.emplace_back(key, value);
@@ -550,6 +550,8 @@ TEST(LiveComponentFields, RefusesWhatDoesNotChangeAnAnimatorsPlaying)
   EXPECT_NE(refusal(*component, writer, { { "clip", otherUuid } }).find("plays"), std::string::npos);
   EXPECT_NE(refusal(*component, writer, { { "speed", 2.0 } }).find("plays"), std::string::npos);
   EXPECT_NE(refusal(*component, writer, { { "loop", false } }).find("plays"), std::string::npos);
+  const auto layer = nlohmann::json::array({ nlohmann::json::object() });
+  EXPECT_NE(refusal(*component, writer, { { "layers", layer } }).find("by name"), std::string::npos);
 
   const auto fields = liveComponentFields::list(*component, registry);
   ASSERT_EQ(fields.size(), 1u);

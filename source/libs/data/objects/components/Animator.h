@@ -2,8 +2,10 @@
 #define ANIMATOR_H
 
 #include "Component.h"
+#include "../../animation/AnimationLayer.h"
 #include "../../animation/AnimationPlayback.h"
 #include <uuid.h>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -18,6 +20,9 @@ public:
   static constexpr float minSpeed = -10.0f;
   static constexpr float maxSpeed = 10.0f;
   static constexpr std::size_t maxArrivedStates = 32;
+
+  // A state per layer, the base first.
+  using LayerStates = std::array<AnimationState, maxAnimationLayers>;
 
   Animator();
 
@@ -35,11 +40,19 @@ public:
   [[nodiscard]] bool getLoop() const;
   void setLoop(bool loop);
 
+  // The further layers, over the base. Never null, and replaced rather than changed, so a view can hold it.
+  [[nodiscard]] std::shared_ptr<const AnimationLayers> getLayers() const;
+  // Cut to what fits, weights clamped to 0..1; a non-finite weight is 1.
+  void setLayers(AnimationLayers layers);
+  void setLayerWeight(std::size_t layer, float weight);
+
   // Runtime state: on the wire, never in the file.
   [[nodiscard]] AnimationState getState() const;
+  // Layer 0 is the base. A layer that does not exist has a default state.
+  [[nodiscard]] AnimationState getLayerState(std::size_t layer) const;
 
   // The states unpacked since the last take, oldest first, so that a view misses none that arrived between two frames.
-  [[nodiscard]] std::vector<AnimationState> takeArrivedStates();
+  [[nodiscard]] std::vector<AnimationState> takeArrivedStates(std::size_t layer = 0);
 
   // The state a start at `tick` gives, from the authored fields.
   [[nodiscard]] AnimationState startState(std::uint64_t tick) const;
@@ -52,6 +65,10 @@ public:
   void setSpeed(float speed, std::uint64_t tick, float tickSeconds, float duration);
   void setPhase(float phase, float seconds, std::uint64_t tick);
   void setLoop(bool loop, std::uint64_t tick, float tickSeconds, float duration);
+  // Like play and stop, on one layer; nothing for a layer that does not exist.
+  void playOnLayer(std::size_t layer, const uuids::uuid& clip, float blendSeconds, float startPhase, bool loop,
+                   std::uint64_t tick);
+  void stopLayer(std::size_t layer, float blendSeconds, std::uint64_t tick);
   // The server has packed the state for every view, so later changes may replace its fade or glide time.
   void markStateSent();
 
@@ -66,6 +83,7 @@ public:
   bool resume(std::uint64_t pausedAt, std::uint64_t tick);
   // True the first time the current sequence is found finished.
   bool takeFinished(std::uint64_t tick, float tickSeconds, float duration);
+  bool takeLayerFinished(std::size_t layer, std::uint64_t tick, float tickSeconds, float duration);
   // Takes over what pack leaves out, for a live copy of `source`.
   void continueFrom(const Animator& source);
 
@@ -77,12 +95,18 @@ public:
 
   void unpack(net::MessageReader& messageReader) override;
 
-  // Takes the authored fields of a packed form and returns its state without assigning it. Refuses what unpack does.
-  AnimationState unpackAuthored(net::MessageReader& messageReader);
+  // Takes the authored fields of a packed form and returns its states without assigning them. Refuses what unpack does.
+  LayerStates unpackAuthored(net::MessageReader& messageReader);
 
 private:
-  // Keeps a state that differs from the current one for takeArrivedStates.
-  void noteArrived(const AnimationState& state);
+  struct LayerRuntime {
+    ComponentVariable<AnimationState> state{AnimationState{}};
+    bool finishedTaken = false;
+    std::vector<AnimationState> arrived;
+  };
+
+  // Null for the base and for a layer that does not exist.
+  [[nodiscard]] LayerRuntime* runtimeOf(std::size_t layer);
 
   // Starts a new sequence of the state.
   void raise(AnimationState state, float startPhase, float blendSeconds, std::uint64_t tick);
@@ -95,6 +119,8 @@ private:
   ComponentVariable<float> m_speed{1.0f};
   ComponentVariable<bool> m_loop{true};
   ComponentVariable<AnimationState> m_state{AnimationState{}};
+  ComponentVariable<std::shared_ptr<const AnimationLayers>> m_layers{std::make_shared<const AnimationLayers>()};
+  std::array<LayerRuntime, maxAnimationLayers - 1> m_layerRuntimes;
 
   // Whether blendSeconds is a fade (of play or stop) or a glide (of setPhase) that is not sent yet.
   bool m_sequenceRaised = false;

@@ -1,8 +1,10 @@
 #include <gtest/gtest.h>
 
+#include "animation/BoneMask.h"
 #include "animation/Skeleton.h"
 
 #include <cmath>
+#include <cstdint>
 #include <functional>
 #include <limits>
 #include <string>
@@ -130,4 +132,24 @@ TEST(Skeleton, CreatingFromItsOwnBonesChangesNothing)
 
   // A rotation within rounding of unit length is kept bit for bit.
   EXPECT_EQ(first->getBones()[1].rest.rotation, bones[1].rest.rotation);
+}
+
+TEST(BoneMask, TakesTheNamedBoneAndEverythingBelowIt)
+{
+  // The two arms are interleaved, so a subtree is not a run of indices.
+  const auto skeleton = Skeleton::create({
+    {.name = "hip", .parent = -1, .rest = {}}, {.name = "armL", .parent = 0, .rest = {}},
+    {.name = "armR", .parent = 0, .rest = {}}, {.name = "handL", .parent = 1, .rest = {}},
+    {.name = "handR", .parent = 2, .rest = {}}
+  });
+  ASSERT_TRUE(skeleton.has_value());
+
+  const std::pair<const char*, std::vector<std::uint32_t>> cases[] = {
+    { "", { 0, 1, 2, 3, 4 } }, { "hip", { 0, 1, 2, 3, 4 } }, { "armL", { 1, 3 } }, { "handR", { 4 } }, { "tail", {} }
+  };
+
+  for (const auto& [bone, expected] : cases)
+  {
+    EXPECT_EQ(bonesUnder(*skeleton, bone), expected) << bone;
+  }
 }

@@ -85,6 +85,7 @@ namespace {
     edit.write(false);
     edit.write(speed);
     edit.write(false);
+    edit.write(std::uint8_t{ 1 });
     packAnimationState(edit, state);
 
     return edit;
@@ -124,6 +125,33 @@ TEST(AnimatorEdit, AnUndoAndARedoChangeTheAuthoredFieldsAndKeepTheRunningState)
   expectAuthored(*sides.viewed, walk, 2.0f, false, false);
   EXPECT_EQ(sides.animator->getState(), running);
   EXPECT_EQ(sides.viewed->getState(), running);
+}
+
+TEST(AnimatorEdit, ALayerEditKeepsEveryLayersPlayingState)
+{
+  const Sides sides;
+  sides.animator->setLayers({ { .maskBone = "spine" }, { .maskBone = "head" } });
+  sides.animator->playOnLayer(1, walk, 0.5f, 0.25f, false, 43);
+  sides.animator->playOnLayer(2, run, 0.25f, 0.5f, true, 44);
+  const auto first = sides.animator->getLayerState(1);
+  const auto second = sides.animator->getLayerState(2);
+
+  sides.viewed->setLayers({ { .maskBone = "spine", .weight = 0.5f }, { .maskBone = "head" } });
+  sides.deliver(replication::buildComponentEdit(sides.object->getUUID(), sides.viewed));
+
+  for (const auto& animator : { sides.animator, sides.viewed })
+  {
+    EXPECT_EQ(animator->getLayers()->front().weight, 0.5f);
+    EXPECT_EQ(animator->getLayerState(1), first);
+    EXPECT_EQ(animator->getLayerState(2), second);
+  }
+
+  // A removed layer takes only its own state with it.
+  sides.viewed->setLayers({ { .maskBone = "spine" } });
+  sides.deliver(replication::buildComponentEdit(sides.object->getUUID(), sides.viewed));
+
+  EXPECT_EQ(sides.animator->getLayerState(1), first);
+  EXPECT_EQ(sides.animator->getLayerState(2), AnimationState{});
 }
 
 TEST(AnimatorEdit, AStaleStateIsDroppedAndAFadeRaisedThisTickStaysProtected)
