@@ -196,8 +196,8 @@ list changes, since a duplicate would record a duplicate undo entry.
 A history entry can also group several commands (`EditHistory::recordBatch`), sent and undone/redone as
 one unit. The editor's multi-object delete, duplicate and Inspector change (see [editor.md](editor.md)) each
 record one of these instead of one entry per object. A group is all structural commands, all component
-edits or all asset commands (`addAsset` or `removeAsset`, none with a terrain); a mixed group is refused. It
-counts as one entry against the depth limit.
+edits or all asset commands (`addAsset`, `replaceAsset`, `removeAsset` or `setModelSkeleton`, none on a terrain);
+a mixed group is refused. It counts as one entry against the depth limit.
 
 The editor does not apply a structural edit to its own replicated view before sending it (see above), so that
 view is still pre-batch when `undo()`/`redo()` reverse a structural group. Each simulates the reverse on a
@@ -214,9 +214,11 @@ have arrived as messages were sent, or until its timeout. The next step would ot
 that have not echoed yet.
 
 A group of asset commands is what deleting a model or a skeleton records when other assets go with it
-([animation.md](animation.md#asset-records); `edits::assetRemoval` builds it). It is validated and sent like a group of
-component edits: undo re-adds in reverse record order, so the model comes first and each skeleton before its clips, and
-redo removes in record order. Its label is that of the last command, the asset the user picked.
+(`edits::assetRemoval`), and what applying a rig plan gives (`edits::applyAssetOps`,
+[animation.md](animation.md#asset-records)). It is validated and sent like a group of component edits, so no command in
+it may depend for its validation on another one's reversal. Redo sends in record order and undo in reverse, so a
+removal records the skeleton after its clips, and a rig import the skeleton before them and the model last. Its label
+is that of its last command on a model, else on a skeleton, else its last: for a deletion, the asset the user picked.
 
 A group needs no merging with the previous entry. The Inspector reports one finished gesture, such as a whole
 slider drag, as one group, the same as a single object's edit.

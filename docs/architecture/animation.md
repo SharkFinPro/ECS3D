@@ -132,6 +132,20 @@ A skeleton and a clip are body-carrying assets (`AssetType::Skeleton`, `AssetTyp
   remove only the asset a message names. Clips left without their skeleton are refused, and so dropped, on the next
   load and by a view that takes a snapshot meanwhile.
 
+`edits/RigEdits.{h,cpp}` plans what a model file's skeleton and clips change, and applies the plan as one undo step.
+Only tests call it so far.
+
+- **Importing a file again** keeps the uuids and display names: for a model with its own skeleton, `planRigImport`
+  replaces a changed record, removes a clip the file no longer has and gives no op for an unchanged one.
+- **With a shared skeleton** no skeleton record is made: the model names it, and only the clips it lacks by name are
+  added, under the skeleton's own model id. None of the skeleton's clips is changed or removed.
+- **A clip from another file** (a shared import, or `planClipImport`) carries `"separate": true` in its body, so that
+  importing the skeleton's own model again keeps it. That file having a clip of the name takes it over.
+- A changed skeleton that other models name gives a warning. A record body over `maxRigBodyBytes` is not planned,
+  since an edit server drops a connection that sends a message over 64 MiB.
+- Limits: that cap is per record, and all bodies together still have to fit one snapshot message (64 MiB). Undoing an
+  import removes the skeleton even when another editor has since attached clips or models to it.
+
 ## Rigged test models
 
 `source/tests/assets/animation/` holds five generated rigged `.glb` files of one character, for tests that need a
