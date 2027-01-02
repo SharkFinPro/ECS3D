@@ -17,7 +17,7 @@ namespace liveComponentFields {
   };
 
   // The live values in serialize() form; an empty object for a Script or an unregistered kind.
-  [[nodiscard]] nlohmann::json read(const Component& component, const ComponentRegistry& registry);
+  [[nodiscard]] nlohmann::json values(const Component& component, const ComponentRegistry& registry);
 
   // The fields that can be animated: numbers, bools, strings and arrays of 2 to 4 numbers.
   [[nodiscard]] std::vector<Field> list(const Component& component, const ComponentRegistry& registry);

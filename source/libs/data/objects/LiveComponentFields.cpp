@@ -53,7 +53,7 @@ namespace liveComponentFields {
     }
   }
 
-  nlohmann::json read(const Component& component, const ComponentRegistry& registry)
+  nlohmann::json values(const Component& component, const ComponentRegistry& registry)
   {
     const auto scratch = makeScratch(component, registry);
     if (!scratch)
@@ -71,7 +71,7 @@ namespace liveComponentFields {
   std::vector<Field> list(const Component& component, const ComponentRegistry& registry)
   {
     std::vector<Field> fields;
-    const auto data = read(component, registry);
+    const auto data = values(component, registry);
 
     for (const auto& [name, value] : data.items())
     {

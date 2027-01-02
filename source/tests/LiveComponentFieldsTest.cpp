@@ -29,8 +29,8 @@ TEST(LiveComponentFields, ReadsTheLiveValues)
   source.setVolume(0.25f);
   Script script("Spinner");
 
-  EXPECT_EQ(liveComponentFields::read(source, registry).at("volume"), 0.25);
-  EXPECT_TRUE(liveComponentFields::read(script, registry).empty());
+  EXPECT_EQ(liveComponentFields::values(source, registry).at("volume"), 0.25);
+  EXPECT_TRUE(liveComponentFields::values(script, registry).empty());
   EXPECT_TRUE(liveComponentFields::list(script, registry).empty());
 }
 
