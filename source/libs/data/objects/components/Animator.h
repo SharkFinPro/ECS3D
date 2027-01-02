@@ -88,6 +88,7 @@ private:
   bool m_sequenceRaised = false;
 
   std::vector<AnimationState> m_arrivedStates;
+
   // Server bookkeeping, neither saved nor sent.
   bool m_started = false;
   bool m_finishedTaken = false;

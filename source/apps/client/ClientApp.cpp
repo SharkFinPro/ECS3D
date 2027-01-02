@@ -785,6 +785,7 @@ void ClientApp::variableUpdate()
     {
       m_interpolator.showMotion(*scene->getObjectManager());
       m_renderSystem->setParticleFrame({m_sceneStatus, false, false});
+      m_renderSystem->setAnimationFrame({ m_sceneStatus == SceneStatus::stopped, m_interpolator.shownTick() });
       // This client's own player camera (the object with our PlayerController slot + a Camera); nullopt falls back
       // to the scene's first active camera / free-fly.
       const auto playerCamera = resolvePlayerCamera();

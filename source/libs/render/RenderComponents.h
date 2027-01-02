@@ -2,6 +2,7 @@
 #define RENDERCOMPONENTS_H
 
 #include <objects/Object.h>
+#include <objects/components/Animator.h>
 #include <objects/components/Component.h>
 #include <objects/components/Environment.h>
 #include <objects/components/LightRenderer.h>
@@ -24,6 +25,7 @@
 struct RenderComponents {
   Transform* transform = nullptr;
   ModelRenderer* modelRenderer = nullptr;
+  Animator* animator = nullptr;
   LightRenderer* lightRenderer = nullptr;
   ParticleEmitter* particleEmitter = nullptr;
   Environment* environment = nullptr;
@@ -98,6 +100,9 @@ inline void applyPreview(const Object& object, const ScenePreviewOverlay& overla
       case ComponentType::modelRenderer:
         substitutePreviewed(found.modelRenderer, *component, object);
         break;
+      case ComponentType::animator:
+        substitutePreviewed(found.animator, *component, object);
+        break;
       case ComponentType::lightRenderer:
         substitutePreviewed(found.lightRenderer, *component, object);
         break;
@@ -133,6 +138,9 @@ inline void applyPreview(const Object& object, const ScenePreviewOverlay& overla
         break;
       case ComponentType::modelRenderer:
         found.modelRenderer = static_cast<ModelRenderer*>(component.get());
+        break;
+      case ComponentType::animator:
+        found.animator = static_cast<Animator*>(component.get());
         break;
       case ComponentType::lightRenderer:
         found.lightRenderer = static_cast<LightRenderer*>(component.get());

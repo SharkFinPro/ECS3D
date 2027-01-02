@@ -127,6 +127,33 @@ TEST(SubmissionBatchTest, EachReasonAloneNeedsAVisit)
   EXPECT_TRUE(entryNeedsVisit(ground, Entry{}, false, false));
 }
 
+TEST(SubmissionBatchTest, AnEntryDrawnAsARigIsVisitedEveryFrameAndSubmitsNothing)
+{
+  // Only that there is one is looked at.
+  const std::shared_ptr<vke::RiggedObject> noRig;
+  FakeRenderObject object;
+
+  Entry rig;
+  rig.views = vke::ViewMask::fromBits(1u);
+  rig.rig = &noRig;
+  EXPECT_TRUE(entryNeedsVisit(RenderComponents{}, rig, false, false));
+  rig.needsVisit = true;
+
+  std::vector<Entry> entries{ rig, ordinary(object, 1u) };
+  Batch batch;
+  EntryRedoList redo;
+  redo.redoAll(entries.size());
+  batch.gatherAll(std::span{ entries }, [](const std::size_t) -> FakeRenderObject* { return nullptr; });
+  redo.settle(std::span{ std::as_const(entries) });
+
+  ASSERT_EQ(batch.submissions().size(), 1u);
+  EXPECT_EQ(batch.submissions().front().object, &object);
+
+  redo.redoChanged({});
+  ASSERT_EQ(redo.indices().size(), 1u);
+  EXPECT_EQ(redo.indices().front(), 0u);
+}
+
 TEST(SubmissionBatchTest, MixedEntriesAreSubmittedInEntryOrder)
 {
   std::vector<FakeRenderObject> objects(4);
