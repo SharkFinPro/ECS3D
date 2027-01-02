@@ -274,8 +274,8 @@ A skeleton, a clip, a ragdoll and a blend space are body-carrying assets (`Asset
   is not the derived one. A ragdoll body whose bone the skeleton lacks is not refused, and the project checker warns
   of it. So is a clip name too long for an `addAsset` (the key is at most `maxAssetNameLength` bytes). The registry,
   the add from an editor and the project checker all ask it. A skeleton whose model has no record is fine.
-- **A blend space record is refused** only for an empty or too long name or a body its codec refuses. It does not
-  need its skeleton or clips to be registered, since importing a model again can remove a clip, and that must not drop
+- **A blend space record is refused** only for a nil uuid, an empty or too long name or a body its codec refuses. It
+  does not need its skeleton or clips to be registered, since importing a model again can remove a clip, and that must not drop
   authored work on the next save. The project checker warns of a skeleton or clip that is not there, and of a clip of
   another skeleton.
 - So a clip or ragdoll must be registered after its skeleton: a project load and a snapshot take skeletons first.

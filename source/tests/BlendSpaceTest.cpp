@@ -181,6 +181,7 @@ TEST(BlendSpace, ProjectsAndSnapshotsKeepItAlsoWithoutItsClips)
   EXPECT_EQ(animationRecordProblem(registry, bad), "it has no name");
   bad.path = std::string(257, 'a');
   EXPECT_EQ(animationRecordProblem(registry, bad), "its name is longer than 256 bytes");
+  EXPECT_EQ(animationRecordProblem(registry, walkRecord(walkRun(), {})), "its uuid is nil");
 }
 
 TEST(BlendSpace, ItIsUpdatedByNameAndComesBackWithItsSkeleton)
@@ -269,4 +270,12 @@ TEST(BlendSpace, TheProjectCheckerWarnsOfReferencesThatLeadNowhere)
             (std::vector<std::string>{ body + "skeleton: no skeleton has this uuid",
                                        body + "entries[0].clip: this clip belongs to another skeleton",
                                        body + "entries[1].clip: this clip belongs to another skeleton" }));
+
+  json refused = sound;
+  refused["assets"]["blendSpaces"][0]["body"]["entries"] = json::array();
+  const auto problems = projectCheckerFixtures::check(refused);
+  ASSERT_EQ(problems.size(), 1u);
+  EXPECT_FALSE(problems[0].warning);
+  EXPECT_EQ(problems[0].path, "assets.blendSpaces[0]");
+  EXPECT_EQ(problems[0].message, "it needs 2 to 16 entries");
 }

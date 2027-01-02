@@ -168,6 +168,12 @@ namespace {
   std::optional<std::string> blendSpaceRecordProblem(const AssetRecord& record, const json& body,
                                                      ParsedAnimationAsset& parsed)
   {
+    // An addAsset with a nil uuid is refused, so an undo could not restore the record.
+    if (record.uuid.is_nil())
+    {
+      return "its uuid is nil";
+    }
+
     if (record.path.empty())
     {
       return "it has no name";
