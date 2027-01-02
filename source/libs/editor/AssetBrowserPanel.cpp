@@ -1,4 +1,5 @@
 #include "AssetBrowserPanel.h"
+#include "AnimationAssetDetails.h"
 #include "ConsolePanelLayout.h"
 #include "AssetCreateFlow.h"
 #include "AssetDisplay.h"
@@ -473,6 +474,8 @@ void AssetBrowserPanel::displayAsset(const uuids::uuid& uuid, const AssetRecord&
     m_selection->selectAsset(uuid);
   }
 
+  displaySummaryTooltip(uuid);
+
   // Double-click a scene tile to make it the active scene. Switching the active scene is a server-side
   // mutation, so it's only available when the server is editable (a read-only viewer follows the
   // server's current scene).
@@ -505,6 +508,19 @@ void AssetBrowserPanel::displayAsset(const uuids::uuid& uuid, const AssetRecord&
   }
 
   gc::assetCardLabel(name.c_str(), cellSize);
+}
+
+void AssetBrowserPanel::displaySummaryTooltip(const uuids::uuid& uuid) const
+{
+  if (!ImGui::IsItemHovered() || ImGui::GetDragDropPayload() || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup))
+  {
+    return;
+  }
+
+  if (const auto summary = animationAssetDetails::tileSummary(*m_assetRegistry, uuid); !summary.empty())
+  {
+    ImGui::SetTooltip("%s", summary.c_str());
+  }
 }
 
 void AssetBrowserPanel::displayImportMenu(const uuids::uuid& uuid, const AssetRecord& record) const

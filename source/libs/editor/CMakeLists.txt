@@ -73,6 +73,9 @@ add_library(${PROJECT_NAME}
   AddComponentOffer.h
   AudioSourceEdits.h
   HingeJointChoices.h
+  AnimationAssetDetails.h
+  AnimationAssetInspector.cpp
+  AnimationAssetInspector.h
   AssetInspector.cpp
   AssetInspector.h
   ParticleEffectInspector.cpp

@@ -76,9 +76,11 @@ A view draws transforms a little in the past (`TransformInterpolator::shownTick`
 - **A state waits for its `startTick`** (`AnimationTimeline`). The first one a view sees shows at once, and from
   several that arrived before it, only the newest counts. `Animator::takeArrivedStates` keeps those between two
   frames, so that none is missed. One that a resume moved shows with the first tick after the pause instead.
-- **Paused, or before the first delta, the pose holds.** **Stopped, every rig is at rest.** A nil clip, or one the
-  registry lacks, is the rest pose too. A view that joins while the scene is paused has no tick yet and shows the
-  state at its start until the scene runs again, so until then it can differ from a view that was there before.
+- **Paused, or before the first delta, the pose holds.** **Stopped, every rig is at rest**, unless the frame carries
+  a `ClipPreview`: then it shows that clip at the given phase, not looped, and no Animator is read or written. A nil
+  clip, or one the registry lacks, is the rest pose too. A view that joins while the scene is paused has no tick yet
+  and shows the state at its start until the scene runs again, so until then it can differ from a view that was there
+  before.
 - **A pose is built in four steps, in order:** sample the clip, fade and glide, solve, resolve to model space.
   Solving passes the pose through so far; a glide is part of the phase that is sampled.
 - **A new clip cross-fades** over `blendSeconds` (`AnimationTransition`), eased, from the clip before, which plays on.

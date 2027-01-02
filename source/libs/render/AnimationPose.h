@@ -50,9 +50,16 @@ private:
   std::map<Key, std::shared_ptr<const BoundClip>> m_bound;
 };
 
+// A clip to show a stopped rig in, without playing it. The phase is clamped to 0..1 and not looped.
+struct ClipPreview {
+  uuids::uuid clip;
+  float phase = 0.0f;
+};
+
 struct AnimationFrame {
   bool stopped = true;              // the scene: every rig is at rest
   std::optional<ShownTick> shown;   // nothing while paused or before the first delta: poses hold
+  std::optional<ClipPreview> preview = std::nullopt;   // only used while stopped
 };
 
 // What one object plays and the pose it is in. Kept while its model is swapped for another one.
@@ -102,7 +109,10 @@ private:
                 ClipBindings& bindings, const std::shared_ptr<const SkeletonAsset>& skeleton);
   [[nodiscard]] Source playingSource(const ShownTick& tick, const AssetRegistry& assets, ClipBindings& bindings,
                                      const std::shared_ptr<const SkeletonAsset>& skeleton) const;
-  [[nodiscard]] std::shared_ptr<const BoundClip> boundClip(const std::shared_ptr<const AnimationClipAsset>& clip,
+  [[nodiscard]] Source previewSource(const ClipPreview& preview, const AssetRegistry& assets, ClipBindings& bindings,
+                                     const std::shared_ptr<const SkeletonAsset>& skeleton) const;
+  // Null for a nil or unknown clip, and without a skeleton.
+  [[nodiscard]] std::shared_ptr<const BoundClip> boundClip(const uuids::uuid& clip, const AssetRegistry& assets,
                                                            ClipBindings& bindings,
                                                            const std::shared_ptr<const SkeletonAsset>& skeleton) const;
   [[nodiscard]] Playing playing(const PlayedState& played, const ShownTick& tick, const AssetRegistry& assets,

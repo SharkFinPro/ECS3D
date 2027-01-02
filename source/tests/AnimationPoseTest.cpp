@@ -5,12 +5,15 @@
 #include <objects/components/Animator.h>
 
 #include <Protocol.h>
+#include <nlohmann/json.hpp>
 #include <glm/geometric.hpp>
 #include <glm/gtc/quaternion.hpp>
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <string>
 #include <utility>
@@ -912,5 +915,103 @@ TEST(AnimationPose, AKeptPoseIsNotUsedOnAnotherSkeleton)
 
   stage.rig = matchRigSkeleton(stage.registry.skeleton(other.uuid), stage.bones);
   stage.at(18.0);
+  expectSpine(stage, 3.0f);
+}
+
+TEST(AnimationPose, AStoppedRigShowsThePreviewedClipUntilItIsTakenAway)
+{
+  Stage stage;
+  const auto preview = [&stage](const uuids::uuid& clip, const float phase) {
+    stage.update({ .stopped = true, .shown = std::nullopt, .preview = ClipPreview{ clip, phase } });
+  };
+
+  preview(stage.walk, 0.5f);
+  expectSpine(stage, 3.0f);
+
+  // The end, and not looped back to the start.
+  preview(stage.walk, 1.0f);
+  expectSpine(stage, 4.0f);
+  preview(stage.walk, 7.0f);
+  expectSpine(stage, 4.0f);
+  preview(stage.walk, -1.0f);
+  expectSpine(stage, 2.0f);
+  preview(stage.walk, std::numeric_limits<float>::quiet_NaN());
+  expectSpine(stage, 2.0f);
+
+  preview(stage.walk, 0.5f);
+  preview(uuids::uuid{}, 0.5f);
+  expectSpine(stage, 2.0f);
+
+  preview(stage.walk, 0.5f);
+  preview(model, 0.5f);
+  expectSpine(stage, 2.0f);
+
+  preview(stage.walk, 0.5f);
+  stage.update({});
+  expectSpine(stage, 2.0f);
+}
+
+TEST(AnimationPose, APreviewNeedsNoAnimator)
+{
+  Stage stage;
+  stage.playback.update({ .stopped = true, .shown = std::nullopt, .preview = ClipPreview{ stage.walk, 0.5f } },
+                        nullptr, stage.registry, stage.bindings, stage.rig, stage.bones);
+
+  expectSpine(stage, 3.0f);
+}
+
+TEST(AnimationPose, APreviewIsIgnoredWhileTheSceneRuns)
+{
+  Stage stage;
+  stage.play(stage.walk, 0);
+
+  stage.update({ .stopped = false, .shown = ShownTick{ 5.0, tickSeconds },
+                 .preview = ClipPreview{ stage.walk, 1.0f } });
+
+  expectSpine(stage, 3.0f);
+}
+
+TEST(AnimationPose, APreviewIsIgnoredWhileTheSceneRunsWithoutAnAnimator)
+{
+  Stage stage;
+  const auto update = [&stage](const bool stopped) {
+    stage.playback.update({ .stopped = stopped, .shown = std::nullopt, .preview = ClipPreview{ stage.walk, 1.0f } },
+                          nullptr, stage.registry, stage.bindings, stage.rig, stage.bones);
+  };
+
+  update(true);
+  expectSpine(stage, 4.0f);
+
+  update(false);
+  expectSpine(stage, 2.0f);
+}
+
+TEST(AnimationPose, APreviewNeverWritesTheAnimator)
+{
+  Stage stage;
+  stage.play(stage.walk, 3);
+  const auto serialized = stage.view.serialize().dump();
+  net::Message before(net::MessageType::undefined);
+  stage.view.pack(before);
+
+  stage.update({ .stopped = true, .shown = std::nullopt, .preview = ClipPreview{ stage.huge, 0.5f } });
+  stage.update({ .stopped = true, .shown = std::nullopt, .preview = ClipPreview{ stage.walk, 0.5f } });
+  expectSpine(stage, 3.0f);
+
+  net::Message after(net::MessageType::undefined);
+  stage.view.pack(after);
+  EXPECT_EQ(stage.view.serialize().dump(), serialized);
+  EXPECT_TRUE(std::ranges::equal(after.bytes(), before.bytes()));
+}
+
+TEST(AnimationPose, APreviewDuringAFadeShowsItsClipAlone)
+{
+  Stage stage;
+  stage.play(stage.walk, 0);
+  stage.at(5.0);
+  stage.fadeTo(stage.run, 1.0f, 12);
+  stage.at(15.0);
+
+  stage.update({ .stopped = true, .shown = std::nullopt, .preview = ClipPreview{ stage.walk, 0.5f } });
   expectSpine(stage, 3.0f);
 }
